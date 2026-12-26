@@ -38,14 +38,17 @@ export default function Console() {
   const h = harness?.bin ? harness : EXAMPLE
   const sees = SEES[h.id]!
   const session = example(h)
+  const { read, rung } = h.console.observes
+  const reads = read !== 'unavailable'
   return (
     <Shell page="console" title="The console">
       <div className="sx-head">
         <h1>You don’t need the console</h1>
         <p className="sx-lede">
-          Skill Heaven works the same without it. It’s for people who like to see what was summoned, and whether their agent
-          really opened it.
+          Skill Heaven works the same without it. It’s for people who like to see what was summoned
+          {reads ? ', and whether their agent really opened it' : ''}.
         </p>
+        {harness && !harness.bin && <p className="sx-dim">There is no console for other clients. This is how it looks in {EXAMPLE.name}.</p>}
       </div>
 
       <div className="con">
@@ -54,20 +57,27 @@ export default function Console() {
           <p>{sees.gets}</p>
           {sees.but && <p className="sx-dim">{sees.but}</p>}
           <Cmd run={h.console.command!} label="the command that opens the console" />
-          <Spelled label="Show it for" />
+          <Spelled label="Show it for" named />
           <Go to={`${PAGES.start.to}?h=${h.id}&with=console`}>Install with the console</Go>
         </div>
         <figure className="con__shot">
           <figcaption><b>Example.</b> An invented session, drawn by the code the console uses. Not yours.</figcaption>
           {hasLine(h) && <div className="con__line"><StatusLine status={session.status} mode="compact" /></div>}
           <pre role="region" tabIndex={0} aria-label="Example readout of the console, from an invented session"><code>{renderConsoleText(buildConsoleView(session, h))}</code></pre>
+          <p className="con__key">
+            {reads ? '“Rung” is the step you chose.' : `“Not observed” means ${h.name} doesn’t tell the console.`} “Ultra unavailable” means the
+            console can’t follow a plan yet.
+          </p>
         </figure>
       </div>
 
       <section aria-labelledby="con-h">
         <h2 id="con-h">What it does to your session</h2>
         <div className="sx-rows">
-          <Row ask="What does it read?" answer="Summons, the mode you chose, and whether a skill was opened.">
+          <Row
+            ask="What does it read?"
+            answer={reads ? 'Summons, the mode you chose, and whether a skill was opened.' : 'Only what was summoned. It can’t see your mode, or whether a skill was opened.'}
+          >
             {h.id === 'claude' ? (
               <p>
                 It watches the results of the summon tool, the mode commands you type, and which files and agents your session opens. It
@@ -77,29 +87,31 @@ export default function Console() {
             ) : h.id === 'pi' ? (
               <p>It watches the results of the summon tool, and which files were read, in the session you have open.</p>
             ) : (
-              <p>It reads the record of one summon session, the one it’s given. Without it, it says “unknown” instead of guessing.</p>
+              <p>It reads the record of one summon session, if it’s given one. If not, it says “unknown” instead of guessing.</p>
             )}
           </Row>
           <Row ask="Does it write anything?" answer="Nothing of its own. What it knows ends with the session.">
             <p>The engine keeps its own folder for each session, with or without the console.</p>
             <Link className="sx-link" to={place('commands', 'files')}>Where every file goes</Link>
           </Row>
-          <Row ask="Can it do anything by itself?" answer="No. A button can fill in a command. You press Enter.">
+          <Row ask="Can it do anything by itself?" answer={reads ? 'No. It can fill in a command for you. You press Enter.' : 'No. It prints a report, when you ask for one.'}>
             <p>It never summons, refuses, approves or submits anything on its own.</p>
           </Row>
-          <Row ask="What’s the difference between a card and a skill in context?" answer="A card means it arrived. In context means your agent opened it.">
+          <Row ask="Is a summoned skill always used?" answer="No. It arrives first. It counts once your agent opens it.">
             <p>
               Summoning delivers files and names them. The skill only starts to matter when your agent reads its{' '}
-              <code>SKILL.md</code>. {h.console.observes.read === 'unavailable'
-                ? `On ${h.name} the console can’t see that happen, so it says “read not observed”.`
-                : 'The console shows which of the two has happened.'}
+              <code>SKILL.md</code>. {reads
+                ? 'The console shows which of the two has happened.'
+                : `On ${h.name} the console can’t see that happen, so it says “read not observed”.`}
             </p>
           </Row>
-          <Row ask="Does it show an Ultra plan while it runs?" answer="Not yet.">
-            <p>It shows that you chose Ultra, and says that no campaign was reported, even while one is running. Ask for the plan itself instead:</p>
-            <Cmd run={`${spell('/skill-ultra', h)} status`} label="the Ultra status command" />
-            <Out href="https://github.com/gaia-research/gaia-skill-heaven/issues/308">Follow issue 308</Out>
-          </Row>
+          {h.id === EXAMPLE.id && rung !== 'unavailable' && (
+            <Row ask="Does it show an Ultra plan while it runs?" answer="Not yet.">
+              <p>It shows that you chose Ultra and prints “no campaign reported”, even while a plan is running. Ask for the plan itself instead:</p>
+              <Cmd run={`${spell('/skill-ultra', h)} status`} label="the Ultra status command" />
+              <Out href="https://github.com/gaia-research/gaia-skill-heaven/issues/308">Follow issue 308</Out>
+            </Row>
+          )}
           <Row ask="How do I get rid of it?" answer="Remove it, and Skill Heaven stays as it was.">
             {h.id === 'claude' ? (
               <Cmd run="/plugin uninstall skill-heaven-console@gaia-skill-heaven" label="the console removal" />

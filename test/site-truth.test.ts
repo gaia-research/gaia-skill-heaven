@@ -73,7 +73,12 @@ describe("the tool is LIVE (#174)", () => {
     expect(current).toContain("plugins/skill-heaven/plugin.json");
     expect(current).toContain("LATEST.pluginVersion === manifest.version ? LATEST : null");
     const tested = site("src/pages/Tested.tsx");
-    expect(tested).toContain("a signed-in {EXAMPLE.name} session on this version");
+    expect(tested).toContain("the plugin in a signed-in session of any agent, on this version");
+    // the release receipt: the summon and the refusal went to the installed bundle over stdio, no agent, no model
+    expect(tested).toMatch(/a real summon and a refusal straight from the engine, without an agent/);
+    // a gap in the full run is named, not hinted at
+    expect(tested).toMatch(/Not among them:<\/b> \{RECEIPT\.notCovered\}/);
+    expect(RECEIPT.notCovered.length).toBeGreaterThan(30);
     expect(tested).toContain("Not recorded here yet.");
     // the version a visitor reads is never typed into a page
     for (const file of PAGES) expect(site(file), file).not.toMatch(/['">\s]0\.1\.\d+['"<\s]/);
@@ -112,13 +117,22 @@ describe("the tool is LIVE (#174)", () => {
 describe("the research stays PROVISIONAL where the evidence says so (#174)", () => {
   it("states every boundary the issue names, in plain words", () => {
     const text = NOT_CLAIMED.map((item) => `${item.title} ${item.body}`).join("\n");
-    expect(text).toMatch(/INV-10 stands, unmet/);
-    expect(text).toMatch(/relevance-only/i);
     expect(text).toMatch(/reported, not applied/i);
     expect(text).toMatch(/inconclusive/i);
     expect(text).toMatch(/not positive evidence/i);
-    expect(text).toMatch(/stamps are not built/i);
+    expect(text).toMatch(/one case, five paired runs, three ties, one win each way/); // docs/HEAVEN-HELL-ENTROPY.md
+    expect(text).toMatch(/No step on the line has been shown to beat another, and nobody has plotted/);
     expect(text).toMatch(/provisional/i);
+    // INV-10 stands, unmet: composition is relevance-only. Said in a visitor's words, with the spec's name for it on the link.
+    const composition = NOT_CLAIMED.find((item) => item.id === "composition")!;
+    expect(composition.body).toMatch(/matching words only\. What a skill has done before doesn’t count yet, although our own spec asks for it/);
+    expect(composition.source!.label).toContain("INV-10");
+    // stamps: under "Not built yet", and no mark exists
+    const stamps = NOT_CLAIMED.find((item) => item.id === "stamps")!;
+    expect(stamps.kind).toBe("unbuilt");
+    expect(stamps.body).toMatch(/No skill has a mark yet, and the search ranks on relevance alone/);
+    // and none of our own shorthand reaches a visitor
+    expect(text).not.toMatch(/\brungs?\b|\bbands?\b|INV-\d|entropy curve|stamp-gated|relevance-only/i);
   });
 
   it("does not delete the PROVISIONAL markers", () => {

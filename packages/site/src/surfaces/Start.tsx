@@ -12,14 +12,13 @@ import {
   AGENT_PLUGIN_INSTALL,
   DEFAULT_PLAN_PATHS,
   LAUNCHER_INSTALL,
-  WINDOWS_PLAN_PATHS,
   planProfile,
   profileInstallerCommand,
   type HarnessPath,
   type RenderedStep,
   type ProfileId,
 } from '@gaia-skill-heaven/status'
-import { DOORS, type Platform } from '../product'
+import { DOORS } from '../product'
 import { RECEIPT } from '../release'
 import { CURRENT } from '../site/current'
 import { NONE, EXAMPLE, spell, useHarness } from '../site/harness'
@@ -27,12 +26,10 @@ import { HarnessPick } from '../site/HarnessPick'
 import { PAGES, place } from '../site/nav'
 import { Cmd, More, Out, Switch } from '../site/parts'
 import { Shell } from '../site/Shell'
+import { useSystem, type System } from '../site/system'
 import './start.css'
 
 const PROFILES = [['core', 'Core'], ['full', 'Core + Console']] as const
-const SYSTEMS = [['posix', 'macOS, Linux'], ['windows', 'Windows']] as const
-const SIGIL: Record<Platform, string> = { posix: '$', windows: '>' }
-const onWindows = () => typeof navigator !== 'undefined' && /Windows/.test(navigator.userAgent)
 const flagship = DOORS.find((d) => d.status === 'flagship')!
 
 /** Claude Code installs from inside itself; every other harness needs the files on disk first. */
@@ -47,16 +44,16 @@ function insideSteps(h: HarnessPath, profile: ProfileId): string[] {
 
 export default function Start() {
   const { harness, choice, choose } = useHarness()
-  const [platform, setPlatform] = useState<Platform>(() => (onWindows() ? 'windows' : 'posix'))
+  const system = useSystem()
+  const { platform, sigil, paths } = system
   const [asked] = useSearchParams()
   const [profile, setProfile] = useState<ProfileId>(asked.get('with') === 'console' ? 'full' : 'core')
-  const system = <Switch<Platform> label="Your system" value={platform} options={SYSTEMS} onPick={setPlatform} />
-  const byHand = harness && !inside(harness) && harness.bin ? planProfile(harness, profile, 'register', platform === 'windows' ? WINDOWS_PLAN_PATHS : DEFAULT_PLAN_PATHS) : null
+  const byHand = harness && !inside(harness) && harness.bin ? planProfile(harness, profile, 'register', paths) : null
 
   return (
     <Shell page="start" title="Install">
       <div className="sx-head">
-        <h1>Install Skill Heaven</h1>
+        <h1>Install Skill{'\u00a0'}Heaven</h1>
         <p className="sx-lede">It goes into a coding agent you already use. Pick yours.</p>
       </div>
 
@@ -102,9 +99,10 @@ export default function Start() {
                 </div>
                 {!harness.fullBlocked && harness.bin && <Switch<ProfileId> label="What to install" value={profile} options={PROFILES} onPick={setProfile} />}
               </div>
-              {profile === 'full' && harness.bin && (
+              {harness.bin && (
                 <p className="sx-small">
-                  The console adds a view of what was summoned. {harness.id === 'agy' ? `On ${harness.name} it installs, but nobody has confirmed that it runs. ` : ''}
+                  {profile === 'core' ? 'Core is all you need. The console' : 'The console'} adds a view of what was summoned.{' '}
+                  {profile === 'full' && harness.id === 'agy' ? `On ${harness.name} it installs, but nobody has confirmed that it runs. ` : ''}
                   <Link className="sx-link" to={PAGES.console.to}>Do you want it?</Link>
                 </p>
               )}
@@ -117,17 +115,17 @@ export default function Start() {
                       <div className="sx-cmds">
                         {insideSteps(harness, profile).map((run, i) => <Cmd key={run} run={run} label={`${harness.name} line ${i + 1}`} />)}
                       </div>
-                      <p className="sx-small">Needs Node 22 or newer on your computer.</p>
+                      <p className="sx-small">Needs Node 22 or newer, and Git, on your computer.</p>
                     </>
                   ) : (
                     <>
                       <div className="inst__run">
                         <h3>Run this in a terminal</h3>
-                        {system}
+                        {system.choice}
                       </div>
                       <Cmd
                         run={harness.bin ? profileInstallerCommand(harness.id, profile, platform, true) : AGENT_PLUGIN_INSTALL[platform]}
-                        sigil={SIGIL[platform]}
+                        sigil={sigil}
                         label="the install command"
                       />
                       <p className="sx-small">
@@ -141,7 +139,7 @@ export default function Start() {
                 {!harness.bin && (
                   <li>
                     <h3>Point your client at the plugin</h3>
-                    <Cmd run={platform === 'windows' ? WINDOWS_PLAN_PATHS.pluginDir : AGENT_PLUGIN_INSTALL.plugin} sigil="" label="the plugin folder" />
+                    <Cmd run={paths.pluginDir} sigil="" label="the plugin folder" />
                     <p className="sx-small">Use your client’s own way of adding a plugin. No command works in all of them, and we haven’t tested yours.</p>
                   </li>
                 )}
@@ -162,11 +160,11 @@ export default function Start() {
       <section aria-labelledby="before-h">
         <h2 id="before-h">Before you install</h2>
         <div className="sx-rows">
-          <Puts harness={harness} platform={platform} />
+          <Puts harness={harness} paths={paths} />
           {byHand?.kind === 'steps' && harness && (
-            <More group="start" ask="Can I do it step by step?" answer="Yes. The one command does these for you.">
-              <Step run={profileInstallerCommand(harness.id, profile, platform)} sigil={SIGIL[platform]} label="the command that only puts the files on disk">This only puts the files on disk:</Step>
-              <Steps steps={byHand.steps} sigil={SIGIL[platform]}>Then add the plugin yourself:</Steps>
+            <More group="start" ask="Can I add it by hand?" answer="Yes. For a second agent you have to: the installer looks after one.">
+              <Step run={profileInstallerCommand(harness.id, profile, platform)} sigil={sigil} label="the command that only puts the files on disk">This only puts the files on disk. Skip it if they’re already there for another agent:</Step>
+              <Steps steps={byHand.steps} sigil={sigil}>Then add the plugin yourself:</Steps>
               <p>What you add by hand, you also remove by hand. The uninstaller only takes back what the installer added.</p>
             </More>
           )}
@@ -175,14 +173,15 @@ export default function Start() {
               Once a session has loaded a skill, nothing can unload it. A launcher starts your agent without them in the first
               place, for that session only, and leaves your settings as they are.
             </p>
-            {system}
-            <Cmd run={LAUNCHER_INSTALL[platform]} sigil={SIGIL[platform]} label="the launcher install command" />
+            {system.choice}
+            <Cmd run={LAUNCHER_INSTALL[platform]} sigil={sigil} label="the launcher install command" />
             <p>Then, instead of <code>{EXAMPLE.bin}</code>, run:</p>
-            <Cmd run={flagship.launch} sigil={SIGIL[platform]} label="the launcher" />
+            <Cmd run={flagship.launch} sigil={sigil} label="the launcher" />
             <p>
-              <code>{flagship.launch}</code> is the finished one. The others are prototypes: {DOORS.filter((d) => d !== flagship).map((d) => d.launch).join(', ')}.
-              If {EXAMPLE.name} is on your computer, this installer adds the plugin to it as well.
+              <code>{flagship.launch}</code> is the finished one. The others are prototypes: {DOORS.filter((d) => d !== flagship).map((d) => d.launch).join(', ')}.{' '}
+              <code>agy-zero</code> keeps your installed skills unless you add <code>--isolate-home</code>.
             </p>
+            <p>If {EXAMPLE.name} is on your computer, this installer adds the plugin to it as well.</p>
           </More>
           <More group="start" ask="Does it work on Windows?" answer="It installs there. A signed-in session hasn’t been confirmed.">
             <p>
@@ -206,27 +205,32 @@ function Checked({ harness }: { harness: HarnessPath }) {
     return (
       <p className="inst__checked" data-is="ok">
         <b>Checked from install to session</b> on {harness.name} {RECEIPT.claude}, with version {RECEIPT.pluginVersion}.{' '}
-        <Link className="sx-link" to={PAGES.tested.to}>What about {CURRENT.version}?</Link>
+        {CURRENT.version !== RECEIPT.pluginVersion &&
+          (CURRENT.checks
+            ? `You’ll get ${CURRENT.version}: its install and its engine were checked, a signed-in session not yet. `
+            : `You’ll get ${CURRENT.version}, which has no record here yet. `)}
+        <Link className="sx-link" to={PAGES.tested.to}>What’s tested</Link>
       </p>
     )
   }
   if (!harness.probedVersion) return <p className="inst__checked" data-is="open"><b>Not tested.</b> The plugin follows the open Agent Plugins format.</p>
   return (
     <p className="inst__checked" data-is="ok">
-      <b>Worked in a live test</b> on {harness.name} {harness.probedVersion}. Yours may differ.{' '}
+      <b>Worked in a live test</b> on {harness.name} {harness.probedVersion}, with an earlier version of Skill Heaven.{' '}
       <Link className="sx-link" to={PAGES.tested.to}>What’s tested</Link>
     </p>
   )
 }
 
-function Puts({ harness, platform }: { harness: HarnessPath | null; platform: Platform }) {
+function Puts({ harness, paths }: { harness: HarnessPath | null; paths: System['paths'] }) {
   const ask = 'What does it put on my computer?'
   if (harness && inside(harness)) {
     return (
       <More group="start" ask={ask} answer={`Only what ${harness.name} keeps for any plugin.`}>
         <p>
-          {harness.name} stores its own copy and remembers where it came from. Core runs nothing when a session starts. The
-          console adds two small hooks that do. Your settings, your skills and your repository are left alone.
+          {harness.name} stores its own copy, remembers where it came from, and starts the plugin’s small server with each
+          session. The server waits until it’s asked. Core adds no hooks. The console adds two, which run when a session starts
+          or resumes. The rest of your settings, your skills and your repository are left alone.
         </p>
         <Link className="sx-link" to={place('commands', 'files')}>Where every file goes</Link>
       </More>
@@ -234,7 +238,7 @@ function Puts({ harness, platform }: { harness: HarnessPath | null; platform: Pl
   }
   return (
     <More group="start" ask={ask} answer={`One folder, and ${harness?.bin ? `${harness.name}’s` : 'your agent’s'} own record of the plugin.`}>
-      <pre className="sx-print">{platform === 'windows' ? WINDOWS_PLAN_PATHS.marketplaceDir.replace(/\/marketplace$/, '') : AGENT_PLUGIN_INSTALL.root}</pre>
+      <pre className="sx-print">{paths.marketplaceDir.replace(/\/marketplace$/, '')}</pre>
       <p>
         The folder holds the plugin and its uninstaller. The plugin is added with the agent’s own plugin command. The rest of
         your settings, your skills and your repository are left alone.

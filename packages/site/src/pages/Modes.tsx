@@ -4,11 +4,13 @@ import type { HarnessPath } from '@gaia-skill-heaven/status'
 import runs from '../data/runs.json'
 import { EntropyLine } from '../front/EntropyLine'
 import { BAND_OPENS, RUNG_BAND, RUNGS, type RungId, type SurfaceId } from '../product'
+import type { Way } from '../site/arrival'
 import { spell, spellRung, useHarness } from '../site/harness'
 import { PAGES, place } from '../site/nav'
-import { Cmd, Go, More } from '../site/parts'
+import { Cmd, More } from '../site/parts'
 import { Shell } from '../site/Shell'
 import { Spelled } from '../site/HarnessPick'
+import { TRIED, ultraOn } from '../site/ultra'
 import { HER } from './her'
 import { MODES, ORDER } from './modes'
 import { Plan } from './Plan'
@@ -20,26 +22,30 @@ const isRung = (v: string | null): v is RungId => RUNGS.some((r) => r.id === v)
 const isMode = (v: string | null): v is SurfaceId => ORDER.includes(v as SurfaceId)
 
 /** What each mode is for, in the visitor's terms. The limit stands beside the promise it limits. */
-const ABOUT: Record<SurfaceId, { says: string; reach: string; limit: ReactNode }> = {
+const ABOUT: Record<SurfaceId, { says: string; reach: string; limit: ReactNode; see: string }> = {
   zero: {
     says: 'This is where you start. Nothing is chosen for you: ask for a skill, by name or by need, and that one comes.',
     reach: 'you want a quiet session, or a fair comparison.',
-    limit: <>It can’t unload the skills your session already has. For that, <Link className="sx-link" to={place('start', 'clean')}>start clean</Link>.</>,
+    limit: <>Skills your session already has stay loaded. To go without them, <Link className="sx-link" to={place('start', 'clean')}>start clean</Link>.</>,
+    see: 'See one summon',
   },
   heaven: {
-    says: 'The agent sees a gap, finds a skill that would fit, and tells you why. Nothing comes in until you say so.',
+    says: 'The agent sees a gap, finds a skill that would fit, and tells you why. You decide whether it comes in.',
     reach: 'you’re still thinking, and want to stay in the loop.',
-    limit: 'It can look, and it can suggest. It can’t bring anything in.',
+    limit: 'It’s told to suggest and stop there. That’s an instruction to the agent, not a lock.',
+    see: 'See it suggest',
   },
   hell: {
-    says: 'Not a warning. A wider search. Type the command and the agent finds, checks and uses skills itself, until you stop it or the conversation ends.',
+    says: 'A wider search. Type the command and the agent finds, checks and uses skills itself, until you stop it or the conversation ends.',
     reach: 'the problem is wide and you don’t know which expert you need.',
     limit: 'Your permissions still apply. Everything it brings in stays untrusted.',
+    see: 'See it search',
   },
   ultra: {
     says: 'Hand over a whole goal. It asks what it has to, finds skills for each part, and writes one plan. You approve it once.',
     reach: 'the job is long, and you’d rather approve one plan than every step.',
-    limit: 'It comes back to you if the work outgrows the plan.',
+    limit: TRIED,
+    see: 'See a plan',
   },
 }
 
@@ -47,10 +53,10 @@ const ABOUT: Record<SurfaceId, { says: string; reach: string; limit: ReactNode }
 const RUNG_SAYS: Record<RungId, string> = {
   zero: 'Nothing automatic. Asking by hand works here, and at every other step.',
   low: 'Suggests for the gap in front of you. A vague request gets questions first.',
-  med: 'Still only suggests, with a little more room.',
+  med: 'Still only suggests, but looks a little wider.',
   high: 'Searches around the gap and uses what fits.',
   xhigh: 'A broader search, and a heavier session to carry it.',
-  max: 'The widest reach. We expect more to stop helping somewhere here. Nobody has measured where.',
+  max: 'The widest reach. We expect extra skills to stop helping about here. Nobody has measured where.',
   ultra: 'Picks direction and reach for each part of the plan you approved.',
 }
 
@@ -64,7 +70,7 @@ function useRung(): [RungId, (rung: RungId) => void] {
       q.set('m', next === BAND_OPENS[RUNG_BAND[next]] ? RUNG_BAND[next] : next)
       q.delete('at')
       return q
-    }, { replace: true })
+    }, { replace: true, state: { keep: true } satisfies Way })
   return [rung, pick]
 }
 
@@ -101,8 +107,12 @@ export default function Modes() {
 
   return (
     <Shell page="modes" title="Four modes">
-      <div className="sx-head">
+      <div className="sx-head modes__head">
         <h1>Who picks the skill?</h1>
+        <p className="sx-lede">
+          A skill is a page of instructions for your coding agent. Skill Heaven brings one in when it’s needed, and there are four
+          ways to decide which.
+        </p>
       </div>
 
       <div className="modes">
@@ -130,17 +140,18 @@ export default function Modes() {
           {under && <Sky key={`under-${under}`} mode={under} />}
           <Sky key={mode} mode={mode} cut={under !== null} />
           <div className="modes__say">
-            <h2>{MODES[mode].name}</h2>
+            {/* the word behind her is the name; this one is for whoever can't see it */}
+            <h2 className="sr-only">{MODES[mode].name}</h2>
             <p className="modes__lead">{about.says}</p>
             <Cmd run={command} arg={arg} label={`the ${MODES[mode].name} command`} />
-            <p className="modes__limit">{about.limit}</p>
-            <p><b>Reach for it</b> when {about.reach}</p>
+            <p>{mode === 'ultra' ? ultraOn(harness) : about.limit}</p>
+            <p><b>Reach for it</b> when {about.reach} <Link className="sx-link" to={`/modes?m=${rung}&at=run`}>{about.see}</Link></p>
           </div>
           <div className="modes__line">
             <EntropyLine rung={rung} onPick={pick} compact label="The line, from nothing automatic to a whole plan" />
             <div className="modes__read">
               <p aria-live="polite"><b>{rung}</b> {RUNG_SAYS[rung]}</p>
-              <p><Link className="sx-link" to={`/modes?m=${mode}&at=better`}>Provisional</Link>: what each step changes is still being measured.</p>
+              <p><Link className="sx-link" to={`/modes?m=${rung}&at=better`}>Provisional</Link>: what each step changes is still being measured.</p>
             </div>
           </div>
         </div>
@@ -153,12 +164,16 @@ export default function Modes() {
       <section id="open" aria-labelledby="open-h">
         <h2 id="open-h">What’s settled, and what isn’t</h2>
         <div className="sx-rows">
-          <More group="modes" ask="Do all four work today?" answer="Yes. Nothing on the line is locked.">
+          <More group="modes" ask="Do all four work today?" answer="Three do. Ultra has only been tried in Claude Code.">
             <p>
-              A full Ultra run has only been recorded in Claude Code. The founder’s supervised run there passed, on a vague
-              goal and the questions that followed it. A longer one is still to come.
+              All four come with the plugin. Ultra also needs a form that only you can answer: Pi can’t show one, in Antigravity
+              it never appeared, and in Codex, Grok and Hermes nobody has run a plan.
             </p>
-            <Link className="sx-link" to={place('tested', 'unproven')}>What’s tested</Link>
+            <p>
+              In Claude Code the founder’s supervised run passed. It was a partial one: a vague goal, and the questions that
+              came after. No plan has been worked to its end on record yet.
+            </p>
+            <Link className="sx-link" to={PAGES.tested.to}>What’s tested</Link>
           </More>
           <More group="modes" id="better" ask="Does a higher step give better results?" answer="Not known. No step has been shown to beat another.">
             <p>
@@ -168,21 +183,21 @@ export default function Modes() {
             </p>
           </More>
           <More group="modes" ask="How many skills does each step bring?" answer="There is no set number, and no limit on asking.">
-            <p>A step says which way to reach and how far along. How many skills a gap needs is the agent’s call, or yours.</p>
+            <p>A step sets a direction, and how far to look. How many skills a gap needs is the agent’s call, or yours.</p>
           </More>
-          <More group="modes" ask="Why call it Hell?" answer="Too many skills at once is its own kind of trouble. It’s a direction, not a dare.">
+          <More group="modes" ask="Why call it Hell?" answer="Matt Pocock’s name for too many skills. Here it’s a direction, not a dare.">
             <p>
               Matt Pocock named Skill Hell. We kept the name for the side of the line that reaches widest. Heaven is the other
               direction of the same summon: narrower, one gap at a time.
             </p>
           </More>
+          <More group="modes" ask="And who is she?" answer="Lucy. Four states, one for each mode.">
+            <p>She’s the face of Skill Heaven. There are stories to come, and a page about her.</p>
+            <Link className="sx-link" to={PAGES.gaia.to}>Meet Lucy</Link>
+          </More>
         </div>
       </section>
 
-      <div className="sx-next">
-        <p>The modes come with the plugin. There’s nothing extra to install.</p>
-        <Go to={PAGES.start.to}>Install</Go>
-      </div>
     </Shell>
   )
 }
@@ -212,30 +227,30 @@ function Comes({ mode, harness }: { mode: SurfaceId; harness: HarnessPath | null
         <Turn who="You type"><code>{summon} {hand.query}</code></Turn>
         <Turn who="It brings"><b>{hand.card.id}</b>{hand.card.description}</Turn>
         <Turn who="It leaves alone">Your repository, and the skills you already have.</Turn>
-        <Turn who="Back here from any step, type"><code>{spell('/skill-zero', harness)}</code></Turn>
+        <Turn who="To come back to Zero"><code>{spell('/skill-zero', harness)}</code></Turn>
       </Exchange>
     )
   }
   if (mode === 'heaven') {
     return (
-      <Exchange title="It suggests, and stops there" note={<>{when} In a session your agent starts the search. For the recording, we did.</>}>
+      <Exchange title="It suggests, and stops there" note={<>{when} Normally your agent starts the search. Here, we did.</>}>
         <Turn who="The gap">{suggest.query}</Turn>
         <Turn who="It suggests"><b>{suggest.card.id}</b>{suggest.card.description}</Turn>
         <Turn who="Also close"><Ids of={suggest.alternatives.slice(1, 5)} /></Turn>
         <Turn who="Brought in">Nothing yet.</Turn>
-        <Turn who="If you want it, type"><code>{summon} {suggest.card.id}</code></Turn>
+        <Turn who="If you want it"><code>{summon} {suggest.card.id}</code></Turn>
       </Exchange>
     )
   }
   if (mode === 'hell') {
     const held = explore.alternatives.filter((a) => !a.admitted)
     return (
-      <Exchange title="It looks, checks, and brings one in" note={<>{when} In a session your agent starts the search. For the recording, we did.</>}>
+      <Exchange title="It looks, checks, and brings one in" note={<>{when} Normally your agent starts the search. Here, we did.</>}>
         <Turn who="The gap">{explore.query}</Turn>
         <Turn who="It brings"><b>{explore.card.id}</b>{explore.card.description}</Turn>
         <Turn who="Delivered">{explore.delivered.files.length} files, to a temporary folder. Nothing was run.</Turn>
-        {held.length > 0 && <Turn who="Held back"><Ids of={held} /> It won’t come in unless you ask for it yourself.</Turn>}
-        <Turn who="To stop, type"><code>{spell('/skill-zero', harness)}</code></Turn>
+        {held.length > 0 && <Turn who="Held back"><Ids of={held} /> It won’t come in unless you or the agent ask for it by name.</Turn>}
+        <Turn who="To stop it"><code>{spell('/skill-zero', harness)}</code></Turn>
       </Exchange>
     )
   }

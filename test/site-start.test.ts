@@ -68,7 +68,7 @@ describe("/start renders the compat table (#47 · #161 · #147)", () => {
 
   it("takes every step from the package the installer uses", () => {
     expect(start).toMatch(/from '@gaia-skill-heaven\/status'/);
-    for (const name of ["planProfile(", "profileInstallerCommand(", "AGENT_PLUGIN_INSTALL", "LAUNCHER_INSTALL", "WINDOWS_PLAN_PATHS"]) expect(start).toContain(name);
+    for (const name of ["planProfile(", "profileInstallerCommand(", "AGENT_PLUGIN_INSTALL", "LAUNCHER_INSTALL"]) expect(start).toContain(name);
     expect(pick).toContain("HARNESS_PATHS.map");
   });
 
@@ -96,8 +96,9 @@ describe("/start renders the compat table (#47 · #161 · #147)", () => {
         expect(command, h.id).toContain(`--harness ${h.id} --profile ${profile} --register`);
       }
     }
-    // the same steps one at a time, for whoever wants to see them
-    expect(start).toMatch(/Can I do it step by step\?/);
+    // the same steps one at a time. A second agent needs them: the installer refuses to switch
+    // while the first is registered (scripts/install-profile.ts, "before changing --harness").
+    expect(start).toMatch(/Can I add it by hand\?" answer="Yes\. For a second agent you have to: the installer looks after one\."/);
     expect(start).toContain("byHand.steps");
   });
 
@@ -133,7 +134,9 @@ describe("/start renders the compat table (#47 · #161 · #147)", () => {
 
   it("puts the evidence beside the steps, with the version it was gathered on", () => {
     expect(start).toMatch(/Checked from install to session<\/b> on \{harness\.name\} \{RECEIPT\.claude\}, with version \{RECEIPT\.pluginVersion\}/);
-    expect(start).toMatch(/on \{harness\.name\} \{harness\.probedVersion\}\. Yours may differ\./);
+    expect(start).toMatch(/on \{harness\.name\} \{harness\.probedVersion\}, with an earlier version of Skill Heaven\./);
+    // and what is different about the version a visitor gets
+    expect(start).toMatch(/its install and its engine were checked, a signed-in session not yet/);
     expect(start).toMatch(/<b>Not tested\.<\/b>/);
     expect(start).toMatch(/No signed-in session has been confirmed on Windows yet/);
     expect(start).toContain("issues/94");
@@ -144,11 +147,40 @@ describe("/start renders the compat table (#47 · #161 · #147)", () => {
     expect(start).toMatch(/What you add by hand, you also remove by hand/);
     expect(start).toContain("place('commands', 'remove')");
     const commands = site("src/pages/Commands.tsx");
-    expect(commands).toContain("planProfile(h, profile, op, DEFAULT_PLAN_PATHS)");
+    expect(commands).toContain("planProfile(h, profile, op, paths)");
     expect(commands).toContain('id="update"');
     expect(commands).toContain('id="remove"');
     // running the installer with Core on a Core + Console install takes the console out
     expect(commands).toMatch(/running it with Core takes the console out/);
+    // the uninstallers leave the engine's temporary files, so the page does not call removal complete
+    for (const script of ["install-agent-plugin.sh", "install-agent-plugin.ps1", "install.sh", "install.ps1", "scripts/install-profile.ts"]) {
+      expect(readFileSync(join(REPO, script), "utf8"), script).not.toMatch(/skill-summon-/);
+    }
+    expect(commands).toMatch(/Temporary files stay until you or your system clear them/);
+  });
+
+  // A command for the wrong shell does nothing, or something else.
+  it("spells folders and variables for the visitor's own system, on both pages", () => {
+    const system = site("src/site/system.tsx");
+    expect(system).toMatch(/\/Windows\/\.test\(navigator\.userAgent\)/);
+    expect(system).toContain("paths: windows ? WINDOWS_PLAN_PATHS : DEFAULT_PLAN_PATHS");
+    expect(system).toContain("(windows ? `$env:${name} = '${value}'` : `export ${name}=${value}`)");
+    for (const file of ["src/surfaces/Start.tsx", "src/pages/Commands.tsx"]) {
+      expect(site(file), file).toContain("useSystem()");
+      expect(code(file), `${file} types a variable out`).not.toMatch(/\bexport [A-Z_]+=/);
+    }
+    const commands = site("src/pages/Commands.tsx");
+    expect(readFileSync(join(REPO, "install.ps1"), "utf8")).toMatch(/Join-Path \$env:LOCALAPPDATA "gaia-skill-heaven"/);
+    expect(commands).toContain("windows: '$env:LOCALAPPDATA\\\\gaia-skill-heaven'");
+  });
+
+  // packages/skill-summon/src/summon/session.ts: four hours from when the folder was made; seven days
+  // hang on Claude Code's session id. The Pi adapter deletes the folder with the session.
+  it("says how long a summoned skill's files stay, for each agent", () => {
+    const commands = site("src/pages/Commands.tsx");
+    expect(commands).toMatch(/h\.id === 'pi'\s+\? 'It’s deleted when you close the session\.'/);
+    expect(commands).toMatch(/Once your agent is closed and the folder is four hours old, it’s cleared the next time Skill Heaven runs\./);
+    expect(commands).toMatch(/isClaude \? ' A session you can resume keeps its files for up to seven days\.' : ''/);
   });
 
   it("keeps the launcher optional, separate, and honest about which one is finished", () => {

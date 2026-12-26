@@ -37,7 +37,7 @@ describe("every address leads somewhere", () => {
     expect(OLD).toEqual(["landing", "live", "instrument"]);
     expect(at("/landing")).toBe("/how");
     expect(at("/landing", "section=run")).toBe("/how?at=run");
-    for (const mode of ["zero", "heaven", "hell", "ultra"]) expect(at("/landing", `section=run&tab=${mode}`)).toBe(`/modes?m=${mode}&at=run`);
+    for (const mode of ["zero", "heaven", "hell", "ultra"]) expect(at("/landing", `section=run&tab=${mode}`)).toBe(`/modes?m=${mode}`);
     expect(at("/landing", "section=run&tab=anything")).toBe("/how?at=run");
     expect(at("/landing", "section=doors")).toBe("/start");
     expect(at("/landing", "section=session")).toBe("/how?at=questions");
@@ -206,7 +206,32 @@ describe("the words", () => {
 
   it("names the stamps only where it says that they are not built", () => {
     for (const file of BEHIND) expect(code(file), file).not.toMatch(/\bstamp/i);
-    expect(read("release.ts")).toMatch(/Heaven\/Hell stamps are not built\. Routing ranks on relevance alone/);
+    expect(read("release.ts")).toMatch(/kind: 'unbuilt',\s+title: 'Stamps for Heaven and Hell',\s+body: '[^']*No skill has a mark yet, and the search ranks on relevance alone\./);
+  });
+
+  // docs/evidence/ultra-126/PROBE-P6.md and D-091: the plan needs a form that only the person can
+  // answer. The supervised run was in Claude Code and partial; nothing ran a plan to its end.
+  it("says beside every Ultra command where a plan has been tried", () => {
+    const ultra = read("site/ultra.ts");
+    expect(ultra).toMatch(/pi: 'It doesn’t run in Pi yet/);
+    expect(ultra).toMatch(/agy: 'It doesn’t run in Antigravity yet/);
+    expect(ultra).toContain("export const TRIED = 'So far, it has only been tried in Claude Code.'");
+    for (const page of ["pages/Modes.tsx", "pages/Commands.tsx"]) expect(read(page), page).toContain("ultraOn(harness)");
+    const modes = read("pages/Modes.tsx");
+    expect(modes).toMatch(/Do all four work today\?" answer="Three do\. Ultra has only been tried in Claude Code\."/);
+    expect(modes).toMatch(/No plan has been worked to its end on record yet\./);
+  });
+
+  // the server delivers for either surface unless the call says preview (packages/skill-summon/src/mcp/server.ts)
+  it("calls Heaven's restraint what it is: an instruction", () => {
+    const modes = read("pages/Modes.tsx");
+    expect(modes).toMatch(/It’s told to suggest and stop there\. That’s an instruction to the agent, not a lock\./);
+    expect(modes).not.toMatch(/It can’t bring anything in/);
+  });
+
+  it("says what a skill is on the pages most visits begin with", () => {
+    expect(read("pages/How.tsx")).toMatch(/A skill is a page of instructions/);
+    expect(read("pages/Modes.tsx")).toMatch(/A skill is a page of instructions/);
   });
 
   it("opens one answer at a time, and every closed one already has its short answer", () => {

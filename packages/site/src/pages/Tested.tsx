@@ -25,29 +25,29 @@ export default function Tested() {
 
       <div className="vers">
         <section aria-labelledby="now-h">
-          <h2 id="now-h">{CURRENT.version}</h2>
-          <p className="vers__what">What you install today</p>
+          <h2 id="now-h">What you install today</h2>
+          <p className="vers__no">Version {CURRENT.version}</p>
           {checks ? (
             <>
               <p>
-                <b data-is="ok">Checked</b> on {day(checks.date)}: the public install, the upgrade from {RECEIPT.pluginVersion}, the removal, a
-                real summon and a refusal.
+                <b data-is="ok">Checked</b> on {day(checks.date)}: the public install, the upgrade from {RECEIPT.pluginVersion}, the
+                removal, and a real summon and a refusal straight from the engine, without an agent.
               </p>
-              <p><b data-is="open">Not yet:</b> a signed-in {EXAMPLE.name} session on this version.</p>
+              <p><b data-is="open">Not yet:</b> the plugin in a signed-in session of any agent, on this version.</p>
               <Out href={checks.receipt}>Read the record</Out>
             </>
           ) : (
-            <p><b data-is="open">Not recorded here yet.</b> The last version with a record is on the right.</p>
+            <p><b data-is="open">Not recorded here yet.</b> The last version with a record is the other one.</p>
           )}
         </section>
         <section aria-labelledby="full-h">
-          <h2 id="full-h">{RECEIPT.pluginVersion}</h2>
-          <p className="vers__what">The last full check</p>
+          <h2 id="full-h">The last full check</h2>
+          <p className="vers__no">Version {RECEIPT.pluginVersion}, the one the front page names</p>
           <p>
             <b data-is="ok">{RECEIPT.passed} of {RECEIPT.total} checks passed</b> on {day(RECEIPT.date)}, from a fresh install to live
             sessions in {EXAMPLE.name} {RECEIPT.claude}.
           </p>
-          <p>They didn’t cover everything that was new in that version.</p>
+          <p><b data-is="open">Not among them:</b> {RECEIPT.notCovered}.</p>
           <Out href={`${SITE.repoUrl}/commit/${RECEIPT.commit}`}>See the commit that was tested</Out>
         </section>
       </div>
@@ -60,12 +60,16 @@ export default function Tested() {
       <section id="agents" aria-labelledby="agents-h">
         <div className="agents__head">
           <h2 id="agents-h">Agent by agent</h2>
-          <p className="sx-small">A live session means somebody was signed in and used it there. Automated checks have no account: they start the program and look at how the plugin fits.</p>
+          <p className="sx-small">
+            A live summon means somebody was signed in and summoned a skill there. Only {EXAMPLE.name}’s was a full check; the others were
+            shorter, with earlier versions of Skill Heaven. Automated checks have no account. For Hermes and Antigravity they cover the
+            launcher, not the plugin.
+          </p>
         </div>
         <div className="agents">
           <table aria-labelledby="agents-h">
             <thead>
-              <tr><th scope="col">Agent</th><th scope="col">Last live session</th><th scope="col">Automated checks</th></tr>
+              <tr><th scope="col">Agent</th><th scope="col">Live summon on</th><th scope="col">Automated checks on</th></tr>
             </thead>
             <tbody>
               {HARNESS_PATHS.filter((h) => h.bin).map((h) => (
@@ -141,7 +145,7 @@ function Open({ title, of }: { title: string; of: (typeof NOT_CLAIMED)[number]['
         {NOT_CLAIMED.filter((item) => item.kind === of).map((item) => (
           <div key={item.id}>
             <dt>{item.title}</dt>
-            <dd>{item.body}</dd>
+            <dd>{item.body}{item.source && <> <Out href={item.source.href}>{item.source.label}</Out></>}</dd>
           </div>
         ))}
       </dl>

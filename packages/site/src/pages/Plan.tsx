@@ -2,6 +2,8 @@
  * A campaign plan, set in type. Every word is the engine's own, read from the
  * recording: this only picks out the parts and says where the rest is.
  */
+import { Raw } from '../site/parts'
+
 interface Phase { name: string; rung: string; direction: string; skills: string[]; work: string[] }
 
 const between = (text: string, from: string, to: RegExp): string => {
@@ -50,10 +52,7 @@ export function Plan({ text, goal }: { text: string; goal: string }) {
         <div><dt>Needs you</dt><dd><List of={section(plan, 'Needs you')} /></dd></div>
         <div><dt>Done when this passes</dt><dd><List of={section(plan, 'Checks that close work')} /></dd></div>
       </dl>
-      <details>
-        <summary>Read the plan as printed</summary>
-        <pre className="sx-print" role="region" tabIndex={0} aria-label="The plan as the engine printed it">{plan.trim()}</pre>
-      </details>
+      <Raw ask="Read the plan as printed" label="The plan as the engine printed it">{plan.trim()}</Raw>
     </div>
   )
 }

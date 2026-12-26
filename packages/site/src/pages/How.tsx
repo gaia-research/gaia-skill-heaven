@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom'
 import runs from '../data/runs.json'
 import { useHarness, spell } from '../site/harness'
-import { Go, More } from '../site/parts'
+import { Go, More, Raw } from '../site/parts'
 import { PAGES, place } from '../site/nav'
 import { Shell } from '../site/Shell'
 import { HER } from './her'
@@ -38,6 +38,7 @@ export default function How() {
           <source media="(max-width: 900px)" srcSet={HER.heaven.small} />
           <img src={HER.heaven.src} alt={HER.heaven.alt} width={HER.heaven.w} height={HER.heaven.h} />
         </picture>
+        <Link className="sx-link how-who" to={PAGES.gaia.to}>That’s Lucy</Link>
       </div>
 
       <section id="run" aria-labelledby="run-h">
@@ -56,7 +57,7 @@ export default function How() {
           <li data-in>
             <div>
               <h3>One skill comes back</h3>
-              <p>Matched by its words against a public list, on your machine. The runners-up are named too, in case you’d rather have one of those.</p>
+              <p>Your words are matched against a public list, on your machine. The runners-up are named too, in case you’d rather have one of those.</p>
             </div>
             <div className="how-out">
               <p className="how-card"><b>{hand.card.id}</b></p>
@@ -86,29 +87,30 @@ export default function How() {
             <pre><b>git status</b>{'\n'}{hand.repo.sentence}</pre>
           </li>
         </ol>
-        <details className="how-raw">
-          <summary>Show the full record</summary>
-          <pre className="sx-print" role="region" tabIndex={0} aria-label="The full record of this summon">{JSON.stringify(hand, null, 2)}</pre>
-        </details>
+        <Raw ask="Show the full record" label="The full record of this summon" note={<><code>admitted: false</code> marks a close one that the engine wouldn’t bring unless it’s asked for by name.</>}>
+          {JSON.stringify(hand, null, 2)}
+        </Raw>
       </section>
 
       <section id="questions" aria-labelledby="questions-h">
         <h2 id="questions-h">Fair questions</h2>
         <div className="sx-rows">
-          <More group="how" ask="Does it change my repository?" answer="No. Nothing is written into your project.">
+          <More group="how" ask="Does it change my repository?" answer="A summon doesn’t. Your agent still can, as always.">
             <p>
-              A summon writes to your system’s temporary folder: one folder per session, and a small cache so the same
-              skill isn’t downloaded twice. Your agent can still edit your project, as it always could. That’s the agent
-              working, not the summon.
+              A summon writes to your system’s temporary folder: the skill, and a small cache. Nothing goes into your project.
+              What your agent then does with the skill follows your usual permissions.
             </p>
             <Link className="sx-link" to={place('commands', 'files')}>Where every file goes</Link>
           </More>
           <More group="how" ask="Is a stranger’s skill safe to load?" answer="It arrives as text, never as permission. It’s still a stranger’s advice.">
             <p>
               Summoning runs nothing. What comes back is marked as reference material: it can’t approve a command, widen
-              your permissions or change the task, and your harness still asks whatever it would normally ask.
+              your permissions or change the task, and your agent still asks whatever it would normally ask.
             </p>
-            <p>None of that makes a bad skill good. Every card links to its source, so you can read it first.</p>
+            <p>
+              None of that makes a bad skill good, and a skill can bring scripts that your agent may want to run. Every card
+              links to its source, so you can read it first. In Skill Hell it comes in before you’ve read it.
+            </p>
           </More>
           <More group="how" id="refusal" ask="What if nothing fits?" answer="It says so, and brings nothing.">
             <pre className="sx-print"><b>{summon} {refuse.query}</b>{'\n'}No match. Closest: {near.id}, score {near.score.toFixed(1)}. Needed: {near.floor.toFixed(1)}.{'\n'}Summoned: {refuse.summoned}</pre>
@@ -116,8 +118,9 @@ export default function How() {
           </More>
           <More group="how" ask="Where do the skills come from?" answer="The Gaia Skill Tree, a public registry. Each skill stays in its author’s own repository.">
             <p>
-              The list is read from the registry when you’re online, and from the copy inside the plugin when you’re not.
-              The skill itself is always fetched from its author. You can also point Skill Heaven at a source of your own.
+              The list is read from the registry when you’re online. When you’re not, it’s the last list it saved, or the one
+              inside the plugin. The skill itself comes from its author’s repository, or from the copy saved the last time you
+              summoned it.
             </p>
             <Link className="sx-link" to={place('commands', 'settings')}>Use your own source</Link>
           </More>
@@ -127,10 +130,10 @@ export default function How() {
             </p>
             <Link className="sx-link" to={place('tested', 'unproven')}>What isn’t proven</Link>
           </More>
-          <More group="how" ask="Can it unload skills I already have?" answer="Not in the middle of a session. Only before one starts.">
+          <More group="how" ask="Can it unload skills I already have?" answer="No. But you can start a session without them.">
             <p>
-              Once a session has loaded a skill, it stays until the session ends. To begin without your installed skills,
-              start your harness from one of the optional launchers.
+              Once a session has loaded a skill, nothing can take it out on request. To begin without your installed skills,
+              start your agent from one of the optional launchers.
             </p>
             <Link className="sx-link" to={place('start', 'clean')}>Start clean</Link>
           </More>

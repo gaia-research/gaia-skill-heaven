@@ -58,15 +58,15 @@ export const SHIPPED: readonly Shipped[] = [
     id: 'retrieval',
     title: 'Local matching, honest refusal',
     claim:
-      'Ranking is local and repeatable: BM25F over an index of 400 skills that ships inside the plugin (built 2026-10-30), with no model call. A request with no fit is refused, not forced.',
+      'Ranking happens on your machine and is repeatable: it matches words (BM25F), with no model call. It reads the live list. If that can’t be reached, it uses the last list it saved, or a copy of 400 skills inside the plugin (built 2026-10-30). A request with no fit is refused, not forced.',
     proof: 'Both versions: a nonsense request returned a refusal and no candidate. Fetching a chosen skill does use the network.',
   },
   {
     id: 'plugin',
     title: 'Install, upgrade, remove',
     claim:
-      'One package with five commands. 0.1.16 was installed from the public download, upgraded from 0.1.14 through 0.1.15, and removed again. 0.1.14 was also installed from scratch into Claude Code 2.1.357.',
-    proof: 'The installed engine equalled the repository byte for byte. The harness checks for 0.1.16 ran without an account: structure and dry runs on pinned versions, not sessions.',
+      'One package with five commands. 0.1.14 was installed from the public download, upgraded through 0.1.15 to 0.1.16, and removed again. 0.1.14 was also installed from scratch into Claude Code 2.1.357.',
+    proof: 'The installed engine equalled the repository byte for byte. The checks of 0.1.16 with the six agents ran without an account: structure and dry runs on pinned versions, not sessions.',
   },
   {
     id: 'mcp',
@@ -134,6 +134,8 @@ export interface NotClaimed {
   kind: 'unproven' | 'unbuilt';
   title: string;
   body: string;
+  /** where our own documents say it in their own terms */
+  source?: { label: string; href: string };
 }
 
 /** What nobody has shown, and what does not exist yet. Rendered as plainly as the checks. */
@@ -142,25 +144,26 @@ export const NOT_CLAIMED: readonly NotClaimed[] = [
     id: 'outcome',
     kind: 'unproven',
     title: 'your work gets better',
-    body: 'Whether a session with a summoned skill does better work than one without has not been measured. That benchmark is not built.',
+    body: 'Whether a session with a summoned skill does better work than one without has not been measured. The benchmark for it isn’t built.',
   },
   {
     id: 'rungs',
     kind: 'unproven',
     title: 'more skills help',
-    body: 'No rung has been shown to beat another, and the entropy curve has not been plotted. What each rung changes is provisional, and so is where each band opens.',
+    body: 'No step on the line has been shown to beat another, and nobody has plotted how results change as more skills come in. What each step does is provisional, and so is where Heaven and Hell begin.',
   },
   {
     id: 'composition',
     kind: 'unproven',
     title: 'the best skill comes first',
-    body: 'The order comes from matching words. It is relevance-only: what a skill has done before doesn’t count yet. In our own spec’s terms, INV-10 stands, unmet.',
+    body: 'The order comes from matching words only. What a skill has done before doesn’t count yet, although our own spec asks for it.',
+    source: { label: 'INV-10 in the spec', href: `${REPO}/blob/main/docs/SPEC.md` },
   },
   {
     id: 'inconclusive',
     kind: 'unproven',
     title: 'any one skill works',
-    body: 'We ship one benchmark-backed record, and it is inconclusive: one case, five paired runs, no difference seen. That is not positive evidence.',
+    body: 'We ship one benchmark-backed record. It is inconclusive, and that is not positive evidence: one case, five paired runs, three ties, one win each way.',
   },
   {
     id: 'band',
@@ -172,14 +175,16 @@ export const NOT_CLAIMED: readonly NotClaimed[] = [
     id: 'stamps',
     kind: 'unbuilt',
     title: 'Stamps for Heaven and Hell',
-    body: 'Heaven/Hell stamps are not built. Routing ranks on relevance alone, and nothing here is stamp-gated.',
+    body: 'The plan is to mark each skill as fit for one or the other. No skill has a mark yet, and the search ranks on relevance alone.',
   },
 ];
 
 /**
  * What was checked for the newest release (docs/RELEASE-ACCEPTANCE.md, receipt of
  * 2026-12-25 at 389a1e69). It is not the full run below: no signed-in Claude Code
- * session. `RELEASE` and `RECEIPT` keep naming the last version that had one.
+ * session. The summon and the refusal were asked of the installed engine directly,
+ * with no agent and no model. `RELEASE` and `RECEIPT` keep naming the last version
+ * that had a session.
  */
 export const LATEST = {
   pluginVersion: '0.1.16',
@@ -204,6 +209,8 @@ export const RECEIPT = {
   liveModel: 'claude-sonnet-5-6',
   passed: 82,
   total: 82,
+  /** What was new in that version and is not among the 82 (docs/RELEASE-ACCEPTANCE.md, receipt of 0.1.14). */
+  notCovered: 'the reason it gives when a summon fails, which was checked on its own',
   groups: [
     {
       title: 'Fresh install',

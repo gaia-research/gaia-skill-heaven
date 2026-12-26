@@ -52,6 +52,17 @@ describe("/console says what the console is before it shows anything", () => {
     for (const id of ["codex", "grok", "hermes"]) expect(page).toMatch(new RegExp(`${id}: \\{[^}]*There is no status line here\\.`));
   });
 
+  it("promises only what the table lets this agent's console see", () => {
+    const sees = Object.fromEntries(HARNESS_PATHS.filter((h) => h.bin).map((h) => [h.id, h.console.observes.read !== "unavailable"]));
+    expect(sees).toEqual({ claude: true, codex: false, pi: true, grok: false, hermes: false, agy: false });
+    expect(page).toContain("const reads = read !== 'unavailable'");
+    expect(page).toContain("Only what was summoned. It can’t see your mode, or whether a skill was opened.");
+    expect(page).toMatch(/reads \? ', and whether their agent really opened it' : ''/);
+    // an agent we don't know has no console, and the page does not dress it as Claude Code's
+    expect(page).toContain('<Spelled label="Show it for" named />');
+    expect(page).toMatch(/There is no console for other clients\. This is how it looks in \{EXAMPLE\.name\}\./);
+  });
+
   it("does not hide what is unfinished", () => {
     expect(page).toMatch(/A preview, built on an early part of Claude Code that can still change/);
     expect(page).toMatch(/How it looks in the desktop app hasn’t been checked/);

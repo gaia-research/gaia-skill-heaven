@@ -35,8 +35,8 @@ const ROOMS: readonly Room[] = [
 ]
 
 const WORK: Record<string, string> = {
-  tree: 'The public registry the skills come from, with the evidence behind each one.',
-  research: 'The open lab. It measures what skills cost, and whether they work. Its mascot, Milim, is somebody else.',
+  tree: 'The public registry the skills come from, and the evidence collected for them.',
+  research: 'The open lab. It measures what skills cost, and is working on how to tell whether they help. Its mascot, Milim, is somebody else.',
 }
 
 /** Who she is, and what else is out there. Fiction on one side, tools on the other, and the line between them drawn. */
@@ -68,11 +68,12 @@ export default function Gaia() {
             {ROOMS.map((r) => (
               <li key={r.id} data-room={r.id}>
                 {r.href ? <Out className="rooms__name" href={r.href}>{r.name}</Out> : <span className="rooms__name">{r.name}</span>}
+                {!r.href && <span className="rooms__soon">Coming soon</span>}
                 <p>{r.what}</p>
-                {!r.href && <p className="rooms__soon">Coming soon</p>}
               </li>
             ))}
           </ul>
+          {ROOMS.some((r) => !r.href) && <p className="sx-small">When they open, the doors will be here.</p>}
         </section>
         <section aria-labelledby="work-h">
           <h2 id="work-h">The work</h2>
