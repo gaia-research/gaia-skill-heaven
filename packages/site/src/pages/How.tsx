@@ -1,11 +1,12 @@
 import { Link } from 'react-router-dom'
 import runs from '../data/runs.json'
 import { useHarness, spell } from '../site/harness'
-import { Go, More, Raw } from '../site/parts'
+import { Exact, Go, More, Raw } from '../site/parts'
 import { PAGES, place } from '../site/nav'
 import { Shell } from '../site/Shell'
 import { HER } from './her'
 import { ModeDoors } from './ModeDoors'
+import { QUESTION } from './modes'
 import './how.css'
 
 const kb = (bytes: number) => `${(bytes / 1000).toFixed(1)} KB`
@@ -26,8 +27,8 @@ export default function How() {
           <h1><span>A skill for this session.</span> <span>Not the next one.</span></h1>
           <p className="sx-lede">
             A skill is a page of instructions your coding agent can read: how to debug, how to review, how to write a
-            spec. Installed skills sit in every session, needed or not. With Skill Heaven you ask for one when you need
-            it. Next time, it isn’t there.
+            spec. Installed skills sit in every session, needed or not. That’s context bloat. With Skill Heaven you ask for
+            one when you need it. Next time, it isn’t there.
           </p>
           <div className="sx-do">
             <Go to={PAGES.start.to}>Install</Go>
@@ -44,7 +45,7 @@ export default function How() {
       <section id="run" aria-labelledby="run-h">
         <div className="how-title">
           <h2 id="run-h">One summon, start to finish</h2>
-          <p className="sx-small">Recorded from the engine that ships in {runs.plugin}, on {shipped}. Not a script.</p>
+          <p className="sx-small">Recorded from the <Exact is={`Skill Heaven ${runs.plugin}`}>real engine</Exact> on {shipped}. Not a script.</p>
         </div>
         <ol className="how-run">
           <li>
@@ -110,7 +111,7 @@ export default function How() {
             <p>
               None of that makes a bad skill good, and a skill can bring scripts that your agent may want to run. Every card
               links to its source, but a summon brings the skill in right away, and in Skill Hell the agent does that by itself.
-              To read one first, use Skill Heaven: it suggests, and brings nothing until you pick.
+              To read one first, stay out of Hell, follow that link, and only then ask for the skill by name.
             </p>
           </More>
           <More group="how" id="refusal" ask="What if nothing fits?" answer="It says so, and brings nothing.">
@@ -134,7 +135,7 @@ export default function How() {
           <More group="how" ask="Can it unload skills I already have?" answer="No. But you can start a session without them.">
             <p>
               Once a session has loaded a skill, nothing can take it out on request. To begin without your installed skills,
-              start your agent from one of the optional launchers.
+              start your agent with Skill Zero’s launcher. It’s a separate, optional install.
             </p>
             <Link className="sx-link" to={place('start', 'clean')}>Start clean</Link>
           </More>
@@ -143,8 +144,8 @@ export default function How() {
 
       <section aria-labelledby="who-h">
         <div className="how-title">
-          <h2 id="who-h">Asking by hand is one of four ways</h2>
-          <p className="sx-small">They differ in one thing: who picks the skill.</p>
+          <h2 id="who-h">{QUESTION}</h2>
+          <p className="sx-small">Asking by hand is only the start. The other modes are for when you don’t know what to ask for.</p>
         </div>
         <ModeDoors />
       </section>

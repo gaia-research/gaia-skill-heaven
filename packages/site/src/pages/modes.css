@@ -6,6 +6,8 @@
 .sx .modes__tabs button + button { border-left: 1px solid rgba(238, 235, 230, 0.13); }
 .sx .modes__tabs b { font-variation-settings: 'wdth' 106, 'wght' 640; font-size: clamp(15.5px, 1.38vw, 20px); line-height: 1.25; letter-spacing: -0.006em; }
 .sx .modes__tabs button > span { font-size: 14.5px; }
+.sx .modes__tabs :is(em, i) { font-style: normal; }
+.sx .modes__tabs i::before { content: ' · '; }
 .sx .modes__tabs button:hover b { color: #eeebe6; }
 /* the tab in hand is made of the same ground as the window under it */
 .sx .modes__tabs [aria-selected='true'] { background: var(--ground); color: var(--ink-2); border-left-color: transparent; clip-path: polygon(0 0, calc(100% - 15px) 0, 100% 100%, 0 100%); }
@@ -41,20 +43,25 @@
 .sx .modes__say > p:not(.modes__lead) { font-size: 16px; line-height: 1.5; color: var(--ink-2); }
 .sx .modes__say b { color: var(--ink); }
 .sx .modes__line { position: relative; padding: 0 clamp(20px, 3vw, 46px) 24px; }
-.sx .modes__read { margin-top: 18px; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 32px; font-size: 15.5px; color: var(--ink-2); }
+.sx .modes__read { margin-top: 18px; display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 6px clamp(28px, 4vw, 64px); font-size: 15.5px; line-height: 1.5; color: var(--ink-2); }
 .sx .modes__read p + p { font-size: 14.5px; }
 .sx .modes__read p b { margin-right: 8px; font-family: var(--sh-mono); font-variation-settings: normal; font-weight: 500; color: var(--accent); }
 
 /* what really came back */
 .sx-main > .modes + .modes__run { margin-top: clamp(40px, 4.4vw, 64px); }
 .sx .modes__run { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 20px var(--gap); align-items: start; scroll-margin-top: min(46svh, 420px) !important; }
-.sx .modes__note { display: grid; gap: 12px; justify-items: start; }
+.sx .modes__note { position: sticky; top: calc(var(--bar) + 28px); display: grid; gap: 12px; justify-items: start; }
 .sx .modes__note p { max-width: 28em; }
 .sx .modes__turns { border-top: 1px solid var(--hair); }
 .sx .modes__turns > div { display: grid; grid-template-columns: 9.5em minmax(0, 1fr); gap: 4px 20px; padding: 14px 0 15px; border-bottom: 1px solid var(--hair); }
 .sx .modes__turns dt { color: var(--ink-2); font-size: 15px; line-height: 1.75; }
 .sx .modes__turns dd { min-width: 0; overflow-wrap: anywhere; }
 .sx .modes__turns dd > b { display: block; font-family: var(--sh-mono); font-variation-settings: normal; font-weight: 500; font-size: 15.5px; }
+.sx .modes__turns dd > p + p { margin-top: 6px; }
+.sx .modes__turns dt b { color: var(--ink); }
+.sx .modes__turns .modes__you { margin-top: 10px; padding-left: 15px; border-left: 2px solid var(--hair); color: var(--ink-2); }
+.sx .modes__you span { margin-right: 8px; color: var(--ink); font-variation-settings: 'wdth' 102, 'wght' 600; }
+.sx .modes__run .sx-raw { margin-top: 14px; }
 .sx .modes__ids { font-family: var(--sh-mono); font-variation-settings: normal; font-size: 14.5px; }
 
 .sx .plan { padding: clamp(20px, 2.2vw, 30px); background: var(--pit); border: 1px solid var(--hair); font-size: 15.5px; line-height: 1.5; }
@@ -79,7 +86,7 @@
 @media (max-width: 900px) {
   .sx .modes { margin-inline: calc(-1 * var(--gutter)); }
   .sx .modes__tabs { grid-template-columns: 1fr 1fr; margin: 0; border-top: 1px solid rgba(238, 235, 230, 0.13); }
-  .sx .modes__tabs b span { display: block; font: inherit; font-variation-settings: inherit; }
+  .sx .modes__tabs em { display: none; }
   .sx .modes__tabs button { min-height: 72px; padding: 10px var(--gutter) 11px; border-bottom: 1px solid rgba(238, 235, 230, 0.13); }
   .sx .modes__tabs button:nth-child(3) { border-left: 0; }
   .sx .modes__tabs [aria-selected='true'] { clip-path: none; }
@@ -94,7 +101,9 @@
   .sx .modes__sky .her--hell { width: 94vw; right: 1vw; top: -9vw; }
   .sx .modes__sky .her--ultra { width: 108vw; right: -4vw; top: -14vw; }
   .sx .modes__line { padding: 0 var(--gutter) 24px; }
+  .sx .modes__read { grid-template-columns: minmax(0, 1fr); gap: 10px; }
   .sx .modes__read p:first-child { min-height: 3.2em; }
+  .sx .modes__note { position: static; }
   .sx .modes__run { grid-template-columns: minmax(0, 1fr); scroll-margin-top: calc(var(--bar) + 20px) !important; }
   .sx .modes__turns > div { grid-template-columns: minmax(0, 1fr); gap: 0; }
   .sx .plan :is(.plan__phases, .plan__limits) { grid-template-columns: minmax(0, 1fr); }

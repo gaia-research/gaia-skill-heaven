@@ -4,6 +4,9 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import runs from "../packages/site/src/data/runs.json" with { type: "json" };
+import { BEATS, SESSION } from "../packages/site/src/pages/converge.js";
+import { MODES, QUESTION } from "../packages/site/src/pages/modes.js";
+import { NOT_CLAIMED } from "../packages/site/src/release.js";
 import { forward, OLD } from "../packages/site/src/site/forward.js";
 import { BAR, PAGES } from "../packages/site/src/site/nav.js";
 
@@ -125,7 +128,7 @@ describe("the pages keep their styles to themselves", () => {
 describe("what the pages show was recorded, not written", () => {
   const plugin = JSON.parse(readFileSync(join(REPO, "plugins/skill-heaven/plugin.json"), "utf8")).version as string;
 
-  // The recording names the version it was made with, and the pages print that name.
+  // The recording names the version it was made with, and the pages keep that behind the tooltip.
   // It may trail a release until `node packages/site/scripts/capture-runs.mjs` is run again.
   it("names the engine it came from", () => {
     const num = (v: string) => v.split(".").reduce((n, x) => n * 1000 + Number(x), 0);
@@ -136,15 +139,14 @@ describe("what the pages show was recorded, not written", () => {
     }
     for (const page of ["pages/How.tsx", "pages/Modes.tsx"]) {
       expect(read(page)).toContain("from '../data/runs.json'");
-      expect(read(page)).toMatch(/Recorded from the engine that ships in (?:\$?\{)runs\.plugin\}/);
+      expect(read(page)).toMatch(/Recorded from the <Exact is=\{`Skill Heaven \$\{runs\.plugin\}`\}>real engine<\/Exact>/);
     }
   });
 
-  it("holds one of each: a summon, a suggestion that brings nothing, a refusal, an exploration, a plan", () => {
+  it("holds one of each: a summon, a refusal, an exploration, a plan", () => {
     expect(runs.hand.card.id).toMatch(/^[\w.-]+\/[\w.-]+$/);
     expect(runs.hand.delivered.files.map((f) => f.path)).toContain("SKILL.md");
     expect(runs.hand.repo.sentence).toMatch(/working tree clean/);
-    expect(runs.suggest.summoned).toBe(0);
     expect(runs.refuse.summoned).toBe(0);
     expect(runs.refuse.closest[0]!.score).toBeLessThan(runs.refuse.closest[0]!.floor);
     expect(runs.explore.delivered.files.length).toBeGreaterThan(0);
@@ -153,6 +155,25 @@ describe("what the pages show was recorded, not written", () => {
 
   it("carries nothing of the machine it was recorded on", () => {
     expect(JSON.stringify(runs)).not.toMatch(/\/(?:home|root|Users|tmp)\//);
+  });
+
+  // Heaven's example is a conversation, so it comes from a live session, and every quote is in it.
+  it("quotes the session word for word", () => {
+    const plain = (text: string) => text.replaceAll("**", "").replaceAll("`", "").replace(/[“”]/g, '"').replace(/[‘’]/g, "'").replace(/\s+(?:- )?/g, " ");
+    for (const beat of BEATS) {
+      const turn = SESSION.turns[beat.turn]!;
+      for (const quote of beat.quotes) expect(plain(turn.agent), quote).toContain(plain(quote));
+      if (beat.sure) expect(plain(turn.agent)).toMatch(new RegExp(`Confidence: about ${beat.sure}`));
+      // what the person says under a question opens the next turn
+      if (beat.answer) expect(SESSION.turns[beat.turn + 1]!.person.startsWith(beat.answer), beat.answer).toBe(true);
+    }
+    // the skill the person brings in is the one the agent had pointed to, and nothing came in before that
+    expect(SESSION.turns[1]!.agent).toContain("/skill-heaven:summon addy-osmani/interview-me");
+    expect(SESSION.turns[2]!.person).toBe("/skill-heaven:summon addy-osmani/interview-me");
+    expect(JSON.stringify(SESSION)).not.toMatch(/\/(?:home|root|Users|tmp)\//);
+    const modes = read("pages/Modes.tsx");
+    expect(modes).toMatch(/We made up the project and\s+wrote your lines\. The percentages are the agent’s own guesses/);
+    expect(modes).toContain("{TRANSCRIPT}</Raw>");
   });
 
   it("says which part of the plan a person wrote", () => {
@@ -195,7 +216,9 @@ describe("the words", () => {
     const modes = read("pages/Modes.tsx");
     expect(modes).toMatch(/There is no set number, and no limit on asking\./);
     expect(modes).not.toMatch(/\b(?:\d+|two|three|five|ten) skills? (?:per|at|on) (?:step|rung)/i);
-    expect(modes).toMatch(/It’s a name for a direction\. It has no number yet\./);
+    // N13: skill entropy is a product idea, not a measurement
+    expect(modes).toMatch(/names what the line stands for\. It isn’t a score, and\s+no step has a number\./);
+    expect(modes).toMatch(/The line is skill entropy: how much variety and volume of skill comes in\./);
   });
 
   it("never lets Heaven take anything away, and credits the name of Hell", () => {
@@ -210,24 +233,38 @@ describe("the words", () => {
     expect(read("release.ts")).toMatch(/kind: 'unbuilt',\s+title: 'Stamps for Heaven and Hell',\s+body: '[^']*No skill has a mark yet, and the search ranks on relevance alone\./);
   });
 
-  // docs/evidence/ultra-126/PROBE-P6.md and D-091: the plan needs a form that only the person can
-  // answer. The supervised run was in Claude Code and partial; nothing ran a plan to its end.
-  it("says beside every Ultra command where a plan has been tried", () => {
+  // N8: never print a command as if it worked where the tool then refuses. The plan needs a form that
+  // only the person can answer (docs/evidence/ultra-126/PROBE-P6.md). What else is unproven about
+  // Ultra is said once, on the page for what is tested.
+  it("says beside the Ultra command where it can't run, and the rest on the page for evidence", () => {
     const ultra = read("site/ultra.ts");
     expect(ultra).toMatch(/pi: 'It doesn’t run in Pi yet/);
     expect(ultra).toMatch(/agy: 'It doesn’t run in Antigravity yet/);
-    expect(ultra).toContain("export const TRIED = 'So far, it has only run in Claude Code, and there’s no record of a finished plan.'");
-    for (const page of ["pages/Modes.tsx", "pages/Commands.tsx"]) expect(read(page), page).toContain("ultraOn(harness)");
+    for (const page of ["pages/Modes.tsx", "pages/Commands.tsx"]) expect(read(page), page).toContain("ultraNote(harness)");
+    const item = NOT_CLAIMED.find((i) => i.id === "ultra")!;
+    expect(item.body).toMatch(/it was a partial one/);
+    expect(item.body).toMatch(/There is no record of a plan approved and worked to its end\./);
+    expect(item.body).toMatch(/Pi can’t show one, in Antigravity it never appeared, and in Codex, Grok and Hermes nobody has run a plan\./);
+  });
+
+  // Founder, 2026-12-26, and gaia-research/founder/RATIFICATION.md N11(4), N13, P4: the modes are
+  // directions. Heaven converges on what needs solving; it does not ask which skills to install.
+  it("frames the modes as converge and explore, never as who picks a skill", () => {
+    expect([MODES.heaven.word, MODES.hell.word]).toEqual(["converge", "explore"]);
+    expect(QUESTION).toBe("Narrow it down, or go wide?");
+    for (const file of BEHIND) {
+      expect(code(file), file).not.toMatch(/who (?:picks|chooses|decides)|does the choosing|\bYou pick\b|It picks\b|which skills? to (?:install|bring|use)/i);
+    }
     const modes = read("pages/Modes.tsx");
-    expect(modes).toMatch(/Do all four work today\?" answer="Zero, Heaven and Hell do in Claude Code\. Ultra has only run there in part\."/);
-    expect(modes).toMatch(/There is no record of a finished plan\./);
+    expect(modes).toMatch(/It asks, a few questions at a time, until you both know what needs solving\./);
+    expect(modes).toMatch(/You stay the author\./);
   });
 
   // the server delivers for either surface unless the call says preview (packages/skill-summon/src/mcp/server.ts)
   it("calls Heaven's restraint what it is: an instruction", () => {
     const modes = read("pages/Modes.tsx");
-    expect(modes).toMatch(/It’s told to suggest and stop there\. That’s an instruction to the agent, not a lock\./);
-    expect(modes).not.toMatch(/It can’t bring anything in/);
+    expect(modes).toMatch(/it’s told to bring nothing in by itself\./);
+    expect(modes).not.toMatch(/It can’t bring anything in|It brings nothing in\b/);
   });
 
   it("says what a skill is on the pages most visits begin with", () => {

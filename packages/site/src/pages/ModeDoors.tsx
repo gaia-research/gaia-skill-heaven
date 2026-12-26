@@ -13,8 +13,8 @@ export function ModeDoors() {
             <span className="doors__pane" aria-hidden="true">
               <img className={`her her--${id}`} src={HER[id].small} alt="" width={HER[id].w} height={HER[id].h} loading="lazy" decoding="async" />
             </span>
-            <span className="doors__who">{MODES[id].who.map((w) => <span key={w}>{w} </span>)}</span>
-            <span className="doors__name">{MODES[id].name}</span>
+            <span className="doors__who">{MODES[id].way}</span>
+            <span className="doors__name">{MODES[id].name}, {MODES[id].word}</span>
           </Link>
         </li>
       ))}

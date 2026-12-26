@@ -18,7 +18,7 @@ import { PAGES, place } from '../site/nav'
 import { Cmd, More, Out, Switch } from '../site/parts'
 import { Shell } from '../site/Shell'
 import { useSystem, type System } from '../site/system'
-import { ultraOn } from '../site/ultra'
+import { ultraNote } from '../site/ultra'
 import './commands.css'
 
 const UNINSTALL: Record<Platform, string> = {
@@ -68,10 +68,10 @@ export default function Commands() {
       <div className="type">
         <Type run={say('/summon')} arg="debug a flaky test">Brings one skill for what you need.</Type>
         <Type run={say('/summon')} arg={runs.hand.card.id}>Brings exactly that skill.</Type>
-        <Type run={say('/skill-heaven')} arg="low or med" of="heaven">The agent suggests skills. You pick.</Type>
-        <Type run={say('/skill-hell')} arg="high, xhigh or max" of="hell">The agent finds and uses skills itself.</Type>
+        <Type run={say('/skill-heaven')} arg="low or med" of="heaven">Narrow it down: it asks until the problem is clear, then closes in on it.</Type>
+        <Type run={say('/skill-hell')} arg="high, xhigh or max" of="hell">Go wide: it searches around the problem, and brings in experts by itself.</Type>
         <Type run={say('/skill-ultra')} arg="your goal" of="ultra">
-          One plan for a long job, approved once. Add <code>status</code> to see where it is, <code>stop</code> to end it. {ultraOn(harness)}
+          One plan for a long job, approved once. Add <code>status</code> to see where it is, <code>stop</code> to end it. {ultraNote(harness)}
         </Type>
         <Type run={say('/skill-zero')} of="zero">Back to nothing automatic.</Type>
       </div>

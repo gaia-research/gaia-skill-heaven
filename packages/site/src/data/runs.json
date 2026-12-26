@@ -50,7 +50,7 @@
       "trustFields": [],
       "disclosure": "Ranked by BM25F over the live canon Tree; candidates below the calibrated floor (27.99) that also cover less than 41% of what the query could score are refused, not returned. The tree publishes no behavioural stamps, so no trust ordering is applied. Tree installability evidence is not configured; materializability is unknown and no URL-shape heuristic is used.",
       "indexGeneratedAt": "2026-12-22T00:00:00.000Z",
-      "indexAgeDays": 4.402196099537037,
+      "indexAgeDays": 4.5142626041666665,
       "stale": false,
       "indexOrigin": "fetched",
       "source": "https://gaiaskilltree.com",
@@ -97,46 +97,6 @@
       "sentence": "nothing to commit, working tree clean"
     }
   },
-  "suggest": {
-    "query": "write a product requirements document",
-    "surface": "heaven",
-    "card": {
-      "id": "mattpocock/to-spec",
-      "name": "To PRD",
-      "title": "The PRD Synthesiser",
-      "description": "Synthesises the current conversation context and codebase knowledge into a fully-structured PRD — problem statement, extensive numbered user stories, implementation decisions (modules, interfaces, schema), testing decisions, and out-of-scope items — then publishes it to the project issue tracker.",
-      "level": "3★",
-      "sourceUrl": "https://github.com/mattpocock/skills/blob/main/skills/engineering/to-spec/SKILL.md"
-    },
-    "summoned": 0,
-    "alternatives": [
-      {
-        "id": "nateherkai/scroll-craft",
-        "about": "Build premium scroll-driven landing pages for service, product, food, and drink brands. Plan the visitor journey, page grammar, emotional p…",
-        "admitted": true
-      },
-      {
-        "id": "obra/writing-plans",
-        "about": "Writes comprehensive implementation plans that break multi-step tasks into bite-sized, independently executable sub-tasks before any code i…",
-        "admitted": true
-      },
-      {
-        "id": "intelligentcode-ai/requirements-engineer",
-        "about": "Business analysis specialist bridging stakeholders and technical teams — requirements gathering, user story writing, acceptance criteria, a…",
-        "admitted": true
-      },
-      {
-        "id": "leonxlnx/minimalist-skill",
-        "about": "Utilitarian editorial minimalism UI archetype featuring macro-whitespace, monochrome palettes, and clean document-inspired layouts.",
-        "admitted": true
-      },
-      {
-        "id": "obra/brainstorming",
-        "about": "Explores user intent, requirements, and design before implementation. Turns ideas into fully formed designs and specs through natural colla…",
-        "admitted": true
-      }
-    ]
-  },
   "explore": {
     "query": "review this code for security problems",
     "surface": "hell",
@@ -161,7 +121,7 @@
         },
         {
           "path": "greptile-triage.md",
-          "bytes": 12048
+          "bytes": 11985
         },
         {
           "path": "second-look.md",
@@ -201,7 +161,7 @@
         },
         {
           "path": "TODOS-format.md",
-          "bytes": 1662
+          "bytes": 1657
         }
       ],
       "sha256": "87648754bb56c0679fb417e2cbb2b9d4204edf6a7e3e0ebfc612e0853e735cb2"
@@ -211,7 +171,7 @@
       "trustFields": [],
       "disclosure": "Ranked by BM25F over the live canon Tree; candidates below the calibrated floor (27.99) that also cover less than 41% of what the query could score are refused, not returned. The tree publishes no behavioural stamps, so no trust ordering is applied. Tree installability evidence is not configured; materializability is unknown and no URL-shape heuristic is used.",
       "indexGeneratedAt": "2026-12-22T00:00:00.000Z",
-      "indexAgeDays": 4.402205798611111,
+      "indexAgeDays": 4.514274166666667,
       "stale": false,
       "indexOrigin": "fetched",
       "source": "https://gaiaskilltree.com",

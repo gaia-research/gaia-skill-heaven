@@ -1,10 +1,17 @@
-import type { SurfaceId } from '../product'
+import type { SurfaceId } from '../product.js'
 
-/** The four modes in plain words first. Their names come second, because a name explains nothing to a newcomer. */
-export const MODES: Record<SurfaceId, { who: readonly string[]; name: string }> = {
-  zero: { who: ['You pick.'], name: 'Skill Zero' },
-  heaven: { who: ['It suggests.', 'You pick.'], name: 'Skill Heaven' },
-  hell: { who: ['It picks.', 'You said it could.'], name: 'Skill Hell' },
-  ultra: { who: ['It plans.', 'You approve.'], name: 'Skill Ultra' },
+/** The four modes are four answers to this one question. */
+export const QUESTION = 'Narrow it down, or go wide?'
+
+/**
+ * The answer comes first, because a name explains nothing to a newcomer. The word after the name is
+ * the ratified direction (gaia-research/founder/RATIFICATION.md N13): Heaven converges, Hell explores.
+ * They don't differ in "who picks a skill": that turns Heaven into a chooser, which it isn't.
+ */
+export const MODES: Record<SurfaceId, { way: string; name: string; word: string }> = {
+  zero: { way: 'Neither. You ask.', name: 'Skill Zero', word: 'by hand' },
+  heaven: { way: 'Narrow it down.', name: 'Skill Heaven', word: 'converge' },
+  hell: { way: 'Go wide.', name: 'Skill Hell', word: 'explore' },
+  ultra: { way: 'Both, in one plan.', name: 'Skill Ultra', word: 'gap by gap' },
 }
 export const ORDER: readonly SurfaceId[] = ['zero', 'heaven', 'hell', 'ultra']

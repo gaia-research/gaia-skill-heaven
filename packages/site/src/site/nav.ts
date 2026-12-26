@@ -13,7 +13,7 @@ export interface PageEntry {
 
 export const PAGES: Record<PageId, PageEntry> = {
   how: { to: '/how', label: 'How it works', about: 'One summon, start to finish' },
-  modes: { to: '/modes', label: 'Four modes', about: 'Zero, Heaven, Hell, Ultra: who picks the skill' },
+  modes: { to: '/modes', label: 'Four modes', about: 'Narrow a problem down, or go wide' },
   commands: { to: '/commands', label: 'Commands', about: 'What to type, settings, files, updating, removing' },
   tested: { to: '/tested', label: 'What’s tested', about: 'What was checked, and what isn’t proven' },
   start: { to: '/start', label: 'Install', about: 'The exact steps for your agent' },

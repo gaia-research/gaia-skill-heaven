@@ -19,7 +19,6 @@
 @media (max-width: 900px) {
   .sx .doors { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px 12px; }
   .sx .doors a { align-content: start; }
-  .sx .doors__who span { display: block; }
   .sx .doors__pane { aspect-ratio: 1; margin-bottom: 10px; }
   .sx .doors .her--zero { width: 136%; left: -18%; top: -8%; }
   .sx .doors .her--heaven { width: 180%; left: -66%; top: -30%; }
