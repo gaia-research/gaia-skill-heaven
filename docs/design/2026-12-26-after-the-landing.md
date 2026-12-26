@@ -9,7 +9,7 @@ front page is approved, and only version numbers changed on it. The rules this l
 
 **One question per page, and the short answer first.** The old site had five pages behind
 the front page. They opened with 7,009 words between them, and four of the five printed an
-install command. The new one has seven pages and opens with 2,162 words. Each page answers
+install command. The new one has seven pages and opens with 2,208 words. Each page answers
 one question, says the answer in its first lines, and keeps the detail one press below, in
 rows that already show their short answer.
 
@@ -201,16 +201,16 @@ Measured on the built site, as a page opens, before anything is unfolded.
 
 | Now | Words | With every row open | Height, desktop / phone | A phone downloads |
 |---|---|---|---|---|
-| `/how` | 392 | 981 | 3,460 / 4,289 px | 1,254 KB |
-| `/modes` | 477 | 1,413 | 2,763 / 4,052 px | 778 KB |
-| `/start` | 139 | 323 | 1,660 / 2,060 px | 421 KB |
-| `/commands` | 230 | 692 | 2,342 / 3,001 px | 443 KB |
-| `/tested` | 506 | 1,900 | 2,988 / 4,135 px | 390 KB |
-| `/console` | 281 | 433 | 1,874 / 2,626 px | 438 KB |
-| `/gaia` | 137 | 147 | 1,597 / 2,118 px | 535 KB |
+| `/how` | 392 | 979 | 3,460 / 4,289 px | 1,253 KB |
+| `/modes` | 510 | 1,358 | 2,763 / 4,220 px | 781 KB |
+| `/start` | 146 | 330 | 1,660 / 2,086 px | 421 KB |
+| `/commands` | 229 | 691 | 2,342 / 2,975 px | 442 KB |
+| `/tested` | 509 | 1,957 | 2,988 / 4,135 px | 391 KB |
+| `/console` | 285 | 453 | 1,874 / 2,626 px | 438 KB |
+| `/gaia` | 137 | 147 | 1,597 / 2,118 px | 536 KB |
 
-Together 7,009 words before and 2,162 now, or 5,889 with every row open, of which one live session
-word for word is about 800. The reviewers' sheet, `/console/states`, still holds 3,352 words and is
+Together 7,009 words before and 2,208 now, or 5,915 with every row open, of which one live session
+word for word is about 800. The reviewers' sheet, `/console/states`, still holds 3,358 words and is
 linked from `/console` only. The script every page
 loads first went from 360 to 191 KB, and its styles from 52 to 6 KB.
 
@@ -240,22 +240,22 @@ loads first went from 360 to 191 KB, and its styles from 52 to 6 KB.
 
 ## What was verified
 
-On the build of `d602fec`, in one Linux container. The browser is headless Chromium with a
-software renderer: emulation, not a device. The front page's own suite and the previous
-poster's ran just before that commit, which changed one stylesheet of `/modes`.
+On the build of `de7f7c1`, in one Linux container. The browser is headless Chromium with a
+software renderer: emulation, not a device.
 
 | Check | Result |
 |---|---|
-| The front page against `main`: 22 frames across its scenes and states, on a desktop and a phone | every frame identical, pixel for pixel. Same links, same height, no errors |
-| `packages/site/src/front/` | not one byte changed |
+| The front page against `main`: 22 frames across its scenes and states, on a desktop and a phone | three lines of text differ, and nothing else. The version in two places, and the tested version that no longer shows. With the old text put back, all 22 frames are identical pixel for pixel, with the same links and height |
+| `packages/site/src/front/` | not one byte changed. The two values come from `release.ts` and `product.ts` |
 | The front page after a visit to every new page | 350,750 computed styles compared, no difference |
 | The front page's own browser suite, 22 groups | 126 of 126 |
 | The previous poster's suite, at normal and high density | 70 of 70 |
-| The new pages in a browser: every page, every old address, copying, keyboard and focus, Back and Forward, each agent, Windows and macOS, less motion, nine widths from 320 to 1,920 px | 251 of 251 |
-| Accessibility rules (axe: WCAG 2.2 A and AA, best practice) on every page at 1,440 and 390 px, with every row closed and with every row open | no violations. 60 of those 251 |
-| Unit tests of the whole repository | 3,176 passed, 29 skipped, 1 failed. The same one fails on untouched `main` here: an installer test finds no `rm` in the path it builds in this container |
+| The new pages in a browser, 18 groups: every page, every old address, copying, keyboard and focus, the tooltips, Back and Forward, each agent, Windows and macOS, less motion, nine widths from 320 to 1,920 px | 303 of 303 |
+| Accessibility rules (axe: WCAG 2.2 A and AA, best practice) on every page at 1,440 and 390 px, with every row closed, with every row open, and with a tooltip open | no violations. 92 of those 303 |
+| Unit tests of the whole repository | 3,180 passed, 29 skipped, 1 failed. The same one fails on untouched `main` here: an installer test finds no `rm` in the path it builds in this container |
 | Type checks and production build | pass |
 | Design detector (Impeccable) on the changed pages | no findings |
+| Together with the documentation branch (#431) | merges without a conflict, and its document check passes on both |
 
 **Not checked:** a real phone, a screen reader, Safari and Firefox. No real visitor has used it.
 The line that clears temporary files was run on Linux and not on Windows.

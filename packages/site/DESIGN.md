@@ -437,8 +437,8 @@ fades.
 Rules: the Skip plate (`SKIP · ENTER NOW → still figure`) is on screen from
 the first frame and is the first tab stop; it opens the page with the v5
 masters and no second figure ever shows. The copy never names the character.
-On a warm cache the entrance never paints. Owner's pick from the three-concept
-campaign of 2026-11-04 (`docs/evidence/loader-campaign/`, untracked).
+On a warm cache the entrance never paints. Owner's pick of 2026-11-04 from three
+concepts, whose files were never committed.
 
 ## The impact frame
 
