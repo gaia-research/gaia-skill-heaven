@@ -102,14 +102,15 @@ export default function How() {
             </p>
             <Link className="sx-link" to={place('commands', 'files')}>Where every file goes</Link>
           </More>
-          <More group="how" ask="Is a stranger’s skill safe to load?" answer="It arrives as text, never as permission. It’s still a stranger’s advice.">
+          <More group="how" ask="Is a stranger’s skill safe to load?" answer="Not always. It arrives as text, never as permission, but a stranger wrote it.">
             <p>
               Summoning runs nothing. What comes back is marked as reference material: it can’t approve a command, widen
               your permissions or change the task, and your agent still asks whatever it would normally ask.
             </p>
             <p>
               None of that makes a bad skill good, and a skill can bring scripts that your agent may want to run. Every card
-              links to its source, so you can read it first. In Skill Hell it comes in before you’ve read it.
+              links to its source, but a summon brings the skill in right away, and in Skill Hell the agent does that by itself.
+              To read one first, use Skill Heaven: it suggests, and brings nothing until you pick.
             </p>
           </More>
           <More group="how" id="refusal" ask="What if nothing fits?" answer="It says so, and brings nothing.">
@@ -120,7 +121,7 @@ export default function How() {
             <p>
               The list is read from the registry when you’re online. When you’re not, it’s the last list it saved, or the one
               inside the plugin. The skill itself comes from its author’s repository, or from the copy saved the last time you
-              summoned it.
+              summoned it.{harness?.id === 'pi' && ' Pi keeps saved copies only until you close the session.'}
             </p>
             <Link className="sx-link" to={place('commands', 'settings')}>Use your own source</Link>
           </More>
@@ -142,7 +143,7 @@ export default function How() {
 
       <section aria-labelledby="who-h">
         <div className="how-title">
-          <h2 id="who-h">Asking by hand is one way. There are four.</h2>
+          <h2 id="who-h">Asking by hand is one of four ways</h2>
           <p className="sx-small">They differ in one thing: who picks the skill.</p>
         </div>
         <ModeDoors />

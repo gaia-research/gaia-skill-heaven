@@ -73,20 +73,39 @@ describe("the tool is LIVE (#174)", () => {
     expect(current).toContain("plugins/skill-heaven/plugin.json");
     expect(current).toContain("LATEST.pluginVersion === manifest.version ? LATEST : null");
     const tested = site("src/pages/Tested.tsx");
-    expect(tested).toContain("the plugin in a signed-in session of any agent, on this version");
+    // the public install went into a throwaway home; installing into Claude Code itself was last done with 0.1.14
+    expect(tested).toMatch(/Not yet:<\/b> this version installed in \{EXAMPLE\.name\}, or used in a signed-in session of any agent/);
     // the release receipt: the summon and the refusal went to the installed bundle over stdio, no agent, no model
     expect(tested).toMatch(/a real summon and a refusal straight from the engine, without an agent/);
     // a gap in the full run is named, not hinted at
     expect(tested).toMatch(/Not among them:<\/b> \{RECEIPT\.notCovered\}/);
-    expect(RECEIPT.notCovered.length).toBeGreaterThan(30);
+    for (const gap of ["Heaven, Hell or Ultra at work", "the console", "the other agents"]) expect(RECEIPT.notCovered).toContain(gap);
     expect(tested).toContain("Not recorded here yet.");
     // the version a visitor reads is never typed into a page
     for (const file of PAGES) expect(site(file), file).not.toMatch(/['">\s]0\.1\.\d+['"<\s]/);
   });
 
+  it("counts the sessions behind the modes from the recorded runs", () => {
+    const cells = JSON.parse(read("docs/evidence/armed-discovery-2026-12-24/results.json")).cells as Record<string, { runs: { summons: { preview: boolean; materialized: number; turn: number }[]; skillReads: unknown[] }[]; messages: string[] }>;
+    const heaven = [...cells["heaven-0.1.9"]!.runs, ...cells["preflight-heaven"]!.runs];
+    const searched = heaven.filter((r) => r.summons.length > 0 && r.summons.every((s) => s.preview && s.materialized === 0) && r.skillReads.length === 0);
+    // the first message turns Hell on and the second is a rename; of the last two, one is large and one is small
+    const large = { "held-schema-question": 2, "held-sort-onboard": 3, "held-workflow-command": 2 } as const;
+    const held = Object.entries(large).flatMap(([name, turn]) => cells[name]!.runs.map((r) => ({ r, turn })));
+    const looked = held.filter(({ r, turn }) => r.summons.some((s) => s.turn === turn));
+    const needless = held.filter(({ r, turn }) => r.summons.some((s) => s.turn !== turn));
+    const opened = held.filter(({ r }) => r.skillReads.length > 0);
+    const modes = SHIPPED.find((item) => item.id === "modes")!;
+    expect(modes.claim).toContain(`searched in ${searched.length} of ${heaven.length} sessions and brought nothing in`);
+    expect(modes.claim).toContain(`before ${looked.length} of ${held.length} larger tasks`);
+    expect(needless).toHaveLength(0);
+    expect(modes.claim).toContain(`before none of ${held.length} small ones`);
+    expect([held.length - opened.length, modes.proof]).toEqual([2, expect.stringContaining("In two of the nine it brought a skill in and never opened it.")]);
+  });
+
   it("covers every shipped capability the issue lists, each with evidence", () => {
     const ids = SHIPPED.map((item) => item.id);
-    for (const id of ["summon", "retrieval", "benchmark", "arbor", "fail-closed", "clean-room", "mcp", "reference", "permissions", "plugin"]) {
+    for (const id of ["summon", "modes", "retrieval", "benchmark", "arbor", "fail-closed", "clean-room", "mcp", "reference", "permissions", "plugin"]) {
       expect(ids).toContain(id);
     }
     for (const item of SHIPPED) {

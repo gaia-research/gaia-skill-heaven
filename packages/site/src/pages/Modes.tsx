@@ -164,22 +164,23 @@ export default function Modes() {
       <section id="open" aria-labelledby="open-h">
         <h2 id="open-h">What’s settled, and what isn’t</h2>
         <div className="sx-rows">
-          <More group="modes" ask="Do all four work today?" answer="Three do. Ultra has only been tried in Claude Code.">
+          <More group="modes" ask="Do all four work today?" answer="Zero, Heaven and Hell do in Claude Code. Ultra has only run there in part.">
             <p>
-              All four come with the plugin. Ultra also needs a form that only you can answer: Pi can’t show one, in Antigravity
-              it never appeared, and in Codex, Grok and Hermes nobody has run a plan.
+              In live sessions there, Heaven searched and never brought a skill in. Hell looked by itself before every larger
+              task and left the small ones alone. The other agents had shorter checks, with earlier versions.
             </p>
             <p>
-              In Claude Code the founder’s supervised run passed. It was a partial one: a vague goal, and the questions that
-              came after. No plan has been worked to its end on record yet.
+              The founder’s supervised run of Ultra passed. It was a partial one: a vague goal, and the questions that came
+              after. There is no record of a finished plan. Ultra also needs a form that only you can answer: Pi can’t show
+              one, in Antigravity it never appeared, and in Codex, Grok and Hermes nobody has run a plan.
             </p>
             <Link className="sx-link" to={PAGES.tested.to}>What’s tested</Link>
           </More>
           <More group="modes" id="better" ask="Does a higher step give better results?" answer="Not known. No step has been shown to beat another.">
             <p>
               The commands are finished. What each step changes in practice is still being measured, and where Heaven and
-              Hell begin on the line is a working choice. We call the thing the line measures <b>skill entropy</b>: how much
-              variety and volume of skill enters a session. It’s a name for a direction. It has no number yet.
+              Hell begin on the line is a working choice. The line stands for <b>skill entropy</b>: how much variety and volume of
+              skill enters a session. It’s a name for a direction. It has no number yet.
             </p>
           </More>
           <More group="modes" ask="How many skills does each step bring?" answer="There is no set number, and no limit on asking.">
@@ -187,8 +188,8 @@ export default function Modes() {
           </More>
           <More group="modes" ask="Why call it Hell?" answer="Matt Pocock’s name for too many skills. Here it’s a direction, not a dare.">
             <p>
-              Matt Pocock named Skill Hell. We kept the name for the side of the line that reaches widest. Heaven is the other
-              direction of the same summon: narrower, one gap at a time.
+              We kept the name for the side of the line that reaches widest. Heaven is the other direction of the same summon:
+              narrower, one gap at a time.
             </p>
           </More>
           <More group="modes" ask="And who is she?" answer="Lucy. Four states, one for each mode.">
@@ -249,7 +250,7 @@ function Comes({ mode, harness }: { mode: SurfaceId; harness: HarnessPath | null
         <Turn who="The gap">{explore.query}</Turn>
         <Turn who="It brings"><b>{explore.card.id}</b>{explore.card.description}</Turn>
         <Turn who="Delivered">{explore.delivered.files.length} files, to a temporary folder. Nothing was run.</Turn>
-        {held.length > 0 && <Turn who="Held back"><Ids of={held} /> It won’t come in unless you or the agent ask for it by name.</Turn>}
+        {held.length > 0 && <Turn who="Held back"><Ids of={held} /> It won’t come in unless it’s asked for by name.</Turn>}
         <Turn who="To stop it"><code>{spell('/skill-zero', harness)}</code></Turn>
       </Exchange>
     )

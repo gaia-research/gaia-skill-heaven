@@ -13,7 +13,7 @@ const NOT_THERE: Record<string, string> = {
   agy: 'It doesn’t run in Antigravity yet: in our test, the form that asks for your approval never appeared.',
 }
 
-export const TRIED = 'So far, it has only been tried in Claude Code.'
+export const TRIED = 'So far, it has only run in Claude Code, and there’s no record of a finished plan.'
 
 /** One sentence beside every Ultra command: whether it has been seen to work in the visitor's agent. */
 export const ultraOn = (harness: HarnessPath | null): string => (harness && NOT_THERE[harness.id]) ?? TRIED

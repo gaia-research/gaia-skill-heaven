@@ -33,7 +33,7 @@ export default function Tested() {
                 <b data-is="ok">Checked</b> on {day(checks.date)}: the public install, the upgrade from {RECEIPT.pluginVersion}, the
                 removal, and a real summon and a refusal straight from the engine, without an agent.
               </p>
-              <p><b data-is="open">Not yet:</b> the plugin in a signed-in session of any agent, on this version.</p>
+              <p><b data-is="open">Not yet:</b> this version installed in {EXAMPLE.name}, or used in a signed-in session of any agent.</p>
               <Out href={checks.receipt}>Read the record</Out>
             </>
           ) : (
@@ -88,6 +88,7 @@ export default function Tested() {
         <h2 id="deep-h">For the careful</h2>
         <div className="sx-rows">
           <More group="tested" ask={`What were the ${RECEIPT.total} checks?`} answer="Five groups, from the installer to live sessions.">
+            <p>In the record’s own words:</p>
             {RECEIPT.groups.map((g) => (
               <div key={g.title} className="record">
                 <h3>{g.title}</h3>
@@ -101,13 +102,13 @@ export default function Tested() {
             <p>It installs into a throwaway folder and leaves your own setup alone. Without <code>--no-live</code> it also uses your {EXAMPLE.name} account.</p>
             <Out href={RELEASE.links.script}>Read the script</Out>
           </More>
-          <More group="tested" ask="What exactly do you claim?" answer="Eleven things, each with what it rests on.">
+          <More group="tested" ask="What exactly do you claim?" answer="Twelve things, each with what it rests on.">
             <dl className="claims">
               {SHIPPED.map((s) => (
                 <div key={s.id}>
                   <dt>{s.title}</dt>
                   <dd>{s.claim}</dd>
-                  <dd>{s.proof}</dd>
+                  <dd>{s.proof}{s.source && <> <Out href={s.source.href}>{s.source.label}</Out></>}</dd>
                 </div>
               ))}
             </dl>

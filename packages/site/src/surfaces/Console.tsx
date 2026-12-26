@@ -28,6 +28,13 @@ const SEES: Record<string, { gets: string; but?: string }> = {
   agy: { gets: 'A report, when you ask for it.', but: 'Provisional. It installs, but nobody has confirmed that it runs.' },
 }
 
+/** What a console can see where it is told more than what was summoned: its own trust list, in short. */
+const READS: Record<string, string> = {
+  claude: 'Summons, the mode you chose, and which files and agents your session opens.',
+  pi: 'Summons, the mode you chose, and which files were read.',
+  agy: 'What was summoned. More, if you give it the conversation’s transcript.',
+}
+
 const hasLine = (h: HarnessPath) => h.console.surfaces.status.level === 'native'
 
 /** One invented session, limited to what this agent lets a console see. The line and the report are drawn from the same one. */
@@ -48,7 +55,7 @@ export default function Console() {
           Skill Heaven works the same without it. It’s for people who like to see what was summoned
           {reads ? ', and whether their agent really opened it' : ''}.
         </p>
-        {harness && !harness.bin && <p className="sx-dim">There is no console for other clients. This is how it looks in {EXAMPLE.name}.</p>}
+        {harness && !harness.bin && <p className="sx-dim">There is no console for other agents. This is how it looks in {EXAMPLE.name}.</p>}
       </div>
 
       <div className="con">
@@ -76,7 +83,7 @@ export default function Console() {
         <div className="sx-rows">
           <Row
             ask="What does it read?"
-            answer={reads ? 'Summons, the mode you chose, and whether a skill was opened.' : 'Only what was summoned. It can’t see your mode, or whether a skill was opened.'}
+            answer={READS[h.id] ?? 'Only what was summoned. It can’t see your mode, or whether a skill was opened.'}
           >
             {h.id === 'claude' ? (
               <p>
@@ -85,9 +92,12 @@ export default function Console() {
                 reminds your agent of it.
               </p>
             ) : h.id === 'pi' ? (
-              <p>It watches the results of the summon tool, and which files were read, in the session you have open.</p>
+              <p>It watches the results of the summon tool, the mode you chose and which files were read, in the session you have open.</p>
             ) : (
-              <p>It reads the record of one summon session, if it’s given one. If not, it says “unknown” instead of guessing.</p>
+              <>
+                <p>It reads the record of one summon session, if it’s given one. If not, it says “unknown” instead of guessing.</p>
+                {h.id === 'agy' && <p>Give it the full transcript of this conversation instead, and it also reads the mode you chose and which files were opened.</p>}
+              </>
             )}
           </Row>
           <Row ask="Does it write anything?" answer="Nothing of its own. What it knows ends with the session.">
@@ -102,7 +112,7 @@ export default function Console() {
               Summoning delivers files and names them. The skill only starts to matter when your agent reads its{' '}
               <code>SKILL.md</code>. {reads
                 ? 'The console shows which of the two has happened.'
-                : `On ${h.name} the console can’t see that happen, so it says “read not observed”.`}
+                : `On ${h.name} the console can’t see that happen${h.id === 'agy' ? ' without the transcript' : ''}, so it says “read not observed”.`}
             </p>
           </Row>
           {h.id === EXAMPLE.id && rung !== 'unavailable' && (
@@ -119,6 +129,8 @@ export default function Console() {
               <>
                 <p>Run the install command again with Core. It takes the console out and leaves the rest.</p>
                 <Link className="sx-link" to={`${PAGES.start.to}?h=${h.id}`}>The Core command</Link>
+                <p>If you added the console by hand, take it out by hand instead.</p>
+                <Link className="sx-link" to={place('commands', 'remove')}>Remove it by hand</Link>
               </>
             )}
           </Row>

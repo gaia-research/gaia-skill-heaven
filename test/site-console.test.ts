@@ -60,7 +60,7 @@ describe("/console says what the console is before it shows anything", () => {
     expect(page).toMatch(/reads \? ', and whether their agent really opened it' : ''/);
     // an agent we don't know has no console, and the page does not dress it as Claude Code's
     expect(page).toContain('<Spelled label="Show it for" named />');
-    expect(page).toMatch(/There is no console for other clients\. This is how it looks in \{EXAMPLE\.name\}\./);
+    expect(page).toMatch(/There is no console for other agents\. This is how it looks in \{EXAMPLE\.name\}\./);
   });
 
   it("does not hide what is unfinished", () => {

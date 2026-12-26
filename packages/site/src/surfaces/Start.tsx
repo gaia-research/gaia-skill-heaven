@@ -94,7 +94,7 @@ export default function Start() {
             <>
               <div className="inst__top">
                 <div>
-                  <h2>{harness.bin ? harness.name : 'Another Agent Plugins client'}</h2>
+                  <h2>{harness.bin ? harness.name : 'Another agent'}</h2>
                   <Checked harness={harness} />
                 </div>
                 {!harness.fullBlocked && harness.bin && <Switch<ProfileId> label="What to install" value={profile} options={PROFILES} onPick={setProfile} />}
@@ -138,9 +138,9 @@ export default function Start() {
                 </li>
                 {!harness.bin && (
                   <li>
-                    <h3>Point your client at the plugin</h3>
+                    <h3>Point your agent at the plugin</h3>
                     <Cmd run={paths.pluginDir} sigil="" label="the plugin folder" />
-                    <p className="sx-small">Use your client’s own way of adding a plugin. No command works in all of them, and we haven’t tested yours.</p>
+                    <p className="sx-small">Use your agent’s own way of adding a plugin. No command works in all of them, and we haven’t tested yours.</p>
                   </li>
                 )}
                 <li>
@@ -162,8 +162,9 @@ export default function Start() {
         <div className="sx-rows">
           <Puts harness={harness} paths={paths} />
           {byHand?.kind === 'steps' && harness && (
-            <More group="start" ask="Can I add it by hand?" answer="Yes. For a second agent you have to: the installer looks after one.">
-              <Step run={profileInstallerCommand(harness.id, profile, platform)} sigil={sigil} label="the command that only puts the files on disk">This only puts the files on disk. Skip it if they’re already there for another agent:</Step>
+            <More group="start" ask="Can I add it by hand?" answer="Yes. For a second agent you have to: the installer handles only one.">
+              {profile === 'full' && <p>For a second agent this works with Core only. The folder holds one console, made for the first.</p>}
+              <Step run={profile === 'core' ? AGENT_PLUGIN_INSTALL[platform] : profileInstallerCommand(harness.id, profile, platform)} sigil={sigil} label="the command that only puts the files on disk">This only puts the files on disk:</Step>
               <Steps steps={byHand.steps} sigil={sigil}>Then add the plugin yourself:</Steps>
               <p>What you add by hand, you also remove by hand. The uninstaller only takes back what the installer added.</p>
             </More>
@@ -207,7 +208,7 @@ function Checked({ harness }: { harness: HarnessPath }) {
         <b>Checked from install to session</b> on {harness.name} {RECEIPT.claude}, with version {RECEIPT.pluginVersion}.{' '}
         {CURRENT.version !== RECEIPT.pluginVersion &&
           (CURRENT.checks
-            ? `You’ll get ${CURRENT.version}: its install and its engine were checked, a signed-in session not yet. `
+            ? `You’ll get ${CURRENT.version}: it finds and brings skills, but it hasn’t been checked inside ${harness.name} yet. `
             : `You’ll get ${CURRENT.version}, which has no record here yet. `)}
         <Link className="sx-link" to={PAGES.tested.to}>What’s tested</Link>
       </p>
@@ -226,7 +227,7 @@ function Puts({ harness, paths }: { harness: HarnessPath | null; paths: System['
   const ask = 'What does it put on my computer?'
   if (harness && inside(harness)) {
     return (
-      <More group="start" ask={ask} answer={`Only what ${harness.name} keeps for any plugin.`}>
+      <More group="start" ask={ask} answer={`What ${harness.name} keeps for any plugin, and temporary files. Nothing in your project.`}>
         <p>
           {harness.name} stores its own copy, remembers where it came from, and starts the plugin’s small server with each
           session. The server waits until it’s asked. Core adds no hooks. The console adds two, which run when a session starts
@@ -237,11 +238,11 @@ function Puts({ harness, paths }: { harness: HarnessPath | null; paths: System['
     )
   }
   return (
-    <More group="start" ask={ask} answer={`One folder, and ${harness?.bin ? `${harness.name}’s` : 'your agent’s'} own record of the plugin.`}>
+    <More group="start" ask={ask} answer="One folder, and temporary files. Nothing in your project.">
       <pre className="sx-print">{paths.marketplaceDir.replace(/\/marketplace$/, '')}</pre>
       <p>
-        The folder holds the plugin and its uninstaller. The plugin is added with the agent’s own plugin command. The rest of
-        your settings, your skills and your repository are left alone.
+        The folder holds the plugin and its uninstaller. The plugin is added with the agent’s own plugin command, and most
+        agents then keep a copy of their own. The rest of your settings, your skills and your repository are left alone.
       </p>
       <Link className="sx-link" to={place('commands', 'files')}>Where every file goes</Link>
     </More>

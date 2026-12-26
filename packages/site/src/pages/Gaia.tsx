@@ -73,7 +73,7 @@ export default function Gaia() {
               </li>
             ))}
           </ul>
-          {ROOMS.some((r) => !r.href) && <p className="sx-small">When they open, the doors will be here.</p>}
+          {ROOMS.some((r) => !r.href) && <p className="sx-small">There’s nothing to sign up for. When they open, the doors will be here.</p>}
         </section>
         <section aria-labelledby="work-h">
           <h2 id="work-h">The work</h2>

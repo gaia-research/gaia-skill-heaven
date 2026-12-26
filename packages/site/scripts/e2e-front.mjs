@@ -505,7 +505,7 @@ const groups = {
     await v.page.keyboard.press('Enter')
     ok('the type leaves and the picture parts first', (await v.page.locator('.fall[data-leaving]').count()) === 1 || (await v.page.locator('.modes').count()) === 1)
     await v.page.waitForSelector('.modes')
-    ok('leads to the chosen mode, at its example', (await v.page.locator('.modes__win').getAttribute('data-world')) === 'hell' && (await v.page.evaluate(() => location.hash)) === '#/modes?m=hell&at=run', await v.page.evaluate(() => location.hash))
+    ok('leads to the chosen mode, at the top of its page', (await v.page.locator('.modes__win').getAttribute('data-world')) === 'hell' && (await v.page.evaluate(() => location.hash)) === '#/modes?m=hell' && (await v.page.evaluate(() => scrollY)) === 0, await v.page.evaluate(() => [location.hash, scrollY]))
     await v.page.waitForTimeout(1500)
     ok('with no second loading screen and no second character file', (await v.page.locator('.ent, .entrance, .gate').count()) === 0 && heavy(v.asked).length === filmed, heavy(v.asked).slice(filmed))
     const before = v.asked.length

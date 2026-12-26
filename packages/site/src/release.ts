@@ -45,6 +45,8 @@ export interface Shipped {
   claim: string;
   /** the evidence or the boundary that keeps the claim honest */
   proof: string;
+  /** the record itself, where it is not one of the two receipts */
+  source?: { label: string; href: string };
 }
 
 export const SHIPPED: readonly Shipped[] = [
@@ -53,6 +55,17 @@ export const SHIPPED: readonly Shipped[] = [
     title: 'Summon on demand',
     claim: 'A skill enters your context for one session, from its source, with nothing installed. /summon works in every mode.',
     proof: '0.1.14: one real summon brought one skill into a temporary folder and returned a card. 0.1.16: repeated through the installed bundle. Nothing was run.',
+  },
+  {
+    // docs/evidence/armed-discovery-2026-12-24/results.json: heaven-0.1.9 and preflight-heaven (3 + 5 sessions,
+    // every call a preview), and the three held- cells (9 larger tasks, 9 small ones; a skill was read in 7).
+    id: 'modes',
+    title: 'Heaven suggests, Hell goes looking',
+    claim:
+      'With Heaven on, Claude Code searched in 8 of 8 sessions and brought nothing in. With Hell on, it looked for a skill by itself before 9 of 9 larger tasks, and before none of 9 small ones.',
+    proof:
+      'Claude Code 2.1.357, 2026-12-24, one model, nobody at the keyboard. Heaven was 0.1.9; Hell had the wording that ships since 0.1.10. In two of the nine it brought a skill in and never opened it.',
+    source: { label: 'The counts, in issue 210', href: `${REPO}/issues/210#issuecomment-8049518865` },
   },
   {
     id: 'retrieval',
@@ -166,6 +179,13 @@ export const NOT_CLAIMED: readonly NotClaimed[] = [
     body: 'We ship one benchmark-backed record. It is inconclusive, and that is not positive evidence: one case, five paired runs, three ties, one win each way.',
   },
   {
+    id: 'ultra',
+    kind: 'unproven',
+    title: 'an Ultra plan gets finished',
+    body: 'The founder’s supervised run in Claude Code passed, but it was a partial one: a vague goal, and the questions that came after. There is no record of a plan approved and worked to its end.',
+    source: { label: 'Issue 126', href: `${REPO}/issues/126` },
+  },
+  {
     id: 'band',
     kind: 'unbuilt',
     title: 'Evidence that steers the search',
@@ -209,8 +229,9 @@ export const RECEIPT = {
   liveModel: 'claude-sonnet-5-6',
   passed: 82,
   total: 82,
-  /** What was new in that version and is not among the 82 (docs/RELEASE-ACCEPTANCE.md, receipt of 0.1.14). */
-  notCovered: 'the reason it gives when a summon fails, which was checked on its own',
+  /** What the 82 leave out. The script never turns a mode on, never opens a console and starts only Claude Code;
+   *  the last one was new in that version (docs/RELEASE-ACCEPTANCE.md, receipt of 0.1.14). */
+  notCovered: 'Heaven, Hell or Ultra at work, the console, the other agents, and the reason it gives when a summon fails',
   groups: [
     {
       title: 'Fresh install',

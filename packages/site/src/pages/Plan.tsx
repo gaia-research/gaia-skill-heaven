@@ -4,7 +4,7 @@
  */
 import { Raw } from '../site/parts'
 
-interface Phase { name: string; rung: string; direction: string; skills: string[]; work: string[] }
+interface Phase { name: string; rung: string; how: string; skills: string[]; work: string[] }
 
 const between = (text: string, from: string, to: RegExp): string => {
   const start = text.indexOf(from)
@@ -19,11 +19,11 @@ const section = (plan: string, title: string) => items(between(plan, `## ${title
 function phases(plan: string): Phase[] {
   return between(plan, '## Phases\n', /\n## /).split('\n### ').slice(1).map((block) => {
     const [head = ''] = block.split('\n')
-    const [, rung = '', direction = ''] = /Rung: (\w+) · (\w+)\./.exec(block) ?? []
+    const [, rung = '', how = ''] = /Rung: (\w+) · \w+\. (.+)/.exec(block) ?? []
     return {
       name: head.replace(/^\d+\. /, ''),
       rung,
-      direction,
+      how,
       skills: [...between(block, 'Skills:\n', /\nWork:/).matchAll(/- `([^`]+)`/g)].map((m) => m[1]!),
       work: items(between(block, 'Work:\n', /$^/)),
     }
@@ -41,7 +41,7 @@ export function Plan({ text, goal }: { text: string; goal: string }) {
         {phases(plan).map((p) => (
           <li key={p.name}>
             <h4>{p.name}</h4>
-            <p><code>{p.rung}</code> {p.direction}</p>
+            <p><code>{p.rung}</code> {p.how}</p>
             <List of={p.work} />
             <p className="plan__skill">{p.skills.join(', ')}</p>
           </li>

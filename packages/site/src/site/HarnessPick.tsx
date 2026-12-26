@@ -34,7 +34,7 @@ export function Spelled({ label = 'Commands spelled for', named = false }: { lab
     <label className="spelled">
       <span>{label}</span>
       <select value={shown.id} onChange={(e) => choose(e.target.value)}>
-        {list.map((h) => <option key={h.id} value={h.id}>{h.bin ? h.name : 'another client'}</option>)}
+        {list.map((h) => <option key={h.id} value={h.id}>{h.bin ? h.name : 'another agent'}</option>)}
       </select>
     </label>
   )

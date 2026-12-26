@@ -201,7 +201,8 @@ describe("the words", () => {
   it("never lets Heaven take anything away, and credits the name of Hell", () => {
     const modes = code("pages/Modes.tsx");
     expect(modes).not.toMatch(/\b(?:strips?|evicts?|subtracts?)\b/i);
-    expect(modes).toMatch(/Matt Pocock named Skill Hell/);
+    // gaia-research/docs/skill-heaven/VISION.md §1: he named the bloat of too many skills
+    expect(modes).toMatch(/Why call it Hell\?" answer="Matt Pocock’s name for too many skills\./);
   });
 
   it("names the stamps only where it says that they are not built", () => {
@@ -215,11 +216,11 @@ describe("the words", () => {
     const ultra = read("site/ultra.ts");
     expect(ultra).toMatch(/pi: 'It doesn’t run in Pi yet/);
     expect(ultra).toMatch(/agy: 'It doesn’t run in Antigravity yet/);
-    expect(ultra).toContain("export const TRIED = 'So far, it has only been tried in Claude Code.'");
+    expect(ultra).toContain("export const TRIED = 'So far, it has only run in Claude Code, and there’s no record of a finished plan.'");
     for (const page of ["pages/Modes.tsx", "pages/Commands.tsx"]) expect(read(page), page).toContain("ultraOn(harness)");
     const modes = read("pages/Modes.tsx");
-    expect(modes).toMatch(/Do all four work today\?" answer="Three do\. Ultra has only been tried in Claude Code\."/);
-    expect(modes).toMatch(/No plan has been worked to its end on record yet\./);
+    expect(modes).toMatch(/Do all four work today\?" answer="Zero, Heaven and Hell do in Claude Code\. Ultra has only run there in part\."/);
+    expect(modes).toMatch(/There is no record of a finished plan\./);
   });
 
   // the server delivers for either surface unless the call says preview (packages/skill-summon/src/mcp/server.ts)

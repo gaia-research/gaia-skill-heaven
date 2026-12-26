@@ -98,7 +98,7 @@ describe("/start renders the compat table (#47 · #161 · #147)", () => {
     }
     // the same steps one at a time. A second agent needs them: the installer refuses to switch
     // while the first is registered (scripts/install-profile.ts, "before changing --harness").
-    expect(start).toMatch(/Can I add it by hand\?" answer="Yes\. For a second agent you have to: the installer looks after one\."/);
+    expect(start).toMatch(/Can I add it by hand\?" answer="Yes\. For a second agent you have to: the installer handles only one\."/);
     expect(start).toContain("byHand.steps");
   });
 
@@ -136,7 +136,7 @@ describe("/start renders the compat table (#47 · #161 · #147)", () => {
     expect(start).toMatch(/Checked from install to session<\/b> on \{harness\.name\} \{RECEIPT\.claude\}, with version \{RECEIPT\.pluginVersion\}/);
     expect(start).toMatch(/on \{harness\.name\} \{harness\.probedVersion\}, with an earlier version of Skill Heaven\./);
     // and what is different about the version a visitor gets
-    expect(start).toMatch(/its install and its engine were checked, a signed-in session not yet/);
+    expect(start).toMatch(/it finds and brings skills, but it hasn’t been checked inside \$\{harness\.name\} yet/);
     expect(start).toMatch(/<b>Not tested\.<\/b>/);
     expect(start).toMatch(/No signed-in session has been confirmed on Windows yet/);
     expect(start).toContain("issues/94");

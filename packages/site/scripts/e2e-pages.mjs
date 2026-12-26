@@ -225,6 +225,74 @@ const groups = {
         await v.close()
       })(),
       (async () => {
+        // through the front page and back, where the browser's own idea of a position is not enough
+        const v = await visit('/how', { reduced: false })
+        await to(v, 1500)
+        await v.page.locator('.sx-mark').click()
+        await v.page.waitForSelector('.fall')
+        await v.page.waitForTimeout(250)
+        await v.page.goBack()
+        await v.page.waitForSelector('.how-run')
+        await v.page.waitForTimeout(150)
+        ok('back from the front page returns to the spot', Math.abs((await at(v)) - 1500) < 3, await at(v))
+        await v.page.goForward()
+        await v.page.waitForSelector('.fall')
+        await v.page.waitForTimeout(250)
+        await v.go('/commands?at=remove')
+        await v.page.waitForSelector('#remove[open]')
+        await v.page.waitForTimeout(150)
+        ok('an address typed on the front page lands at the place it names', (await top(v.page, '#remove')) >= 0 && (await top(v.page, '#remove')) < 200, await top(v.page, '#remove'))
+        await v.go('/how')
+        await v.page.waitForSelector('.how-run')
+        ok('a page typed a second time opens at its top', await soon(async () => (await at(v)) === 0), await at(v))
+        await v.close()
+      })(),
+      (async () => {
+        const v = await visit('/how')
+        const answer = v.page.locator('details', { hasText: 'Does it change my repository?' }).first()
+        await answer.locator('summary').click()
+        await answer.getByRole('link', { name: 'Where every file goes' }).scrollIntoViewIfNeeded()
+        await v.page.waitForTimeout(60)
+        const was = await at(v)
+        await answer.getByRole('link', { name: 'Where every file goes' }).click()
+        await v.page.waitForSelector('#files[open]')
+        await to(v, 300)
+        await v.page.reload()
+        await v.page.waitForSelector('#files')
+        await v.page.waitForTimeout(150)
+        ok('loading a named place again keeps the spot and the answer', Math.abs((await at(v)) - 300) < 3 && (await v.page.locator('#files').evaluate((e) => e.open)), await at(v))
+        await v.page.goBack()
+        await v.page.waitForSelector('.how-run')
+        await v.page.waitForTimeout(150)
+        ok('an answer somebody left through a link is open when they come back', (await answer.evaluate((e) => e.open)) && Math.abs((await at(v)) - was) < 3, [await answer.evaluate((e) => e.open), await at(v), was])
+        await v.close()
+      })(),
+      (async () => {
+        const v = await visit('/live')
+        await v.page.waitForSelector('.vers')
+        ok('an old address opened directly keeps the browser’s own focus', (await focused(v.page)) !== 'main', await focused(v.page))
+        await v.page.locator('header').getByRole('link', { name: 'Commands' }).click()
+        await v.page.waitForSelector('.type')
+        await v.page.goBack()
+        await v.page.waitForSelector('.vers')
+        ok('and coming back to it hands over the focus', await soon(async () => (await focused(v.page)) === 'main'), await focused(v.page))
+        await v.close()
+      })(),
+      (async () => {
+        // the front page opens at its own top, except for whoever asked for less motion
+        const v = await visit('/')
+        await v.page.waitForSelector('.fall')
+        await v.page.waitForTimeout(300)
+        await to(v, 9000)
+        await v.page.locator('a[href="#/start"]').first().evaluate((e) => e.click())
+        await v.page.waitForSelector('.inst')
+        await v.page.goBack()
+        await v.page.waitForSelector('.fall')
+        await v.page.waitForTimeout(250)
+        ok('with less motion the front page is where it was, however short the page in between', Math.abs((await at(v)) - 9000) < 3, await at(v))
+        await v.close()
+      })(),
+      (async () => {
         const v = await visit('/console/states')
         await v.go('/console')
         await v.page.locator('.sx-mark').click()
@@ -279,13 +347,13 @@ const groups = {
 
   async 'what is true for this agent'(ok) {
     const v = await visit('/console?h=other')
-    ok('the console page does not pass one agent’s console off as another’s', (await v.page.locator('main').innerText()).includes('There is no console for other clients') && (await v.page.locator('.spelled option').allInnerTexts()).every((t) => t !== 'another client'))
+    ok('the console page does not pass one agent’s console off as another’s', (await v.page.locator('main').innerText()).includes('There is no console for other agents') && (await v.page.locator('.spelled option').allInnerTexts()).every((t) => t !== 'another agent'))
     for (const [h, want] of [['claude', 'whether a skill was opened'], ['codex', 'Only what was summoned'], ['agy', 'Only what was summoned']]) {
       await v.go(`/console?h=${h}`)
       const said = await v.page.locator('main').innerText()
       ok(`${h}: the console promises what it can see`, said.includes(want) && (h === 'claude') === said.includes('really opened it'), said.slice(0, 300))
     }
-    for (const [h, want] of [['claude', 'only been tried in Claude Code'], ['codex', 'only been tried in Claude Code'], ['pi', 'doesn’t run in Pi yet'], ['agy', 'doesn’t run in Antigravity yet']]) {
+    for (const [h, want] of [['claude', 'no record of a finished plan'], ['codex', 'only run in Claude Code'], ['pi', 'doesn’t run in Pi yet'], ['agy', 'doesn’t run in Antigravity yet']]) {
       await v.go(`/modes?m=ultra&h=${h}`)
       ok(`${h}: Ultra says where it has been tried`, (await v.page.locator('.modes__say').innerText()).includes(want), await v.page.locator('.modes__say').innerText())
       await v.go(`/commands?h=${h}`)
