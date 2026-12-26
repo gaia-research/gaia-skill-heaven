@@ -1,0 +1,52 @@
+name: Docs Freshness
+
+# What goes stale without anybody touching a file, so no pull request can catch it: a guide
+# that calls a closed issue open, a release that never got its full check, and plugin changes
+# on `main` that no version names. Pull requests are covered by ci.yml.
+
+on:
+  schedule:
+    # Weekly (Mondays at 06:30 UTC)
+    - cron: '30 6 * * 1'
+  workflow_dispatch:
+
+# issues:write only to keep the one tracking issue. Never commits.
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: docs-freshness
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      TITLE: '[docs-freshness] Something the documents say is no longer so'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # the version of a plugin is dated by the commit that set it
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Look for what went stale
+        id: look
+        run: |
+          code=0
+          node scripts/check-docs.mjs --weekly > report.md || code=$?
+          cat report.md
+          # 3 means it found something; anything else is a broken check, and that should be red
+          if [ "$code" != 0 ] && [ "$code" != 3 ]; then exit "$code"; fi
+          echo "stale=$([ "$code" = 3 ] && echo yes || echo no)" >> "$GITHUB_OUTPUT"
+      - name: Keep one issue
+        run: |
+          open=$(gh issue list --state open --search "in:title \"[docs-freshness]\"" --json number,title --jq 'map(select(.title | startswith("[docs-freshness]")))[0].number // empty')
+          if [ "${{ steps.look.outputs.stale }}" = no ]; then
+            if [ -n "$open" ]; then gh issue close "$open" --comment "Nothing is stale any more."; fi
+            exit 0
+          fi
+          { cat report.md; printf '\n\nWritten by `.github/workflows/docs-freshness.yml`, which updates this issue every week and closes it when nothing is left.\n'; } > body.md
+          if [ -n "$open" ]; then gh issue edit "$open" --body-file body.md; else gh issue create --title "$TITLE" --label documentation --body-file body.md; fi

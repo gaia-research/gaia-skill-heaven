@@ -19,6 +19,15 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run typecheck
+
+      # Nobody types a version, and no guide says what is no longer so. A release
+      # changes every copy with `npm run version:set`; which version of a harness was
+      # tested belongs in a dated record, not in a README.
+      - name: Every copy of a plugin version agrees with its manifest
+        run: npm run version:check
+      - name: Living documents have no typed test version, dead path or unknown command
+        run: npm run check:docs
+
       - run: npm -w @gaia-skill-heaven/site run build
       - run: npm test
 
