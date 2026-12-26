@@ -25,8 +25,13 @@ The same day, after the first version of this candidate.
   `founder/RATIFICATION.md` N11(4), N13, P4): the modes are directions. Heaven **converges**: it
   asks what needs solving and closes in on that. Hell **explores**. The headline is now "Narrow it
   down, or go wide?", the four modes are four answers to it, and the ratified words stand beside
-  the names. Heaven's example is a live session in which the agent goes from 35% sure of the goal
-  to 80%, and changes nothing until it hears a yes.
+  the names.
+- **The two directions are shown, not described.** Both modes answer the same sentence, "I want to
+  build something for people who forget to water their plants", in two live sessions. Heaven
+  narrows it from "an app with reminders" to "a thing in the room that can't be dismissed" over
+  three questions. Hell looks for skills by itself, brings three in and comes back with four
+  different ideas. Each is the first session recorded, not the best one, and
+  `docs/evidence/two-directions-2026-12-26/` says where the difference does not show.
 - **Tested versions don't show.** Which version of an agent was tested is behind the words "a
   live test", for whoever points at them, tabs to them or taps them.
 - **Versions aren't typed.** The plugin's is read from its manifest, on the front page too. The
@@ -150,7 +155,7 @@ stranger's skill is safe (`/how`).
 
 | The site said | What is true | Source |
 |---|---|---|
-| Heaven "summoned" a skill after a request to brainstorm | Heaven asks until the goal is clear, and brings nothing in by itself. A vague request got questions first in 27 of 27 live sessions | N13, `docs/evidence/heaven-converge-2026-12-26/` |
+| Heaven "summoned" a skill after a request to brainstorm | Heaven asks until the goal is clear, and brings nothing in by itself. A vague request got questions first in 31 of 31 live sessions | N13, `docs/evidence/two-directions-2026-12-26/` |
 | Mount skills, "drop ones you did" install, mid-session | Nothing can unload a skill that a session has loaded. Only a launcher starts without them | `plugins/skill-heaven/commands/skill-zero.md` |
 | The demo opened pull requests, fixed a CVE and passed 42 of 42 tests | Invented. The tool brings a skill in; your agent does the work | `packages/site/DESIGN.md`, guardrails |
 | An "Ultra controller" that dials Heaven and Hell by itself | One written plan, which you approve once in a form the agent can't answer | `plugins/skill-heaven/commands/skill-ultra.md` |
@@ -180,7 +185,7 @@ It is not user research.
 | New | front page → How it works or Four modes → one real summon → Install | The front page's largest door landed in the middle of a page. It now opens at the top, with a line that says what a skill is. Second round: all six questions answered, five of them with certainty |
 | Installing now | anywhere → Install → pick the agent → copy. Two presses | The visitor couldn't tell whether removal was complete. Temporary files are named now, with a line that clears them |
 | Evaluating | What's tested: the full check and what it leaves out, then what nobody has shown, then agent by agent | Four contradictions between pages, on Ultra, the skill list, Heaven's limit and an unnamed gap. All four resolved from source |
-| Back for the stories | How it works → That's Lucy, or the menu | Nearly gave up looking. She is named beside her pictures now, and is in the phone menu. Second round: found in three presses. The front page itself has no link to her |
+| Back for the stories | How it works → Meet Lucy, or the menu | Nearly gave up looking. She is named beside her pictures now, and is in the phone menu. Second round: found in three presses. The front page itself has no link to her |
 
 ## In numbers
 
@@ -214,7 +219,7 @@ loads first went from 360 to 191 KB, and its styles from 52 to 6 KB.
 | Decision | Because | The price |
 |---|---|---|
 | Old addresses lead on instead of staying | the front page opens three of them by name, and people keep links | the front page still says "The document" and "Instrument" for pages with other names |
-| Demonstrations are recordings: of the shipped engine (`scripts/capture-runs.mjs`), and for Heaven of a live session | a scripted demo is how the old one drifted into fiction | for Hell and Ultra we started the search ourselves, and in Heaven's session we wrote the person's lines. The page says both |
+| Demonstrations are recordings: of the shipped engine (`scripts/capture-runs.mjs`), and for Heaven and Hell of live sessions | a scripted demo is how the old one drifted into fiction | we typed the person's side of both sessions, and wrote Ultra's goal and phases. The page says so |
 | Versions come from files that tools write | typed ones were wrong within a release | the full check has to run with `--record` after a release, or the pages say that it hasn't |
 | One command with `--register` for every agent but Claude Code | it is one step instead of up to four, and the uninstaller can then take back what it added | it edits the agent's plugin list, which the plain installer leaves to the person. By hand is one row below |
 | No agent is preselected, and the choice is not stored | the site cannot know, and does not need to remember | one more press |

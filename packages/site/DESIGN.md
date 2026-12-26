@@ -276,8 +276,9 @@ the pointer. With less motion asked for, everything is simply there.
   decide first. How it works is the longest of them, and Install the shortest.
 - One fact has one page. Others link to it.
 - Demonstrations come from `src/data/runs.json`, recorded from the shipped engine by
-  `scripts/capture-runs.mjs`, and Heaven's from a live session, quoted word for word
-  (`src/pages/converge.ts`). The page says what was recorded and what was written.
+  `scripts/capture-runs.mjs`. Heaven and Hell are shown answering one and the same sentence, in
+  two live sessions quoted word for word (`src/pages/live.ts`): the first recording of each, not
+  the best one. The page says what was recorded and what was written.
 - Fixture data appears on `/console` and `/console/states` only, labelled where it
   stands.
 - No page types a version (PRODUCT.md, Versions). The exact version behind "a live test"

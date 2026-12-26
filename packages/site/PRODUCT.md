@@ -324,18 +324,20 @@ said 0.1.14 while 0.1.16 shipped.
   one.
 - The full check of a clean install (`docs/RELEASE-ACCEPTANCE.md`, `src/data/receipt.json`),
   live sessions included. It is a claim about the tool, not the research.
-- Heaven in live sessions (`docs/evidence/heaven-converge-2026-12-26/`): a vague request got
-  questions first in 27 of 27, with nothing changed and nothing brought in. After one answer
+- Heaven in live sessions (`docs/evidence/two-directions-2026-12-26/`): a vague request got
+  questions first in 31 of 31, with nothing changed and nothing brought in. After one answer
   it started editing in 5 of 5; where the person had brought in a skill that interviews, it
-  kept asking in 12 of 12. The agent alone also asked first, in 9 of 10. Say that too.
-- Hell in live sessions (#210, `docs/evidence/armed-discovery-2026-12-24/results.json`): it
-  looked before 9 of 9 larger tasks and before none of 9 small ones, and opened what it had
-  brought in 7 of the 9.
+  kept asking in 16 of 16. The agent alone also asked first, in 9 of 10. Say that too.
+- Hell in live sessions (the same record, and #210 with
+  `docs/evidence/armed-discovery-2026-12-24/results.json`): it looked before 9 of 9 larger tasks
+  and before none of 9 small ones, and opened what it had brought in 7 of the 9. Given an open
+  idea it brought skills in by itself in 5 of 5. When a request had two meanings it asked which
+  first, in 10 of 10. Say that too.
 - `test/site-truth.test.ts` counts both again. They say the modes do what they say. They do not
   say that the work got better.
 - What a summon looks like: `src/data/runs.json`, recorded from the shipped engine by
-  `scripts/capture-runs.mjs`. Run it again after a release. What converging looks like: one of
-  the live sessions, quoted word for word (`src/pages/converge.ts`).
+  `scripts/capture-runs.mjs`. Run it again after a release. What converging and exploring
+  look like: one sentence in two live sessions, quoted word for word (`src/pages/live.ts`).
 - Real, working install and launch commands (see Operating Context). Verified
   2026-08-19: the plugin install path is the one settled in
   `docs/AGENT-PLUGIN.md`, and
