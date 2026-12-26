@@ -235,7 +235,7 @@ export function TrustPanel({
           </div>
           <div className="cx-kv__sub">
             <dt>reads</dt>
-            <dd>summon tool results · your /skill-* commands · Read and Agent tool calls (to observe, never to change)</dd>
+            <dd>summon and campaign tool results · your /skill-* commands · Read and Agent tool calls (to observe, never to change)</dd>
           </div>
           <div className="cx-kv__sub">
             <dt>writes</dt>

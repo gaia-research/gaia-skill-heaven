@@ -2,6 +2,19 @@
 
 All notable changes to the Claude Code Console plugin (`plugins/skill-heaven-console`) are recorded here.
 
+## [Unreleased]
+
+## [0.1.16] — 2026-12-26
+
+### Added
+- A running Ultra campaign shows in the console: its direction in the status entry, and its state, approved rung and progress in inspected Scope. The console reads the `campaign` tool's replies; it reads no file (#308).
+
+### Fixed
+- A mode command with a request after it (`/skill-ultra review this PR`, `/skill-hell max audit the login flow`) is noticed. The request is not kept (#448).
+
+### Changed
+- Reports Skill Heaven 0.1.17 in its compatibility details.
+
 ## [0.1.15] — 2026-12-25
 
 ### Changed

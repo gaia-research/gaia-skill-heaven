@@ -29,7 +29,7 @@ describe("manifest", () => {
 
   test("names the plugin, its version, licence and homes", () => {
     expect(manifest.name).toBe("skill-heaven-console");
-    expect(manifest.version).toBe("0.1.15");
+    expect(manifest.version).toBe("0.1.16");
     expect(manifest.license).toBe("MIT");
     expect(manifest.repository).toBe("https://github.com/gaia-research/gaia-skill-heaven");
     expect(manifest.homepage).toBe("https://gaia-research.github.io/gaia-skill-heaven/");
@@ -101,7 +101,7 @@ describe("hooks module", () => {
     const register = text(join(HOOKS, "register.tsx"));
     // every tool.call hook ends by returning what `next` returned
     const toolHooks = register.split("on('tool.call'").slice(1);
-    expect(toolHooks).toHaveLength(3);
+    expect(toolHooks).toHaveLength(4);
     for (const hook of toolHooks) {
       const body = hook.slice(0, hook.indexOf(".catch("));
       expect(body).toMatch(/\br = await next\(e\)/);
@@ -115,6 +115,9 @@ describe("hooks module", () => {
     const wanted = "^mcp__(?:plugin_skill-heaven_)?skill-summon__summon$";
     expect(model).toContain(`SUMMON_TOOL = /${wanted}/`);
     expect(register).toContain(`{ tool: /${wanted}/ }`);
+    const campaign = wanted.replace("__summon$", "__campaign$");
+    expect(model).toContain(`CAMPAIGN_TOOL = /${campaign}/`);
+    expect(register).toContain(`{ tool: /${campaign}/ }`);
     const re = new RegExp(wanted);
     expect(re.test("mcp__plugin_skill-heaven_skill-summon__summon")).toBe(true);
     expect(re.test("mcp__skill-summon__summon")).toBe(true);
