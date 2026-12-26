@@ -317,7 +317,7 @@ describe('rung selection', () => {
     const result = await $.tool.call({ tool: CAMPAIGN, op: 'step' })
     expect(result.text).toBe(JSON.stringify(reply()))
     expect(w.last()).toContain('[ULTRA]')
-    expect(w.last()).toContain('explore')
+    expect(w.last()).toContain('exploring')
     for (const surface of SURFACES) {
       await $.command.run(heaven('inspect scope'))
       const ui = await $.ui.mount({ plugin: PLUGIN, surface, component: 'Pane', requestId: 'skill-heaven', props: PANE })
@@ -327,7 +327,7 @@ describe('rung selection', () => {
     }
     status = { schema: 'skill-heaven/controller-status/v1', state: 'DONE', progress: { completed: 3, total: 3 } }
     await $.tool.call({ tool: CAMPAIGN, op: 'step' })
-    expect(w.last()).not.toContain('explore')
+    expect(w.last()).not.toContain('exploring')
   })
 
   test('a campaign call that failed, or reports no campaign, wakes nothing', async ($, on) => {
