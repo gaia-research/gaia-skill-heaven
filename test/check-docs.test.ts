@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { deadPaths, isLiving, lastReceipt, saidOpen, typedVersions, unknownScripts } from "../scripts/check-docs.mjs";
+import { deadPaths, finished, isLiving, lastReceipt, saidOpen, typedVersions, unknownScripts } from "../scripts/check-docs.mjs";
 
 const says = (found: { says: string }[]) => found.map((f) => f.says);
 
@@ -39,6 +39,12 @@ describe("what a living document may not say", () => {
   it("is asked once a week about the issues it calls open", () => {
     expect(saidOpen("A separate install is [tracked in #76](https://x.test/76).\nFixed in #77.\nThe run is still to come (#126).").map((s) => s.issue)).toEqual([76, 126]);
     expect(saidOpen("Still open on 2026-10-08: #94.")).toEqual([]);
+  });
+
+  it("names a document that waited and is done, so that its line can go", () => {
+    const waiting = { "a.md": "#1", "b.md": "the next release" };
+    expect(finished(waiting, new Set(["a.md", "b.md"]))).toEqual([]);
+    expect(finished(waiting, new Set(["b.md"]))).toEqual([expect.stringMatching(/`a\.md` waited for #1 .*nothing left to fix/)]);
   });
 
   it("reads the newest full check from the receipts", () => {

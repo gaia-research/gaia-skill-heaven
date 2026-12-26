@@ -154,12 +154,6 @@ function main(/** @type {string[]} */ argv) {
   const living = tracked.filter((f) => isLiving(f) && existsSync(join(repo, f)));
   const read = (/** @type {string} */ f) => readFileSync(join(repo, f), "utf8");
 
-  if (argv.includes("--weekly")) {
-    const stale = [...unchecked(read), ...unreleased(repo), ...closedIssues(repo, living.filter((file) => !TWO_REPOSITORIES.test(file)).flatMap((file) => saidOpen(read(file)).map((s) => ({ file, ...s }))))];
-    console.log(stale.length ? stale.map((line) => `- ${line}`).join("\n") : "Nothing went stale.");
-    return stale.length ? 3 : 0;
-  }
-
   const scripts = new Set(tracked.filter((f) => /(^|\/)package\.json$/.test(f)).flatMap((f) => Object.keys(JSON.parse(read(f)).scripts ?? {})));
   const exists = (/** @type {string} */ path) => !path.startsWith("..") && existsSync(join(repo, path));
   const all = living.flatMap((file) => {
@@ -170,14 +164,29 @@ function main(/** @type {string[]} */ argv) {
       ...unknownScripts(text, scripts).map((w) => ({ ...w, why: "is not a script in any package.json" })),
     ].map((w) => ({ file, ...w }));
   });
-  const wrong = all.filter((w) => !(w.file in WAITING));
-  for (const [file, where] of Object.entries(WAITING)) {
-    if (!all.some((w) => w.file === file)) wrong.push({ file, line: 1, says: where, why: "is done: take this document out of WAITING in scripts/check-docs.mjs" });
+  const done = finished(WAITING, new Set(all.map((w) => w.file)));
+
+  if (argv.includes("--weekly")) {
+    const stale = [...done, ...unchecked(read), ...unreleased(repo), ...closedIssues(repo, living.filter((file) => !TWO_REPOSITORIES.test(file)).flatMap((file) => saidOpen(read(file)).map((s) => ({ file, ...s }))))];
+    console.log(stale.length ? stale.map((line) => `- ${line}`).join("\n") : "Nothing went stale.");
+    return stale.length ? 3 : 0;
   }
+
+  const wrong = all.filter((w) => !(w.file in WAITING));
   for (const w of wrong) console.error(`${w.file}:${w.line}  "${w.says}" ${w.why}`);
+  for (const line of done) console.log(`Not a failure: ${line}`);
   console.log(wrong.length ? `\n${wrong.length} to fix in ${living.length} living documents` : `✔ ${living.length} living documents: no typed test version, no dead path, no unknown command`);
   return wrong.length ? 1 : 0;
 }
+
+/**
+ * Documents that wait for something and have nothing left to fix. Never a failure: the pull request that finishes
+ * one should not turn main red. The weekly check lists them.
+ * @param {Record<string, string>} waiting
+ * @param {Set<string>} withProblems
+ */
+export const finished = (waiting, withProblems) =>
+  Object.entries(waiting).filter(([file]) => !withProblems.has(file)).map(([file, reason]) => `\`${file}\` waited for ${reason} and has nothing left to fix. Take it out of WAITING in \`scripts/check-docs.mjs\`.`);
 
 /** The version of the newest full check on record: receipts stand newest first. */
 export const lastReceipt = (/** @type {string} */ text) => /^## Receipt [^\n]*?\((?:[^)\n]*?\s)?(\d+\.\d+\.\d+)\b/m.exec(text)?.[1] ?? null;
