@@ -51,7 +51,10 @@ The three questions of the review page were answered the same day. Word for word
 | The front page's words | **Yes, prepare it**: a draft pull request of its own, with exactly the words shown (#451) |
 | The first install route | **Keep the one command first**, with `--register` |
 
-So the pages, their order and their words stayed, and everything they look like was made again.
+So the pages, their order and their words stayed, and everything they look like was made again. Compared
+line by line, five things read differently: the short commands, and the row about a command that isn't
+found; the foot; one sentence on `/tested`, which leaned on a figure that leaves the front page (#451);
+and on `/gaia` the four names under her faces, "One light, three names." and "You are here."
 
 - **She is on every page.** Each opens on her stage, shot from another side, and her blade cuts the
   picture into the document. The founder chose this direction in November (*Prism Stage*,
