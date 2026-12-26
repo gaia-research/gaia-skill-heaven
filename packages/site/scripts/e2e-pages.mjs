@@ -344,17 +344,78 @@ const groups = {
       const said = await v.page.locator('main').innerText()
       ok(`${h}: the console promises what it can see`, said.includes(want) && (h === 'claude') === said.includes('really opened it'), said.slice(0, 300))
     }
-    for (const [h, want] of [['claude', 'no record of a finished plan'], ['codex', 'only run in Claude Code'], ['pi', 'doesn’t run in Pi yet'], ['agy', 'doesn’t run in Antigravity yet']]) {
+    for (const [h, want] of [['claude', null], ['codex', null], ['pi', 'doesn’t run in Pi yet'], ['agy', 'doesn’t run in Antigravity yet']]) {
       await v.go(`/modes?m=ultra&h=${h}`)
-      ok(`${h}: Ultra says where it has been tried`, (await v.page.locator('.modes__say').innerText()).includes(want), await v.page.locator('.modes__say').innerText())
+      const said = await v.page.locator('.modes__say').innerText()
+      ok(`${h}: Ultra says ${want ? 'that it can’t run there' : 'how work starts'}`, said.includes(want ?? 'Work starts when you approve') && said.includes('doesn’t run in') === !!want, said)
       await v.go(`/commands?h=${h}`)
-      ok(`${h}: and so does its command`, (await v.page.locator('.type').innerText()).includes(want))
+      const typed = await v.page.locator('.type').innerText()
+      ok(`${h}: and so does its command`, want ? typed.includes(want) : !typed.includes('doesn’t run in'))
     }
     await v.go('/modes?m=xhigh')
     await v.page.getByRole('link', { name: 'Provisional' }).click()
     await v.page.waitForTimeout(100)
     ok('asking what is provisional keeps the step', (await v.hash()) === '#/modes?m=xhigh&at=better' && (await v.page.locator('.modes__read b').innerText()) === 'xhigh', await v.hash())
     await v.close()
+  },
+
+  // Founder, 2026-12-26: which version of an agent was tested does not have to show.
+  async 'tested versions stay out of sight'(ok) {
+    const { HARNESS_PATHS } = await table()
+    const seen = []
+    const versions = /\bv?\d+\.\d+\.\d+\b/g
+    const own = JSON.parse(readFileSync(join(SITE, '../../plugins/skill-heaven/plugin.json'), 'utf8')).version
+    await Promise.all(['none', ...HARNESS_PATHS.map((h) => h.id)].map(async (h) => {
+      const v = await visit(`/how?h=${h}`)
+      for (const route of ['/how', '/modes?m=zero', '/modes?m=heaven', '/modes?m=hell', '/modes?m=ultra', '/start', '/commands', '/tested', '/console', '/gaia']) {
+        await v.go(`${route}${route.includes('?') ? '&' : '?'}h=${h}`)
+        const text = await v.page.evaluate(() => { for (const d of document.querySelectorAll('details:not(.sx-raw)')) { d.removeAttribute('name'); d.open = true } return document.body.innerText })
+        for (const [found] of text.matchAll(versions)) if (found !== own) seen.push([h, route, found])
+      }
+      await v.close()
+    }))
+    await Promise.all(['/', '/console/states'].map(async (route) => {
+      const v = await visit(route)
+      for (const [found] of (await v.page.evaluate(() => document.body.innerText)).matchAll(versions)) if (found.replace('v', '') !== own) seen.push([route, found])
+      await v.close()
+    }))
+    ok('no page shows one, for any agent, with every answer open', seen.length === 0, seen.slice(0, 5))
+
+    const codex = HARNESS_PATHS.find((h) => h.id === 'codex')
+    const says = `Codex ${codex.probedVersion}`
+    const v = await visit('/start?h=codex')
+    const words = v.page.locator('.sx-exact button').first()
+    const tip = v.page.locator('.sx-exact [role=tooltip]').first()
+    await words.hover()
+    ok('pointing at the words shows the exact one', (await tip.isVisible()) && (await tip.innerText()) === says, await tip.textContent())
+    await tip.hover()
+    ok('the pointer can go to it', await tip.isVisible())
+    await v.page.mouse.move(5, 5)
+    ok('and leaving puts it away', !(await tip.isVisible()))
+    await v.page.locator('h1').click()
+    for (let i = 0; i < 40 && !(await words.evaluate((e) => e === document.activeElement)); i++) await v.page.keyboard.press('Tab')
+    ok('so does the keyboard', await tip.isVisible())
+    await v.page.keyboard.press('Escape')
+    ok('Escape puts it away, and the focus stays', !(await tip.isVisible()) && (await words.evaluate((e) => e === document.activeElement)))
+    ok('a screen reader hears it with the words', (await words.evaluate((e) => document.getElementById(e.getAttribute('aria-describedby')).textContent)) === says)
+    await v.close()
+
+    for (const width of [320, 390]) {
+      const t = await visit('/tested', { size: { width, height: 800 }, touch: true })
+      const all = t.page.locator('.sx-exact')
+      const off = []
+      for (let i = 0; i < (await all.count()); i++) {
+        if (!(await all.nth(i).isVisible())) continue
+        await all.nth(i).locator('button').tap()
+        const box = await all.nth(i).locator('[role=tooltip] > span').boundingBox()
+        if (!box || box.x < 0 || box.x + box.width > width) off.push([i, box])
+      }
+      ok(`${width}: a tap shows it inside the window`, off.length === 0, off)
+      ok(`${width}: one at a time`, (await t.page.locator('.sx-exact [role=tooltip]:not([hidden])').count()) === 1)
+      await t.page.locator('h1').tap()
+      ok(`${width}: a tap elsewhere puts it away`, (await t.page.locator('.sx-exact [role=tooltip]:not([hidden])').count()) === 0)
+      await t.close()
+    }
   },
 
   async 'a place inside a page'(ok) {
@@ -610,6 +671,12 @@ const groups = {
           const found = await v.page.evaluate(async () => (await window.axe.run(document, { runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'] })).violations.map((x) => `${x.id} (${x.impact}): ${x.nodes.slice(0, 3).map((n) => n.target.join(' ')).join(' | ')}`))
           ok(`${route}${open ? ', every answer open' : ''} (${size.width})`, found.length === 0, found)
         }
+        const hint = v.page.locator('.sx-exact button').first()
+        if (!(await hint.count())) continue
+        await hint.focus()
+        await hint.evaluate((e) => e.click())
+        const found = await v.page.evaluate(async () => (await window.axe.run(document.querySelector('.sx-exact').parentElement, { runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] })).violations.map((x) => x.id))
+        ok(`${route}, an exact version open (${size.width})`, found.length === 0, found)
       }
       await v.close()
     }))
