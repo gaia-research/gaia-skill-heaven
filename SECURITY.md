@@ -95,4 +95,4 @@ Security reports are especially welcome for installer/update integrity, unsafe c
 
 ## Related design contracts
 
-Runtime and packaging design documents may contain more specific invariants, including `docs/AGENT-PLUGIN.md` and the runtime UX/security requirements tracked in issues such as #40 and #137. Those documents refine implementation; this file is the repository-level security boundary.
+Runtime and packaging design documents may contain more specific invariants, including `docs/AGENT-PLUGIN.md`, `docs/CONTROL-PLANE.md`, and the runtime UX requirements still tracked in issue #137. Those documents refine implementation; this file is the repository-level security boundary.

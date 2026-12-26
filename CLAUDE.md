@@ -6,17 +6,20 @@ Guidance for Claude Code (claude.ai/code) working in this repository.
 
 `gaia-skill-heaven` is the **product monorepo** for the Skill Heaven system and
 doubles as the **Claude Code plugin marketplace** (root
-`.claude-plugin/marketplace.json`; lists the Claude Code door `claude-zero`).
-Per-harness doors for other harnesses (`pi-zero`, …) ship through their own
-harness's channel, not this manifest. Two layers:
+`.claude-plugin/marketplace.json`; lists the `skill-heaven` plugin and its
+optional console). Other harnesses load the same plugin through
+`install-agent-plugin.sh` / `.ps1`. The six `*-zero` launchers ship through
+`install.sh` / `.ps1`. The layers:
 
 - **`packages/core`** — the shared profile-compiler engine and the
   **`skill-zero` launcher/research driver** bin (`--print` recipes, `--record`
   benchmark arms for the Hell/Heaven benchmark). Zero runtime dependencies;
   TypeScript ESM.
-- **`packages/claude-zero`**, **`packages/pi-zero`** — the per-harness
-  **doors** (the user-facing installables). `claude-zero` is the flagship
-  (WS4); `pi-zero` is the vanguard (WS5). Every door defaults to the `zero`
+- **`plugins/skill-heaven`** — what people install: the five commands and the
+  bundled summon server (built from `packages/skill-summon`).
+- **`packages/{claude,codex,pi,hermes,grok,agy}-zero`** — the per-harness
+  **doors**, or launchers. `claude-zero` is the flagship; the other five are
+  prototypes. Every door defaults to the `zero`
   ladder rung; `native` is explicit. Per N9 the marketing weight is on
   the doors; the engine is the research instrument they are built on.
 
@@ -31,15 +34,19 @@ Skill Zero**: zero skills, zero skill entropy, the product floor that ships
 `/summon` by default with none of the choosing automated. **`low · med`
 converges as `/skill-heaven`**; **`high · xhigh · max` explores as
 `/skill-hell`** — the lower- and higher-entropy directions of the same summon,
-over **one shared MCP**. **`ultra`** sits at the top of the same line and
+over **one shared MCP**. **Heaven asks the person what needs resolving and
+narrows to the gap; it is human-led, and it is not a chooser of skills** (founder,
+2026-12-26). That it only *suggests* a skill is a limit on it, not what it is for.
+Never describe the surfaces by "who picks the skill". **`ultra`** sits at the top of the same line and
 picks the entropy for you, gap by gap. A session sits at exactly one rung —
 never a separate Heaven and Hell position at once. **No rung carries a count
 and no summon is capped** — how far a rung reaches on a given gap is the
 agent's call, worked out in use while the benchmark is built; Heaven's
 representative rung (`low`) and Hell's (`high`) are **PROVISIONAL**. The
 benchmark's job is the **entropy curve**: quality and cost as skill entropy
-rises, expected to rise then turn since Skill Hell routes summons through gaia
-mcp as a **mixture-of-agents for skills** (D5) — not a token-savings headline
+rises, expected to rise then turn since Skill Hell brings in more experts, as a
+**mixture-of-agents for skills** (D5; the oracle's "gaia mcp" is the bundled
+`skill-summon` server here) — not a token-savings headline
 (N13). **Heaven/Hell stamps are not built**; routing falls back to relevance
 ranking, and no surface may present stamp-gated routing as running. The public
 site is served from `packages/site` at
@@ -53,8 +60,12 @@ namespace and the telemetry schema `$id`), which needs no resolution.
 
 ```
 packages/core/           engine + skill-zero bin + vendored pure helpers (src/vendor) + parity fixture/tests
-packages/claude-zero/    Claude Code door (off-default launcher, /skill-heaven chooser + /skill-hell, statusline) — WIP (WS4)
-packages/pi-zero/        pi door — WIP/prototype (WS5)
+packages/skill-summon/   the summon server and the Ultra campaign controller, bundled into plugins/skill-heaven/mcp/
+packages/claude-zero/    Claude Code door: the clean launcher and its statusline
+packages/{codex,pi,hermes,grok,agy}-zero/   the other five doors (prototypes)
+packages/status/, packages/console/   the shared status model, and the optional console built on it
+packages/site/           the public site; read its PRODUCT.md before writing a word of copy
+plugins/                 what gets installed: skill-heaven, and one console package per harness
 ```
 
 ## Commands
@@ -101,14 +112,14 @@ LiteLLM's catalog. See `packages/core/skills/cost-measurement/SKILL.md`.
 
 ## Adding a door for a new harness
 
-**Read `packages/core/skills/harness-door-pattern/SKILL.md` first.** Five doors have been built
+**Read `packages/core/skills/harness-door-pattern/SKILL.md` first.** Six doors have been built
 and the work is the same shape every time — most of the cost is the probe, not the code.
 
 The short version: every harness hides its skills in one of about four places (allowlist flag
 that reads like a suppression flag · native evict/readmit · config-home env var · already seeded
 onto disk). Identify the class and you have most of the answer. The skill carries the per-harness
 evidence, the probe methodology (self-report confabulates — use hard signals), the door package
-shape, and nine traps that have each already cost time.
+shape, and the traps that have each already cost time.
 
 ## Fan-out — parallelise mechanical probes, keep judgement central
 
@@ -154,8 +165,8 @@ of those, it does not add a third.
 
 - **M0 discipline** — nothing load-bearing ships ahead of an empirical probe on
   a **pinned** harness version. A negative result is a first-class finding
-  (D8): record it, don't paper over it. The T9/T9b Claude routes hinge on an
-  **undocumented, version-pinned** env knob
+  (D8): record it, don't paper over it. The T9/T9b Claude routes hinge on a
+  **version-pinned** env knob
   (`CLAUDE_CODE_DISABLE_BUNDLED_SKILLS`) — **re-verify on every Claude Code
   upgrade.**
 - **One mechanic, one line, four surfaces (founder ruling N13, `docs/LADDER-FLOW.md`).**
@@ -171,9 +182,21 @@ of those, it does not add a third.
   reaches for is worked out in use until the benchmark lands (Heaven's
   representative rung `low`, Hell's `high`).
   Nothing on the line refuses — Hell is not gated, locked, or sealed at any
-  rung, and neither is Ultra; N13 ratified all four surfaces, so what is
-  outstanding is implementation, not permission.
+  rung, and neither is Ultra. N13 ratified all four surfaces and all four ship,
+  Ultra's campaign controller included (#126). Stamps and the benchmark do not
+  exist yet.
   Heaven/Hell stamps are not built; routing falls back to relevance ranking.
+- **Three lanes (founder, 2026-12-26).** *The website* is everything a visitor
+  sees, and it follows the product, not the engineering. *The product* is what is
+  ratified (the oracle, the lexicon, the ADRs): treat it as reference, and file a
+  gap in it as an `RFC` issue. *The engineering* that does not do what the product
+  says gets an issue with a priority, never a quiet change to the product's words.
+- **Nobody types a version.** A number in prose is wrong after the next release.
+  The plugin's version lives in its manifests, and `npm run version:set` changes
+  every copy; `npm run check:docs` fails on one that is typed into a README or a
+  living doc. Which version of a harness was tested belongs in `PROBE.md`,
+  `docs/COMPAT-MATRIX.md` and dated records, not in a README or on the site. A
+  requirement ("Node 22+", "Pi 1.1+") is not a tested version.
 - **P3 — never mutate shared state.** The launcher composes flags and execs; it
   never stashes, restores, or edits the user's `~/.claude`, settings, or
   skills. The only writes live inside a disposable `mkdtemp` session dir.
@@ -225,7 +248,6 @@ of those, it does not add a third.
 ## Where decisions and evidence live (this repo is downstream of them)
 
 - Decisions: `gaia-research/founder/RATIFICATION.md`
-- Plan of record: `gaia-research/docs/plans/skill-heaven-continuation-plan.md`
 - Evidence matrix: `gaia-research/docs/labs/harness-capability-matrix.md`
 - Ledger of record + validator: `gaia-research/scripts/hell-heaven-bench/`
 
