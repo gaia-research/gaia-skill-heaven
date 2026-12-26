@@ -17,6 +17,7 @@ import {
   matchesExactToolList,
   matchesToolAllowlist,
   parseStreamJson,
+  siteRecord,
   toolCalls,
 } from "../scripts/release-acceptance.mjs";
 
@@ -27,6 +28,18 @@ describe("release-acceptance helpers", () => {
   it("does not lead to the session of the conversation that runs it", () => {
     const env = { PATH: "/bin", HOME: "/me", CLAUDE_CODE_SESSION_ID: "conversation", SKILL_SUMMON_SESSION: "/tmp/skill-summon-session-x", SKILL_SOURCE: "/mine" };
     expect(isolatedEnvironment(env, "/fresh", "/fresh/config")).toEqual({ PATH: "/bin", HOME: "/fresh", CLAUDE_CONFIG_DIR: "/fresh/config" });
+  });
+
+  it("writes a record for the site only from a full run in which every check passed", () => {
+    const run = {
+      when: "2026-12-26T12:03:01.422Z", commit: "a".repeat(40), claude: "9.8.7 (Claude Code)", node: "v22.0.0", failed: 0,
+      checks: [{}, {}, {}], skipped: [] as string[], facts: { "plugin version": "1.2.3", platform: "linux x64", "live: model": "some-model" },
+    };
+    expect(siteRecord(run)).toEqual({
+      pluginVersion: "1.2.3", commit: "a".repeat(40), date: "2026-12-26", claude: "9.8.7", node: "v22.0.0", platform: "linux x64", model: "some-model", passed: 3, total: 3,
+    });
+    expect(siteRecord({ ...run, failed: 1 })).toBeNull();
+    expect(siteRecord({ ...run, skipped: ["phase 5"] })).toBeNull();
   });
 
   const ndjson = [

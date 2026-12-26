@@ -1,15 +1,17 @@
+import { Link } from 'react-router-dom'
 import { HARNESS_PATHS } from '@gaia-skill-heaven/status'
 import { DOSES, SITE } from '../product'
-import { NOT_CLAIMED, RECEIPT, RELEASE, SHIPPED } from '../release'
-import { CURRENT } from '../site/current'
+import { CHECKED, NOT_CLAIMED, RECEIPT, RELEASE, SHIPPED } from '../release'
 import { EXAMPLE } from '../site/harness'
-import { Cmd, More, Out } from '../site/parts'
+import { place } from '../site/nav'
+import { Cmd, Exact, More, Out } from '../site/parts'
 import { Shell } from '../site/Shell'
 import './tested.css'
 
 const day = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })
 const n = (v: number) => v.toLocaleString('en-US')
-const { checks } = CURRENT
+/** The agents whose automated checks cover the plugin as well as the launcher (.github/workflows/harness-compat.yml). */
+const PLUGIN_IN_CI = new Set(['claude', 'codex', 'pi', 'grok'])
 
 /** What we checked, on what, and what nobody has shown. Both halves are written equally plainly. */
 export default function Tested() {
@@ -24,31 +26,21 @@ export default function Tested() {
       </div>
 
       <div className="vers">
-        <section aria-labelledby="now-h">
-          <h2 id="now-h">What you install today</h2>
-          <p className="vers__no">Version {CURRENT.version}</p>
-          {checks ? (
-            <>
-              <p>
-                <b data-is="ok">Checked</b> on {day(checks.date)}: the public install, the upgrade from {RECEIPT.pluginVersion}, the
-                removal, and a real summon and a refusal straight from the engine, without an agent.
-              </p>
-              <p><b data-is="open">Not yet:</b> this version installed in {EXAMPLE.name}, or used in a signed-in session of any agent.</p>
-              <Out href={checks.receipt}>Read the record</Out>
-            </>
-          ) : (
-            <p><b data-is="open">Not recorded here yet.</b> The last version with a record is the other one.</p>
-          )}
-        </section>
         <section aria-labelledby="full-h">
-          <h2 id="full-h">The last full check</h2>
-          <p className="vers__no">Version {RECEIPT.pluginVersion}, the one the front page names</p>
+          <h2 id="full-h">{CHECKED ? 'What you install today' : 'The last version we checked in full'}</h2>
+          <p className="vers__no">Version {RECEIPT.pluginVersion}</p>
           <p>
-            <b data-is="ok">{RECEIPT.passed} of {RECEIPT.total} checks passed</b> on {day(RECEIPT.date)}, from a fresh install to live
-            sessions in {EXAMPLE.name} {RECEIPT.claude}.
+            <b data-is="ok">{RECEIPT.passed} of {RECEIPT.total} checks passed</b> on {day(RECEIPT.date)}: the public install, the launcher, the
+            server, and <Exact is={`${EXAMPLE.name} ${RECEIPT.claude}`}>live sessions</Exact> in {EXAMPLE.name}.
           </p>
+          {!CHECKED && <p><b data-is="open">Not yet:</b> version {RELEASE.pluginVersion}, the one you’d get now.</p>}
+          <Out href={RELEASE.links.receipts}>Read the record</Out>
+        </section>
+        <section aria-labelledby="left-h">
+          <h2 id="left-h">What that leaves out</h2>
           <p><b data-is="open">Not among them:</b> {RECEIPT.notCovered}.</p>
-          <Out href={`${SITE.repoUrl}/commit/${RECEIPT.commit}`}>See the commit that was tested</Out>
+          <p>Heaven and Hell were watched in sessions of their own. The other agents had shorter tests, with earlier versions.</p>
+          <Link className="sx-link" to={place('tested', 'claims')}>What we claim, and why</Link>
         </section>
       </div>
 
@@ -61,22 +53,25 @@ export default function Tested() {
         <div className="agents__head">
           <h2 id="agents-h">Agent by agent</h2>
           <p className="sx-small">
-            A live summon means somebody was signed in and summoned a skill there. Only {EXAMPLE.name}’s was a full check; the others were
-            shorter, with earlier versions of Skill Heaven. Automated checks have no account. For Hermes and Antigravity they cover the
-            launcher, not the plugin.
+            In a live test, somebody was signed in and summoned a skill. Automated checks run on every change, with no account and no
+            real model.
           </p>
         </div>
         <div className="agents">
           <table aria-labelledby="agents-h">
             <thead>
-              <tr><th scope="col">Agent</th><th scope="col">Live summon on</th><th scope="col">Automated checks on</th></tr>
+              <tr><th scope="col">Agent</th><th scope="col">Live test</th><th scope="col">Automated checks</th></tr>
             </thead>
             <tbody>
               {HARNESS_PATHS.filter((h) => h.bin).map((h) => (
                 <tr key={h.id}>
                   <th scope="row">{h.name}</th>
-                  <td>{h.id === EXAMPLE.id ? RECEIPT.claude : h.probedVersion}{h.id === EXAMPLE.id && <small>full check</small>}</td>
-                  <td>{checks?.pinned[h.id] ?? 'none for this version'}</td>
+                  <td>
+                    <Exact is={`${h.name} ${h.id === EXAMPLE.id ? RECEIPT.claude : h.probedVersion}`}>
+                      {h.id === EXAMPLE.id ? 'Start to finish' : 'One summon'}
+                    </Exact>
+                  </td>
+                  <td>{PLUGIN_IN_CI.has(h.id) ? 'Plugin and launcher' : 'Launcher only'}</td>
                 </tr>
               ))}
             </tbody>
@@ -95,14 +90,14 @@ export default function Tested() {
                 <ul>{g.items.map((i) => <li key={i}>{i}</li>)}</ul>
               </div>
             ))}
-            <p>{RECEIPT.platform}, Node {RECEIPT.node}, commit <code>{RECEIPT.commit.slice(0, 7)}</code>.</p>
+            <Out href={`${SITE.repoUrl}/commit/${RECEIPT.commit}`}>See the commit that was tested</Out>
           </More>
           <More group="tested" ask="Can I run them myself?" answer="Yes, from a copy of the repository.">
             <Cmd run="node scripts/release-acceptance.mjs --no-live" sigil="$" label="the acceptance command" />
             <p>It installs into a throwaway folder and leaves your own setup alone. Without <code>--no-live</code> it also uses your {EXAMPLE.name} account.</p>
             <Out href={RELEASE.links.script}>Read the script</Out>
           </More>
-          <More group="tested" ask="What exactly do you claim?" answer="Twelve things, each with what it rests on.">
+          <More group="tested" id="claims" ask="What exactly do you claim?" answer={`${SHIPPED.length} things, each with what it rests on.`}>
             <dl className="claims">
               {SHIPPED.map((s) => (
                 <div key={s.id}>
@@ -116,8 +111,8 @@ export default function Tested() {
           <More group="tested" ask="What about the token figures?" answer="They’re history. Don’t plan around them.">
             <p>
               The front page shows a clean start at {n(DOSES.productFloor)} tokens, {DOSES.deltaVsNative} against an ordinary one. That was
-              measured once, on {EXAMPLE.name} {DOSES.measuredOn.claude} on {day(DOSES.measuredOn.date)}, before the summon server was part of a
-              clean start. What you’d start with today hasn’t been measured again.
+              measured <Exact is={`${EXAMPLE.name} ${DOSES.measuredOn.claude}`}>once</Exact>, on {day(DOSES.measuredOn.date)}, before the summon server
+              was part of a clean start. What you’d start with today hasn’t been measured again.
             </p>
             <p>
               The clean start has a saved record. The ordinary start it’s compared with doesn’t, so read the difference as

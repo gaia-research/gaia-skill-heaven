@@ -37,7 +37,7 @@
 // receipt. Skip it with --no-live.
 //
 // Usage:
-//   node scripts/release-acceptance.mjs [--repo <checkout>] [--out <dir>] [--no-live] [--model <m>] [--release]
+//   node scripts/release-acceptance.mjs [--repo <checkout>] [--out <dir>] [--no-live] [--model <m>] [--release] [--record]
 //
 // <checkout> must be a clean checkout at the commit under test (default: the
 // repository this script lives in) with `npm ci` done. Exit code 1 on any
@@ -45,6 +45,9 @@
 //
 // --release: the run backs a version, so every plugin's version must have been raised
 // since its shipped files last changed. Without it the state is recorded, not required.
+//
+// --record: after a full run in which every check passed, write the short record the site
+// prints (packages/site/src/data/receipt.json) into this script's own repository. Nobody types it.
 
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -58,6 +61,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { pluginDrift } from "./check-plugin-versions.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
+const SITE_RECORD = join(HERE, "..", "packages", "site", "src", "data", "receipt.json");
 
 // ── pure helpers (unit-tested in test/release-acceptance.test.ts) ──────────────
 
@@ -220,6 +224,25 @@ function section(title) {
 function sh(command, args, options = {}) {
   const result = spawnSync(command, args, { encoding: "utf8", ...options });
   return { code: result.status ?? -1, out: result.stdout ?? "", err: result.stderr ?? "" };
+}
+
+/**
+ * The short record for the site, or null while the run is partial or anything failed.
+ * @param {{ when: string, commit: string, claude: string, node: string, failed: number, checks: unknown[], skipped: unknown[], facts: Record<string, unknown> }} run
+ */
+export function siteRecord(run) {
+  if (run.failed || run.skipped.length || !run.checks.length) return null;
+  return {
+    pluginVersion: run.facts["plugin version"],
+    commit: run.commit,
+    date: run.when.slice(0, 10),
+    claude: run.claude.split(" ")[0],
+    node: run.node,
+    platform: run.facts.platform,
+    model: run.facts["live: model"],
+    passed: run.checks.length,
+    total: run.checks.length,
+  };
 }
 
 // ── main ───────────────────────────────────────────────────────────────────────
@@ -745,6 +768,11 @@ async function main() {
   writeFileSync(join(outDir, "receipt.json"), `${JSON.stringify(summary, null, 2)}\n`);
   console.log(`\n${receipt.checks.length - failed}/${receipt.checks.length} checks passed${receipt.skipped.length ? ` · skipped: ${receipt.skipped.join("; ")}` : ""}`);
   console.log(`receipt: ${join(outDir, "receipt.json")}`);
+  if (flag("--record")) {
+    const record = siteRecord(summary);
+    if (record) writeFileSync(SITE_RECORD, `${JSON.stringify(record, null, 2)}\n`);
+    console.log(record ? `site record: ${SITE_RECORD}` : "site record: not written, because the run was partial or a check failed");
+  }
   rmSync(work, { recursive: true, force: true });
   process.exit(failed === 0 ? 0 : 1);
 }

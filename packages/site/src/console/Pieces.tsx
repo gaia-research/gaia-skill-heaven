@@ -95,6 +95,9 @@ const EVIDENCE_TITLE: Readonly<Record<RowEvidence, string>> = {
   unknown: 'no source',
 }
 
+/** A note from the harness table, without the sentence that names a tested version: that one is for the record. */
+export const plain = (note: string): string => note.split(/(?<=\.)\s+/).filter((sentence) => !/\d+\.\d+\.\d+/.test(sentence)).join(' ')
+
 export function EvidenceTag({ evidence }: { evidence: RowEvidence }) {
   return (
     <span className={`cx-ev cx-ev--${evidence}`} title={EVIDENCE_TITLE[evidence]}>

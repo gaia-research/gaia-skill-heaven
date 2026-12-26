@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { Arrow, Check, Copy } from '../front/icons'
 import { say } from './announce'
@@ -100,6 +100,52 @@ export const Raw = ({ ask, label, note, children }: { ask: string; label: string
     <pre className="sx-print" role="region" tabIndex={0} aria-label={label}>{children}</pre>
   </details>
 )
+
+/**
+ * The exact version behind a plain statement, for whoever wants it: point at the words, tab to them
+ * or tap them. Escape, or leaving, puts it away. The page has to make sense without it.
+ */
+export function Exact({ is, children }: { is: string; children: ReactNode }) {
+  const id = useId()
+  const [open, setOpen] = useState(false)
+  const box = useRef<HTMLSpanElement>(null)
+  const tip = useRef<HTMLSpanElement>(null)
+
+  useLayoutEffect(() => {
+    const el = tip.current
+    if (!open || !el) return
+    // never past the edge of a narrow window
+    el.style.translate = ''
+    const { left, right } = el.getBoundingClientRect()
+    const over = left < 12 ? 12 - left : Math.min(0, document.documentElement.clientWidth - 12 - right)
+    if (over) el.style.translate = `${over}px 0`
+    const away = (e: PointerEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false) }
+    const escape = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false) }
+    document.addEventListener('pointerdown', away)
+    document.addEventListener('keydown', escape)
+    return () => { document.removeEventListener('pointerdown', away); document.removeEventListener('keydown', escape) }
+  }, [open])
+
+  return (
+    <span
+      className="sx-exact"
+      ref={box}
+      onPointerEnter={(e) => e.pointerType === 'mouse' && setOpen(true)}
+      onPointerLeave={(e) => e.pointerType === 'mouse' && setOpen(false)}
+    >
+      <button
+        type="button"
+        aria-describedby={id}
+        onFocus={(e) => e.currentTarget.matches(':focus-visible') && setOpen(true)}
+        onBlur={() => setOpen(false)}
+        onClick={(e) => setOpen((o) => (e.nativeEvent as PointerEvent).pointerType === 'mouse' || !o)}
+      >
+        {children}
+      </button>
+      <span className="sx-exact__tip" role="tooltip" id={id} ref={tip} hidden={!open}><span>{is}</span></span>
+    </span>
+  )
+}
 
 /** Two or three words to choose between, where the choice changes only what stands beside it. */
 export function Switch<T extends string>({ label, value, options, onPick }: { label: string; value: T; options: readonly (readonly [T, string])[]; onPick(value: T): void }) {

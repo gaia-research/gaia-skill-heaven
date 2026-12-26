@@ -132,14 +132,14 @@ describe("/start renders the compat table (#47 · #161 · #147)", () => {
     expect(code("src/site/harness.ts")).toMatch(/useSearchParams/);
   });
 
-  it("puts the evidence beside the steps, with the version it was gathered on", () => {
-    expect(start).toMatch(/Checked from install to session<\/b> on \{harness\.name\} \{RECEIPT\.claude\}, with version \{RECEIPT\.pluginVersion\}/);
-    expect(start).toMatch(/on \{harness\.name\} \{harness\.probedVersion\}, with an earlier version of Skill Heaven\./);
-    // and what is different about the version a visitor gets
-    expect(start).toMatch(/it finds and brings skills, but it hasn’t been checked inside \$\{harness\.name\} yet/);
+  // Founder, 2026-12-26: which version of a harness was tested does not have to show. It is one
+  // hover, tab or tap away (site/parts.tsx, Exact).
+  it("puts the evidence beside the steps, and the exact versions behind it", () => {
+    expect(start).toMatch(/Checked from install to session<\/b> in <Exact is=\{`\$\{harness\.name\} \$\{RECEIPT\.claude\}, with Skill Heaven \$\{RECEIPT\.pluginVersion\}`\}>live sessions<\/Exact>/);
+    expect(start).toMatch(/Worked<\/b> in <Exact is=\{`\$\{harness\.name\} \$\{harness\.probedVersion\}`\}>a live test<\/Exact>, with an earlier version of Skill Heaven\./);
     expect(start).toMatch(/<b>Not tested\.<\/b>/);
     expect(start).toMatch(/No signed-in session has been confirmed on Windows yet/);
-    expect(start).toContain("issues/94");
+    expect(start).toContain("${SITE.issuesUrl}/new/choose");
   });
 
   it("covers what changes, what stays by hand, and how to take it out", () => {
@@ -184,7 +184,8 @@ describe("/start renders the compat table (#47 · #161 · #147)", () => {
   });
 
   it("keeps the launcher optional, separate, and honest about which one is finished", () => {
-    expect(start).toMatch(/Yes, with a launcher\. It’s a separate, optional install\./);
+    // N11(1): the clean start is Skill Zero's
+    expect(start).toMatch(/Yes, with Skill Zero’s launcher\. It’s a separate, optional install\./);
     expect(start).toMatch(/is the finished one\. The others are prototypes/);
     expect(start).toContain("DOORS.find((d) => d.status === 'flagship')");
   });

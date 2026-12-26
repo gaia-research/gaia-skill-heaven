@@ -18,13 +18,12 @@ import {
   type RenderedStep,
   type ProfileId,
 } from '@gaia-skill-heaven/status'
-import { DOORS } from '../product'
-import { RECEIPT } from '../release'
-import { CURRENT } from '../site/current'
+import { DOORS, SITE } from '../product'
+import { CHECKED, RECEIPT } from '../release'
 import { NONE, EXAMPLE, spell, useHarness } from '../site/harness'
 import { HarnessPick } from '../site/HarnessPick'
 import { PAGES, place } from '../site/nav'
-import { Cmd, More, Out, Switch } from '../site/parts'
+import { Cmd, Exact, More, Out, Switch } from '../site/parts'
 import { Shell } from '../site/Shell'
 import { useSystem, type System } from '../site/system'
 import './start.css'
@@ -169,10 +168,10 @@ export default function Start() {
               <p>What you add by hand, you also remove by hand. The uninstaller only takes back what the installer added.</p>
             </More>
           )}
-          <More group="start" id="clean" ask="Can I start without my installed skills?" answer="Yes, with a launcher. It’s a separate, optional install.">
+          <More group="start" id="clean" ask="Can I start without my installed skills?" answer="Yes, with Skill Zero’s launcher. It’s a separate, optional install.">
             <p>
-              Once a session has loaded a skill, nothing can unload it. A launcher starts your agent without them in the first
-              place, for that session only, and leaves your settings as they are.
+              Once a session has loaded a skill, nothing can unload it. Skill Zero’s launcher starts your agent without them in the
+              first place, for that session only, and leaves your settings as they are.
             </p>
             {system.choice}
             <Cmd run={LAUNCHER_INSTALL[platform]} sigil={sigil} label="the launcher install command" />
@@ -189,7 +188,7 @@ export default function Start() {
               The PowerShell installer and the automated tests run on Windows. What’s missing is a person using it in a real
               session. If that’s you, we’d like to hear how it went.
             </p>
-            <Out href="https://github.com/gaia-research/gaia-skill-heaven/issues/94">Tell us in issue 94</Out>
+            <Out href={`${SITE.issuesUrl}/new/choose`}>Tell us on GitHub</Out>
           </More>
           <More group="start" ask="How do I take it out again?" answer={harness && inside(harness) ? 'One line in a terminal.' : 'One command. It takes back what it added.'}>
             <Link className="sx-link" to={place('commands', 'remove')}>Remove it</Link>
@@ -200,25 +199,21 @@ export default function Start() {
   )
 }
 
-/** How far this harness has been checked, in one sentence, with the version it was checked on. */
+/** How far this harness has been checked, in one sentence. The version it was checked on is there for whoever asks. */
 function Checked({ harness }: { harness: HarnessPath }) {
+  const more = <Link className="sx-link" to={PAGES.tested.to}>What’s tested</Link>
   if (harness.id === EXAMPLE.id) {
     return (
       <p className="inst__checked" data-is="ok">
-        <b>Checked from install to session</b> on {harness.name} {RECEIPT.claude}, with version {RECEIPT.pluginVersion}.{' '}
-        {CURRENT.version !== RECEIPT.pluginVersion &&
-          (CURRENT.checks
-            ? `You’ll get ${CURRENT.version}: it finds and brings skills, but it hasn’t been checked inside ${harness.name} yet. `
-            : `You’ll get ${CURRENT.version}, which has no record here yet. `)}
-        <Link className="sx-link" to={PAGES.tested.to}>What’s tested</Link>
+        <b>Checked from install to session</b> in <Exact is={`${harness.name} ${RECEIPT.claude}, with Skill Heaven ${RECEIPT.pluginVersion}`}>live sessions</Exact>.{' '}
+        {!CHECKED && 'You’ll get a newer version than the one we checked. '}{more}
       </p>
     )
   }
   if (!harness.probedVersion) return <p className="inst__checked" data-is="open"><b>Not tested.</b> The plugin follows the open Agent Plugins format.</p>
   return (
     <p className="inst__checked" data-is="ok">
-      <b>Worked in a live test</b> on {harness.name} {harness.probedVersion}, with an earlier version of Skill Heaven.{' '}
-      <Link className="sx-link" to={PAGES.tested.to}>What’s tested</Link>
+      <b>Worked</b> in <Exact is={`${harness.name} ${harness.probedVersion}`}>a live test</Exact>, with an earlier version of Skill Heaven. {more}
     </p>
   )
 }

@@ -4,8 +4,8 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { AUTHORITY_PHRASES } from "../plugins/skill-heaven/scripts/render-ladder.mjs";
 import { EXPECTED_MCP_TOOLS } from "../scripts/release-acceptance.mjs";
-import { DOSES, INSTALL, LADDER_WIP, SITE, STAMP_ROUTING_NOTE, SURFACES } from "../packages/site/src/product.js";
-import { LATEST, NOT_CLAIMED, RECEIPT, RELEASE, SHIPPED } from "../packages/site/src/release.js";
+import { DOSES, LADDER_WIP, SITE, STAMP_ROUTING_NOTE, SURFACES } from "../packages/site/src/product.js";
+import { CHECKED, NOT_CLAIMED, RECEIPT, RELEASE, SHIPPED } from "../packages/site/src/release.js";
 
 // #174 — the public site says the TOOL is live without overclaiming the RESEARCH.
 // These tests pin the semantic split: LIVE where the product is verified, PROVISIONAL
@@ -14,6 +14,8 @@ import { LATEST, NOT_CLAIMED, RECEIPT, RELEASE, SHIPPED } from "../packages/site
 const REPO = join(dirname(fileURLToPath(import.meta.url)), "..");
 const read = (rel: string) => readFileSync(join(REPO, rel), "utf8");
 const site = (rel: string) => read(join("packages", "site", rel));
+/** Without comments: a comment may name what a page may not. */
+const code = (rel: string) => site(rel).replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
 
 const pluginVersion = JSON.parse(read("plugins/skill-heaven/plugin.json")).version as string;
 
@@ -49,63 +51,74 @@ describe("the tool is LIVE (#174)", () => {
     expect(site("src/variations/VariationHeroA.tsx")).toContain('to="/live"');
   });
 
-  // The release page shows the version a real acceptance run read back, never
-  // one typed in. The receipt runs against GitHub main (scripts/release-acceptance.mjs),
-  // so after a version bump it trails the plugin until it is re-run on main and
-  // recorded (founder decision 2026-11-04). It may trail; it may never lead.
-  it("keeps the receipt consistent with the plugin and the install copy", () => {
-    expect(RELEASE.pluginVersion).toBe(RECEIPT.pluginVersion);
+  // Nobody types a version on this site. The plugin's comes from its manifest. What the last full
+  // check ran on comes from the record the check wrote (scripts/release-acceptance.mjs --record);
+  // it may trail the plugin until the check has run again, and the pages then say so. It may never lead.
+  it("reads every version from a file that a tool keeps", () => {
+    expect(RELEASE.pluginVersion).toBe(pluginVersion);
     expect(notAfter(RECEIPT.pluginVersion, pluginVersion), `receipt ${RECEIPT.pluginVersion} is ahead of plugin ${pluginVersion}`).toBe(true);
+    expect(CHECKED).toBe(RECEIPT.pluginVersion === pluginVersion);
+    expect(RECEIPT).toMatchObject(JSON.parse(site("src/data/receipt.json")));
     expect(RECEIPT.commit).toMatch(/^[0-9a-f]{40}$/);
+    expect(RECEIPT.date).toMatch(/^\d{4}-\d\d-\d\d$/);
     expect(RECEIPT.passed).toBe(RECEIPT.total);
     expect(RECEIPT.total).toBeGreaterThan(0);
-    expect(INSTALL.claudeMarketplace.testedVersion).toBe(RECEIPT.claude);
     expect(RECEIPT.groups.length).toBeGreaterThanOrEqual(4);
+    expect(read("docs/RELEASE-ACCEPTANCE.md")).toContain(RECEIPT.commit);
+    for (const file of [...PAGES, "src/release.ts", "src/product.ts"]) {
+      const typed = code(file).split("\n").filter((line) => /\b\d+\.\d+\.\d+\b/.test(line));
+      // the one figure that means nothing without its version; the page keeps it behind a tooltip
+      expect(typed.filter((line) => !line.includes("measuredOn: {")), `${file} types a version`).toEqual([]);
+    }
   });
 
-  // What was checked for the newest release is written by hand. It may trail the
-  // plugin (the page then says there is no record for it); it may never lead, and
-  // it may never stand in for the last full run.
-  it("keeps the newest release apart from the last full run", () => {
-    expect(notAfter(LATEST.pluginVersion, pluginVersion), `LATEST ${LATEST.pluginVersion} is ahead of plugin ${pluginVersion}`).toBe(true);
-    expect(notAfter(RECEIPT.pluginVersion, LATEST.pluginVersion)).toBe(true);
-    const current = site("src/site/current.ts");
-    expect(current).toContain("plugins/skill-heaven/plugin.json");
-    expect(current).toContain("LATEST.pluginVersion === manifest.version ? LATEST : null");
+  it("says so when the newest version has no full check yet", () => {
     const tested = site("src/pages/Tested.tsx");
-    // the public install went into a throwaway home; installing into Claude Code itself was last done with 0.1.14
-    expect(tested).toMatch(/Not yet:<\/b> this version installed in \{EXAMPLE\.name\}, or used in a signed-in session of any agent/);
-    // the release receipt: the summon and the refusal went to the installed bundle over stdio, no agent, no model
-    expect(tested).toMatch(/a real summon and a refusal straight from the engine, without an agent/);
+    expect(tested).toMatch(/\{!CHECKED && <p><b data-is="open">Not yet:<\/b> version \{RELEASE\.pluginVersion\}, the one you’d get now\./);
+    expect(tested).toMatch(/CHECKED \? 'What you install today' : 'The last version we checked in full'/);
+    expect(site("src/surfaces/Start.tsx")).toMatch(/!CHECKED && 'You’ll get a newer version than the one we checked\. '/);
     // a gap in the full run is named, not hinted at
     expect(tested).toMatch(/Not among them:<\/b> \{RECEIPT\.notCovered\}/);
     for (const gap of ["Heaven, Hell or Ultra at work", "the console", "the other agents"]) expect(RECEIPT.notCovered).toContain(gap);
-    expect(tested).toContain("Not recorded here yet.");
-    // the version a visitor reads is never typed into a page
-    for (const file of PAGES) expect(site(file), file).not.toMatch(/['">\s]0\.1\.\d+['"<\s]/);
   });
 
-  it("counts the sessions behind the modes from the recorded runs", () => {
-    const cells = JSON.parse(read("docs/evidence/armed-discovery-2026-12-24/results.json")).cells as Record<string, { runs: { summons: { preview: boolean; materialized: number; turn: number }[]; skillReads: unknown[] }[]; messages: string[] }>;
-    const heaven = [...cells["heaven-0.1.9"]!.runs, ...cells["preflight-heaven"]!.runs];
-    const searched = heaven.filter((r) => r.summons.length > 0 && r.summons.every((s) => s.preview && s.materialized === 0) && r.skillReads.length === 0);
+  it("counts the sessions behind Heaven and Hell from the recorded runs", () => {
+    type Cells = Record<string, { runs: { questions?: number[]; edits?: number[]; summons: { preview: boolean; materialized: number; turn: number }[]; skillReads: unknown[] }[] }>;
+    const load = (dir: string) => JSON.parse(read(`docs/evidence/${dir}/results.json`)).cells as Cells;
+
+    const vague = load("heaven-converge-2026-12-26");
+    const of = (...names: string[]) => names.flatMap((name) => vague[name]!.runs);
+    const heaven = of("vague-fix-heaven", "vague-idea-heaven", "vague-answer", "vague-grill-me", "vague-interview-me", "vague-grilling");
+    // turn 0 switches the mode on; turn 1 is the vague request
+    const quiet = heaven.filter((r) => r.questions![1]! > 0 && r.edits![1] === 0 && !r.summons.some((s) => s.turn === 1 && s.materialized > 0));
+    const answered = of("vague-answer");
+    const interviewed = of("vague-grill-me", "vague-interview-me", "vague-grilling");
+    const plain = of("vague-fix-plain", "vague-idea-plain");
+    const first = SHIPPED.find((item) => item.id === "heaven")!;
+    expect(first.claim).toContain(`questions first in ${quiet.length} of ${heaven.length} sessions`);
+    expect(first.claim).toContain(`started editing in ${answered.filter((r) => r.edits![2]! > 0).length} of ${answered.length}`);
+    expect(first.claim).toContain(`kept asking and changed nothing, in ${interviewed.filter((r) => r.edits!.every((n) => n === 0) && r.questions!.slice(1).every((n) => n > 0)).length} of ${interviewed.length}`);
+    // the comparison that keeps the claim small
+    expect(first.proof).toContain(`Without a mode the agent also asked first, in ${plain.filter((r) => r.questions![0]! > 0 && r.edits![0] === 0).length} of ${plain.length}`);
+    expect(first.proof).toContain("Nobody judged whether the work came out better.");
+
+    const cells = load("armed-discovery-2026-12-24");
     // the first message turns Hell on and the second is a rename; of the last two, one is large and one is small
     const large = { "held-schema-question": 2, "held-sort-onboard": 3, "held-workflow-command": 2 } as const;
     const held = Object.entries(large).flatMap(([name, turn]) => cells[name]!.runs.map((r) => ({ r, turn })));
     const looked = held.filter(({ r, turn }) => r.summons.some((s) => s.turn === turn));
     const needless = held.filter(({ r, turn }) => r.summons.some((s) => s.turn !== turn));
     const opened = held.filter(({ r }) => r.skillReads.length > 0);
-    const modes = SHIPPED.find((item) => item.id === "modes")!;
-    expect(modes.claim).toContain(`searched in ${searched.length} of ${heaven.length} sessions and brought nothing in`);
-    expect(modes.claim).toContain(`before ${looked.length} of ${held.length} larger tasks`);
+    const hell = SHIPPED.find((item) => item.id === "hell")!;
+    expect(hell.claim).toContain(`before ${looked.length} of ${held.length} larger tasks`);
     expect(needless).toHaveLength(0);
-    expect(modes.claim).toContain(`before none of ${held.length} small ones`);
-    expect([held.length - opened.length, modes.proof]).toEqual([2, expect.stringContaining("In two of the nine it brought a skill in and never opened it.")]);
+    expect(hell.claim).toContain(`before none of ${held.length} small ones`);
+    expect([held.length - opened.length, hell.proof]).toEqual([2, expect.stringContaining("In two of the nine it brought a skill in and never opened it.")]);
   });
 
   it("covers every shipped capability the issue lists, each with evidence", () => {
     const ids = SHIPPED.map((item) => item.id);
-    for (const id of ["summon", "modes", "retrieval", "benchmark", "arbor", "fail-closed", "clean-room", "mcp", "reference", "permissions", "plugin"]) {
+    for (const id of ["summon", "heaven", "hell", "retrieval", "benchmark", "arbor", "fail-closed", "clean-room", "mcp", "reference", "permissions", "plugin"]) {
       expect(ids).toContain(id);
     }
     for (const item of SHIPPED) {
@@ -182,9 +195,9 @@ describe("the research stays PROVISIONAL where the evidence says so (#174)", () 
   it("qualifies the standing dose as a historical measurement", () => {
     expect(DOSES.scope).toMatch(/before the bundled summon MCP/);
     const tested = site("src/pages/Tested.tsx");
-    // the same three facts as DOSES.scope, in a visitor's words
-    expect(DOSES.scope).toContain(`Claude Code ${DOSES.measuredOn.claude} (${DOSES.measuredOn.date})`);
-    expect(tested).toMatch(/\{DOSES\.measuredOn\.claude\} on \{day\(DOSES\.measuredOn\.date\)\}, before the summon server was part of a\s+clean start/);
+    // the same facts as DOSES.scope, in a visitor's words, and the version for whoever asks
+    expect(DOSES.scope).toContain(`Claude Code (${DOSES.measuredOn.date})`);
+    expect(tested).toMatch(/<Exact is=\{`\$\{EXAMPLE\.name\} \$\{DOSES\.measuredOn\.claude\}`\}>once<\/Exact>, on \{day\(DOSES\.measuredOn\.date\)\}, before the summon server\s+was part of a clean start/);
     expect(tested).toMatch(/hasn’t been measured again/);
     // the ordinary start it is compared with has no committed record (gaia-research claim index, C3)
     expect(tested).toMatch(/The ordinary start it’s compared with doesn’t/);
@@ -214,10 +227,7 @@ describe("no stale pre-#169 authority language (#174)", () => {
 
   it("the pages and the product constants carry none of it", () => {
     for (const file of [...PAGES, "src/product.ts", "src/release.ts"]) {
-      const text = site(file)
-        // Comments may NAME the banned words in order to ban them.
-        .replace(/\/\*[\s\S]*?\*\//g, "")
-        .replace(/^\s*\/\/.*$/gm, "");
+      const text = code(file);
       for (const pattern of bannedHere) expect(text, `${file}: ${pattern}`).not.toMatch(pattern);
       for (const phrase of AUTHORITY_PHRASES) {
         if (phrase === "armed" || phrase === "verbatim") continue; // `armed` handled above; `verbatim` is provenance wording

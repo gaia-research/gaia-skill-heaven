@@ -4,7 +4,7 @@ import mark from '../assets/brand/skill-heaven-mark.webp'
 import { HOUSES, SITE } from '../product'
 import { useSaid } from './announce'
 import { HOME, leave, putBack, spotOf, whereLeft, type Way } from './arrival'
-import { CURRENT } from './current'
+import { RELEASE } from '../release'
 import { BAR, MENU, PAGES, place, type PageId } from './nav'
 import { Out } from './parts'
 import './site.css'
@@ -149,7 +149,7 @@ export function Shell({ page, title, children }: { page?: PageId; title: string;
             </ul>
           </div>
         </nav>
-        <p>Skill Heaven {CURRENT.version}. Free, {SITE.licence} licence, not on npm.</p>
+        <p>Skill Heaven {RELEASE.pluginVersion}. Free, {SITE.licence} licence, not on npm.</p>
       </footer>
       <p className="sr-only" role="status" aria-live="polite">{said}</p>
     </div>

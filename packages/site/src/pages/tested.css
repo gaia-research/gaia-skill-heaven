@@ -1,4 +1,4 @@
-/* What's tested: two versions, then the open questions, then the table. */
+/* What's tested: the full check and what it leaves out, then the open questions, then the table. */
 .sx b[data-is='ok'] { color: var(--ok); }
 .sx b[data-is='open'] { color: var(--open); }
 
@@ -25,8 +25,6 @@
 .sx .agents thead th:first-child { width: 41.6667%; }
 .sx .agents :is(thead th:nth-child(2), tbody td:nth-child(2)) { padding-left: calc(var(--gap) * 7 / 12); }
 .sx .agents tbody th { font-variation-settings: 'wdth' 104, 'wght' 580; }
-.sx .agents td { font-variant-numeric: tabular-nums; }
-.sx .agents small { margin-left: 12px; font-size: 14px; color: var(--ok); }
 
 .sx .record { width: 100%; }
 .sx .record ul { margin-top: 6px; }
@@ -50,5 +48,4 @@
   .sx .agents thead th:first-child { width: auto; }
   .sx .agents tbody th { white-space: nowrap; }
   .sx .agents :is(thead th:nth-child(2), tbody td:nth-child(2)) { padding-left: 0; }
-  .sx .agents small { display: block; margin: 0; }
 }

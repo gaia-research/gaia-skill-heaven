@@ -101,6 +101,13 @@ html:has(.sx) { background: #1b1a1c; scrollbar-color: #4b484c #1b1a1c; }
 .sx-plate[aria-current]::after { content: ''; position: absolute; left: 50%; bottom: 5px; width: 6px; height: 6px; margin-left: -6px; rotate: 45deg; background: var(--accent); }
 .sx-link { display: inline-block; text-decoration: underline; text-decoration-color: var(--hair); text-decoration-thickness: 1.5px; text-underline-offset: 5px; }
 .sx-link:hover { color: var(--accent); text-decoration-color: currentColor; }
+/* words with an exact version behind them; the gap to the tip belongs to the tip, so a pointer can cross it */
+.sx-exact { position: relative; display: inline-block; }
+.sx .sx-exact button { padding: 0; border: 0; background: none; cursor: help; text-decoration: underline dotted; text-decoration-color: currentColor; text-decoration-thickness: 1.5px; text-underline-offset: 5px; }
+.sx .sx-exact button:hover { color: var(--accent); }
+.sx-exact__tip { position: absolute; z-index: 30; left: 0; bottom: 100%; padding-bottom: 8px; }
+.sx-exact__tip:not([hidden]) { display: block; }
+.sx-exact__tip > span { display: block; padding: 7px 13px 8px; background: var(--ink); color: var(--ground); font-size: 14.5px; line-height: 1.35; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .sx-do { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 26px; }
 .sx-do .sx-link { padding: 9px 0; }
 

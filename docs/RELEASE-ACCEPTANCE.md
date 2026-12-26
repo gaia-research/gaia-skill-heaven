@@ -33,6 +33,10 @@ a check: use it for a receipt that backs a version. **To roll back, raise the ve
 commit as the revert:** a plain revert reuses the old number, and Claude Code then loads its old
 cached copy of it.
 
+**The site prints the last full run.** Add `--record`, and a complete run in which every check passed
+writes `packages/site/src/data/receipt.json`. Commit it with the receipt below. Until then the site
+says that the newest version has not been checked in full.
+
 **Why phase 5 uses the operator's login.** A throwaway `CLAUDE_CONFIG_DIR` is logged out
 (macOS keys the credential to the config directory), so model calls cannot run there. Phase
 5 therefore runs under the operator's real home, **reading settings read-only**, against the
@@ -66,6 +70,27 @@ look lost when Claude simply declined it, so the live phase defaults to `--model
   *before* the bundled summon MCP was admitted to the product floor (#143). The shipped
   floor adds that one server; its dose is not re-priced, and no surface may present the old
   figure as the current floor's.
+
+## Receipt — 2026-12-26, GitHub `main` @ `2d4fab3` (0.1.16, the full run with live sessions)
+
+| | |
+| --- | --- |
+| Result | **82 / 82 checks passed** (`--release`) |
+| Installed commit | `2d4fab3744c000dd57a913a6ed0300ffbb784c3c` (GitHub `main`) |
+| Claude Code | 2.1.357 |
+| Plugin | `skill-heaven` 0.1.16 · MCP bundle sha256 `44e08100…` |
+| Live model | `claude-sonnet-5-6` |
+| Node · platform | v22.24.0 · Linux (linux x64) |
+| Negotiated MCP protocol | `2025-11-25` |
+
+This is the run that the receipt below could not do on its host: phase 5, signed in. The plugin,
+the packages and the installers at this commit equal those of `389a1e69`. The site prints this
+record from `packages/site/src/data/receipt.json`, which `--record` writes.
+
+**Not covered,** as before: Heaven, Hell or Ultra at work, the console, the other agents, and the
+reason it gives when a summon fails. What Heaven does with a vague request was watched in separate
+sessions the same day, with Claude Code 2.1.358:
+[`docs/evidence/heaven-converge-2026-12-26`](evidence/heaven-converge-2026-12-26/README.md).
 
 ## Receipt — 2026-12-25, GitHub `main` @ `389a1e69` (0.1.16, after #428 merged)
 
