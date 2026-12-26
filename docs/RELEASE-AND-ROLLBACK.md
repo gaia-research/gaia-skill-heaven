@@ -18,7 +18,7 @@ The plugin also reads `gaiaskilltree.com` at run time (including `/graph/arbor/e
 
 ## Before merging to `main`
 
-1. Increment every plugin whose shipped files changed, rebuild committed bundles from a clean `npm ci` (`build:mcp`, `build:status`, `build:console`, `build:profiles`, `build:pi-skills`), and verify `node scripts/check-plugin-versions.mjs --strict` and `npm run check:mcp`.
+1. Increment every plugin whose shipped files changed. `npm run version:set -- core X.Y.Z console X.Y.Z adapters X.Y.Z` changes every copy of those numbers, rebuilds the bundles that carry them and says which plugins still need one. The consoles carry Core's version, so a new Core means new consoles. `npm run version:check` lists the copies, and CI fails when one disagrees. Rebuild the rest from a clean `npm ci` (`build:mcp`, `build:pi-skills`), and verify `node scripts/check-plugin-versions.mjs --strict` and `npm run check:mcp`.
 2. CI is green across Linux, Windows, macOS, CodeQL, and harness compatibility checks. The plugin runs the committed bundle in `plugins/skill-heaven/mcp/`, not the TypeScript source.
 3. Verify the candidate through install/update flows and obtain independent review.
 4. Write down the current `main` commit. That is the version to go back to.
