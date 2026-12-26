@@ -6,7 +6,7 @@ import {
   type HarnessPath,
   type SkillHeavenStatus,
 } from '@gaia-skill-heaven/status'
-import { RECEIPT, RELEASE } from '../release'
+import { CHECKED, RECEIPT, RELEASE } from '../release'
 import { commandForRung, degradeFlow, freshFlow, receiptHeader, receiptRows, scopeRows, syntheticFanOut, type FlowAgent } from './derive'
 import { FlowTree } from './FlowTree'
 import { DemoButton, EvidenceTag, FieldRows, Paint, plain, Scroller, ValueOrUnknown } from './Pieces'
@@ -268,7 +268,10 @@ export function TrustPanel({
           </div>
           <div className="cx-kv__sub">
             <dt>evidence</dt>
-            <dd>Fresh install, {RECEIPT.passed} of {RECEIPT.total} checks passed.</dd>
+            <dd>
+              Fresh install, {RECEIPT.passed} of {RECEIPT.total} checks passed
+              {!CHECKED && `, on version ${RECEIPT.pluginVersion}. The version above has not been checked in full yet`}.
+            </dd>
           </div>
           <div className="cx-kv__sub">
             <dt>status entry</dt>

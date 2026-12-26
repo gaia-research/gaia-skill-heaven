@@ -29,7 +29,7 @@ describe("/console says what the console is before it shows anything", () => {
 
   it("starts with the answer: it is optional", () => {
     expect(page).toContain("<h1>You don’t need the console</h1>");
-    expect(page).toContain("Skill Heaven works the same without it.");
+    expect(page).toContain("Summoning and the modes work the same without it.");
   });
 
   it("labels its one example, and draws it from the shared model for the harness in hand", () => {

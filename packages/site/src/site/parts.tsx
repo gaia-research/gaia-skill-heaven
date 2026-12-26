@@ -142,7 +142,7 @@ export function Exact({ is, children }: { is: string; children: ReactNode }) {
       >
         {children}
       </button>
-      <span className="sx-exact__tip" role="tooltip" id={id} ref={tip} hidden={!open}><span>{is}</span></span>
+      <span className="sx-exact__tip" role="tooltip" aria-live="off" id={id} ref={tip} hidden={!open}><span>{is}</span></span>
     </span>
   )
 }

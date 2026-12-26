@@ -348,9 +348,10 @@ const groups = {
       await v.go(`/modes?m=ultra&h=${h}`)
       const said = await v.page.locator('.modes__say').innerText()
       ok(`${h}: Ultra says ${want ? 'that it can’t run there' : 'how work starts'}`, said.includes(want ?? 'Work starts when you approve') && said.includes('doesn’t run in') === !!want, said)
+      ok(`${h}: and offers its command only where it runs`, (await v.page.locator('.modes__say .sx-cmd').count()) === (want ? 0 : 1))
       await v.go(`/commands?h=${h}`)
       const typed = await v.page.locator('.type').innerText()
-      ok(`${h}: and so does its command`, want ? typed.includes(want) : !typed.includes('doesn’t run in'))
+      ok(`${h}: and so does its command`, want ? typed.includes(want) && !typed.includes('skill-ultra') : !typed.includes('doesn’t run in') && typed.includes('skill-ultra'), typed)
     }
     await v.go('/modes?m=xhigh')
     await v.page.getByRole('link', { name: 'Provisional' }).click()
@@ -364,19 +365,22 @@ const groups = {
     const { HARNESS_PATHS } = await table()
     const seen = []
     const versions = /\bv?\d+\.\d+\.\d+\b/g
+    // the plugin's own two: the one you'd get, and on the page that says so, the last one checked in full
     const own = JSON.parse(readFileSync(join(SITE, '../../plugins/skill-heaven/plugin.json'), 'utf8')).version
+    const checked = JSON.parse(readFileSync(join(SITE, 'src/data/receipt.json'), 'utf8')).pluginVersion
+    const allowed = (route, found) => found === own || (found === checked && (route === '/tested' || route === '/console/states'))
     await Promise.all(['none', ...HARNESS_PATHS.map((h) => h.id)].map(async (h) => {
       const v = await visit(`/how?h=${h}`)
       for (const route of ['/how', '/modes?m=zero', '/modes?m=heaven', '/modes?m=hell', '/modes?m=ultra', '/start', '/commands', '/tested', '/console', '/gaia']) {
         await v.go(`${route}${route.includes('?') ? '&' : '?'}h=${h}`)
         const text = await v.page.evaluate(() => { for (const d of document.querySelectorAll('details:not(.sx-raw)')) { d.removeAttribute('name'); d.open = true } return document.body.innerText })
-        for (const [found] of text.matchAll(versions)) if (found !== own) seen.push([h, route, found])
+        for (const [found] of text.matchAll(versions)) if (!allowed(route, found)) seen.push([h, route, found])
       }
       await v.close()
     }))
     await Promise.all(['/', '/console/states'].map(async (route) => {
       const v = await visit(route)
-      for (const [found] of (await v.page.evaluate(() => document.body.innerText)).matchAll(versions)) if (found.replace('v', '') !== own) seen.push([route, found])
+      for (const [found] of (await v.page.evaluate(() => document.body.innerText)).matchAll(versions)) if (!allowed(route, found.replace('v', ''))) seen.push([route, found])
       await v.close()
     }))
     ok('no page shows one, for any agent, with every answer open', seen.length === 0, seen.slice(0, 5))
@@ -400,8 +404,8 @@ const groups = {
     ok('a screen reader hears it with the words', (await words.evaluate((e) => document.getElementById(e.getAttribute('aria-describedby')).textContent)) === says)
     await v.close()
 
-    for (const width of [320, 390]) {
-      const t = await visit('/tested', { size: { width, height: 800 }, touch: true })
+    for (const [width, route] of [[320, '/tested'], [320, '/start?h=claude'], [390, '/tested']]) {
+      const t = await visit(route, { size: { width, height: 800 }, touch: true })
       const all = t.page.locator('.sx-exact')
       const off = []
       for (let i = 0; i < (await all.count()); i++) {
@@ -410,10 +414,10 @@ const groups = {
         const box = await all.nth(i).locator('[role=tooltip] > span').boundingBox()
         if (!box || box.x < 0 || box.x + box.width > width) off.push([i, box])
       }
-      ok(`${width}: a tap shows it inside the window`, off.length === 0, off)
-      ok(`${width}: one at a time`, (await t.page.locator('.sx-exact [role=tooltip]:not([hidden])').count()) === 1)
+      ok(`${route} at ${width}: a tap shows it inside the window`, off.length === 0, off)
+      ok(`${route} at ${width}: one at a time`, (await t.page.locator('.sx-exact [role=tooltip]:not([hidden])').count()) === 1)
       await t.page.locator('h1').tap()
-      ok(`${width}: a tap elsewhere puts it away`, (await t.page.locator('.sx-exact [role=tooltip]:not([hidden])').count()) === 0)
+      ok(`${route} at ${width}: a tap elsewhere puts it away`, (await t.page.locator('.sx-exact [role=tooltip]:not([hidden])').count()) === 0)
       await t.close()
     }
   },
@@ -674,7 +678,7 @@ const groups = {
         const hint = v.page.locator('.sx-exact button').first()
         if (!(await hint.count())) continue
         await hint.focus()
-        await hint.evaluate((e) => e.click())
+        ok(`${route}, an exact version can be opened (${size.width})`, await v.page.locator('.sx-exact [role=tooltip]:not([hidden])').first().isVisible())
         const found = await v.page.evaluate(async () => (await window.axe.run(document.querySelector('.sx-exact').parentElement, { runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] })).violations.map((x) => x.id))
         ok(`${route}, an exact version open (${size.width})`, found.length === 0, found)
       }

@@ -69,10 +69,14 @@ export default function Commands() {
         <Type run={say('/summon')} arg="debug a flaky test">Brings one skill for what you need.</Type>
         <Type run={say('/summon')} arg={runs.hand.card.id}>Brings exactly that skill.</Type>
         <Type run={say('/skill-heaven')} arg="low or med" of="heaven">Narrow it down: it asks until the problem is clear, then closes in on it.</Type>
-        <Type run={say('/skill-hell')} arg="high, xhigh or max" of="hell">Go wide: it searches around the problem, and brings in experts by itself.</Type>
-        <Type run={say('/skill-ultra')} arg="your goal" of="ultra">
-          One plan for a long job, approved once. Add <code>status</code> to see where it is, <code>stop</code> to end it. {ultraNote(harness)}
-        </Type>
+        <Type run={say('/skill-hell')} arg="high, xhigh or max" of="hell">Go wide: it searches around the problem, and brings in skills by itself.</Type>
+        {ultraNote(harness) ? (
+          <Type name="Skill Ultra" of="ultra">{ultraNote(harness)}</Type>
+        ) : (
+          <Type run={say('/skill-ultra')} arg="your goal" of="ultra">
+            One plan for a long job, approved once. Add <code>status</code> to see where it is, <code>stop</code> to end it.
+          </Type>
+        )}
         <Type run={say('/skill-zero')} of="zero">Back to nothing automatic.</Type>
       </div>
 
@@ -161,7 +165,7 @@ export default function Commands() {
             <p>Launchers have an uninstaller of their own. It also takes the plugin out of {EXAMPLE.name}, if the launchers put it there:</p>
             <Cmd run={platform === 'windows' ? `& "${INSTALL.uninstallPs1}"` : LAUNCHER_INSTALL.uninstall} sigil={sigil} label="the launchers’ uninstall command" />
           </More>
-          <More group="cmd" id="files" ask="Where every file goes" answer={`${isClaude ? `${h.name}’s plugin folder` : 'One folder of its own'}, and temporary files. Nothing in your project.`}>
+          <More group="cmd" id="files" ask="Where every file goes" answer={`${isClaude ? `${h.name}’s plugin folder` : `One folder of its own, what ${h.bin ? h.name : 'your agent'} keeps for any plugin`}, and temporary files. Nothing in your project.`}>
             {system.choice}
             <dl className="files">
               <div>
@@ -239,10 +243,11 @@ export default function Commands() {
   )
 }
 
-function Type({ run, arg, of, children }: { run: string; arg?: string; of?: string; children: ReactNode }) {
+/** A command with what it does. Where an agent can't run one yet, its `name` stands there instead, with nothing to copy. */
+function Type({ run, name, arg, of, children }: ({ run: string; name?: never } | { run?: never; name: string }) & { arg?: string; of?: string; children: ReactNode }) {
   return (
     <div>
-      <Cmd run={run} arg={arg} label={run} />
+      {run ? <Cmd run={run} arg={arg} label={run} /> : <p className="type__name">{name}</p>}
       <p>
         {children}
         {of && <> <Link className="sx-link" to={`${PAGES.modes.to}?m=${of}`}>About this mode</Link></>}

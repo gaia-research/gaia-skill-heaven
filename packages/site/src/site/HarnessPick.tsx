@@ -26,7 +26,7 @@ export function HarnessPick() {
 }
 
 /** The same choice, where a page only needs it to spell a command. `named`: only agents we know by name. */
-export function Spelled({ label = 'Commands spelled for', named = false }: { label?: string; named?: boolean }) {
+export function Spelled({ label = 'Commands for', named = false }: { label?: string; named?: boolean }) {
   const { harness, choose } = useHarness()
   const list = named ? HARNESS_PATHS.filter((h) => h.bin) : HARNESS_PATHS
   const shown = list.find((h) => h.id === harness?.id) ?? EXAMPLE

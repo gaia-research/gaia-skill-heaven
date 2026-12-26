@@ -52,7 +52,7 @@ export default function Console() {
       <div className="sx-head">
         <h1>You don’t need the console</h1>
         <p className="sx-lede">
-          Skill Heaven works the same without it. It’s for people who like to see what was summoned
+          Summoning and the modes work the same without it. It’s for people who like to see what was summoned
           {reads ? ', and whether their agent really opened it' : ''}.
         </p>
         {harness && !harness.bin && <p className="sx-dim">There is no console for other agents. This is how it looks in {EXAMPLE.name}.</p>}
@@ -104,7 +104,15 @@ export default function Console() {
             <p>The engine keeps its own folder for each session, with or without the console.</p>
             <Link className="sx-link" to={place('commands', 'files')}>Where every file goes</Link>
           </Row>
-          <Row ask="Can it do anything by itself?" answer={reads ? 'No. It can fill in a command for you. You press Enter.' : 'No. It prints a report, when you ask for one.'}>
+          <Row
+            ask="Can it do anything by itself?"
+            answer={
+              h.id === EXAMPLE.id
+                ? 'One thing: it can remind your agent of an Ultra plan that was running.'
+                : reads ? 'No. It can fill in a command for you. You press Enter.' : 'No. It prints a report, when you ask for one.'
+            }
+          >
+            {h.id === EXAMPLE.id && <p>That happens when a session is resumed or compacted. Everything else waits until you press Enter.</p>}
             <p>It never summons, refuses, approves or submits anything on its own.</p>
           </Row>
           <Row ask="Is a summoned skill always used?" answer="No. It arrives first. It counts once your agent opens it.">

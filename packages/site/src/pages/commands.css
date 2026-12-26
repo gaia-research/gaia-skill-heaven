@@ -4,6 +4,7 @@
 .sx .type > div { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: var(--gap); align-items: center; border-bottom: 1px solid var(--hair); }
 .sx .type p { padding: 13px 0; color: var(--ink-2); }
 .sx .type p a { white-space: nowrap; }
+.sx .type .type__name { padding-left: 24px; font-size: 17px; }
 .sx .type .sx-cmd { border: 0; background: none; }
 .sx .type .sx-cmd code { align-items: center; min-height: 62px; padding: 8px 12px 8px 0; font-size: 15px; }
 .sx .type .sx-cmd button { min-width: 44px; padding: 0; border: 0; color: var(--ink-2); }
@@ -24,4 +25,5 @@
   .sx .type > div { grid-template-columns: minmax(0, 1fr); gap: 0; }
   .sx .type .sx-cmd code { align-items: start; min-height: 0; padding: 14px 8px 2px 0; }
   .sx .type p { padding: 2px 0 15px 21px; }
+  .sx .type .type__name { padding: 14px 0 2px 21px; }
 }

@@ -170,7 +170,7 @@ export default function Start() {
           )}
           <More group="start" id="clean" ask="Can I start without my installed skills?" answer="Yes, with Skill Zero’s launcher. It’s a separate, optional install.">
             <p>
-              Once a session has loaded a skill, nothing can unload it. Skill Zero’s launcher starts your agent without them in the
+              Once a session has loaded a skill, you can’t unload it. Skill Zero’s launcher starts your agent without them in the
               first place, for that session only, and leaves your settings as they are.
             </p>
             {system.choice}
@@ -233,7 +233,7 @@ function Puts({ harness, paths }: { harness: HarnessPath | null; paths: System['
     )
   }
   return (
-    <More group="start" ask={ask} answer="One folder, and temporary files. Nothing in your project.">
+    <More group="start" ask={ask} answer="One folder, what your agent keeps for any plugin, and temporary files. Nothing in your project.">
       <pre className="sx-print">{paths.marketplaceDir.replace(/\/marketplace$/, '')}</pre>
       <p>
         The folder holds the plugin and its uninstaller. The plugin is added with the agent’s own plugin command, and most

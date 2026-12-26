@@ -39,7 +39,7 @@ export default function How() {
           <source media="(max-width: 900px)" srcSet={HER.heaven.small} />
           <img src={HER.heaven.src} alt={HER.heaven.alt} width={HER.heaven.w} height={HER.heaven.h} />
         </picture>
-        <Link className="sx-link how-who" to={PAGES.gaia.to}>That’s Lucy</Link>
+        <Link className="sx-link how-who" to={PAGES.gaia.to}>Meet Lucy</Link>
       </div>
 
       <section id="run" aria-labelledby="run-h">
@@ -88,7 +88,7 @@ export default function How() {
             <pre><b>git status</b>{'\n'}{hand.repo.sentence}</pre>
           </li>
         </ol>
-        <Raw ask="Show the full record" label="The full record of this summon" note={<><code>admitted: false</code> marks a close one that the engine wouldn’t bring unless it’s asked for by name.</>}>
+        <Raw ask="Show the full record" label="The full record of this summon" note={<><code>admitted: false</code> marks a near match. It comes in only if it’s asked for by name.</>}>
           {JSON.stringify(hand, null, 2)}
         </Raw>
       </section>
@@ -109,9 +109,10 @@ export default function How() {
               your permissions or change the task, and your agent still asks whatever it would normally ask.
             </p>
             <p>
-              None of that makes a bad skill good, and a skill can bring scripts that your agent may want to run. Every card
-              links to its source, but a summon brings the skill in right away, and in Skill Hell the agent does that by itself.
-              To read one first, stay out of Hell, follow that link, and only then ask for the skill by name.
+              None of that makes a bad skill good, and a skill can bring scripts that your agent may want to run. A summon brings
+              the skill in right away, and in Skill Hell the agent does that by itself.
+              To read one first, use Skill Heaven: it can point to a skill without bringing it in. Open its source, and only then
+              ask for it by name.
             </p>
           </More>
           <More group="how" id="refusal" ask="What if nothing fits?" answer="It says so, and brings nothing.">
@@ -134,7 +135,7 @@ export default function How() {
           </More>
           <More group="how" ask="Can it unload skills I already have?" answer="No. But you can start a session without them.">
             <p>
-              Once a session has loaded a skill, nothing can take it out on request. To begin without your installed skills,
+              Once a session has loaded a skill, you can’t take it out. To begin without your installed skills,
               start your agent with Skill Zero’s launcher. It’s a separate, optional install.
             </p>
             <Link className="sx-link" to={place('start', 'clean')}>Start clean</Link>
