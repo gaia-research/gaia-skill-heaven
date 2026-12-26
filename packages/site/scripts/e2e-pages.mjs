@@ -57,9 +57,9 @@ const PAGES = {
 const OLD = {
   '/landing': '#/how',
   '/landing?section=run': '#/how?at=run',
-  '/landing?section=run&tab=heaven': '#/modes?m=heaven&at=run',
-  '/landing?section=run&tab=hell': '#/modes?m=hell&at=run',
-  '/landing?section=run&tab=ultra': '#/modes?m=ultra&at=run',
+  '/landing?section=run&tab=heaven': '#/modes?m=heaven',
+  '/landing?section=run&tab=hell': '#/modes?m=hell',
+  '/landing?section=run&tab=ultra': '#/modes?m=ultra',
   '/landing?section=doors': '#/start',
   '/landing?section=session': '#/how?at=questions',
   '/landing?section=directions': '#/modes',
@@ -88,8 +88,8 @@ for (let i = 0; ; i++) {
 const browser = await chromium.launch()
 
 /** A fresh visitor on one page. Errors and requests are kept for the end. */
-async function visit(route = '/how', { size = DESK, touch = false, reduced = true, before, path = '' } = {}) {
-  const ctx = await browser.newContext({ viewport: size, hasTouch: touch, isMobile: touch, reducedMotion: reduced ? 'reduce' : 'no-preference', permissions: ['clipboard-read', 'clipboard-write'] })
+async function visit(route = '/how', { size = DESK, touch = false, reduced = true, before, path = '', userAgent } = {}) {
+  const ctx = await browser.newContext({ viewport: size, hasTouch: touch, isMobile: touch, reducedMotion: reduced ? 'reduce' : 'no-preference', permissions: ['clipboard-read', 'clipboard-write'], ...(userAgent && { userAgent }) })
   const page = await ctx.newPage()
   const errors = []
   const asked = []
@@ -98,7 +98,7 @@ async function visit(route = '/how', { size = DESK, touch = false, reduced = tru
   page.on('request', (r) => asked.push(r.url()))
   if (before) await page.addInitScript(before)
   await page.goto(path ? BASE + path : `${BASE}#${route}`)
-  await page.waitForSelector('main h1, .fall')
+  await page.waitForSelector('main h1, h1.cx-title, .cx-banner, .fall')
   const hash = () => page.evaluate(() => location.hash)
   const go = async (to) => {
     const name = to === '/' ? null : (PAGES[to.split('?')[0]] ?? 'No match')
@@ -127,7 +127,7 @@ const groups = {
       await v.go(route)
       await v.page.waitForFunction((l) => document.title.startsWith(l), label)
       titles.add(await v.page.title())
-      const m = await v.page.evaluate(() => ({ h1: document.querySelectorAll('h1').length, main: document.querySelectorAll('main').length, current: [...document.querySelectorAll('header [aria-current=page]')].map((a) => a.textContent), levels: [...document.querySelectorAll('main h1, main h2, main h3, main h4')].map((h) => Number(h.tagName[1])) }))
+      const m = await v.page.evaluate(() => ({ h1: document.querySelectorAll('h1').length, main: document.querySelectorAll('main').length, current: [...document.querySelectorAll('header [aria-current=page]')].filter((a) => a.checkVisibility()).map((a) => a.textContent), levels: [...document.querySelectorAll('main h1, main h2, main h3, main h4')].map((h) => Number(h.tagName[1])) }))
       ok(`${route} has one heading, one main and its own title`, m.h1 === 1 && m.main === 1, m)
       ok(`${route} skips no heading level`, m.levels.every((l, i) => i === 0 || l - m.levels[i - 1] <= 1), m.levels)
       const inBar = ['/how', '/modes', '/commands', '/tested', '/start'].includes(route)
@@ -149,8 +149,7 @@ const groups = {
     await v.page.evaluate(() => { location.hash = '/landing?section=run&tab=hell' })
     await v.page.waitForSelector('.modes__win[data-world=hell]')
     await v.page.waitForTimeout(150)
-    const y = await top(v.page, '#run')
-    ok('and stands at the example it was about', y > 40 && y < 600, y)
+    ok('and a link about a mode opens the page at its top, with that mode in the window', (await v.page.evaluate(() => scrollY)) === 0 && (await v.page.locator('[role=tab][aria-selected=true]').getAttribute('id')) === 'tab-hell')
     await v.close()
     for (const path of ['live', 'landing', 'how', 'commands']) {
       const w = await visit('', { path })
@@ -185,6 +184,120 @@ const groups = {
     await w.close()
   },
 
+  async 'coming and going'(ok) {
+    const at = (v) => v.page.evaluate(() => Math.round(scrollY))
+    const to = async (v, y) => { await v.page.evaluate((n) => scrollTo(0, n), y); await v.page.waitForTimeout(60) }
+    await Promise.all([
+      (async () => {
+        const v = await visit('/how')
+        await to(v, 500)
+        await v.page.locator('header').getByRole('link', { name: 'What’s tested' }).click()
+        await v.page.waitForSelector('.vers')
+        await to(v, 1100)
+        await v.page.goBack()
+        await v.page.waitForSelector('.how-run')
+        await v.page.waitForTimeout(100)
+        ok('back returns to the spot', Math.abs((await at(v)) - 500) < 3, await at(v))
+        await v.page.goForward()
+        await v.page.waitForSelector('.vers')
+        await v.page.waitForTimeout(100)
+        ok('and forward to the other one', Math.abs((await at(v)) - 1100) < 3, await at(v))
+        await v.page.reload()
+        await v.page.waitForSelector('.vers')
+        await v.page.waitForTimeout(150)
+        ok('loading a page again stays where it was', Math.abs((await at(v)) - 1100) < 3, await at(v))
+        await v.close()
+      })(),
+      (async () => {
+        const v = await visit('/how')
+        await to(v, 1500)
+        await v.go('/tested')
+        await v.page.waitForTimeout(80)
+        ok('an address typed into the bar opens at its top', (await at(v)) === 0, await at(v))
+        await to(v, 700)
+        await v.go('/commands?at=remove')
+        await v.page.waitForTimeout(80)
+        ok('or at the place it names', (await v.page.locator('#remove').evaluate((e) => e.open)) && (await top(v.page, '#remove')) < 200, await top(v.page, '#remove'))
+        await v.go('/how')
+        await to(v, 2400)
+        await v.page.locator('footer').getByRole('link', { name: 'How it works' }).click()
+        ok('a link to the page in hand goes to its top', await soon(async () => (await at(v)) === 0), await at(v))
+        await v.close()
+      })(),
+      (async () => {
+        const v = await visit('/console/states')
+        await v.go('/console')
+        await v.page.locator('.sx-mark').click()
+        await v.page.waitForSelector('.fall')
+        ok('the front page gets its own title back, wherever the visit began', /^Skill Heaven — /.test(await v.page.title()), await v.page.title())
+        await v.close()
+      })(),
+      (async () => {
+        const v = await visit('/')
+        const link = v.page.locator('a[href="#/landing"]').first()
+        const had = v.asked.filter((u) => /\/Modes-/.test(u)).length
+        await link.dispatchEvent('pointerover')
+        await link.focus()
+        ok('reaching for a door on the front page fetches what is behind it', had === 0 && (await soon(() => ['How', 'Modes'].every((n) => v.asked.some((u) => new RegExp(`/${n}-[^/]+\\.js$`).test(u))))), v.asked.filter((u) => /assets\/[A-Z]/.test(u)).map((u) => u.split('/').pop()))
+        await v.page.keyboard.press('Enter')
+        await v.page.waitForSelector('.how-run')
+        ok('and going through it hands over the focus', await soon(async () => (await focused(v.page)) === 'main'), await focused(v.page))
+        await v.close()
+      })(),
+      (async () => {
+        const v = await visit('/start')
+        await v.page.route(/\/How-[^/]+\.js/, (r) => r.abort())
+        await v.page.locator('header').getByRole('link', { name: 'How it works' }).click()
+        await v.page.waitForSelector('.astray', { timeout: 15000 })
+        ok('a page that does not arrive says so', (await v.page.locator('.astray').innerText()).includes('did not arrive'))
+        await v.page.locator('.astray a').click()
+        ok('and the next one still does', await soon(async () => (await v.page.locator('.inst').count()) === 1))
+        await v.close()
+      })(),
+    ])
+  },
+
+  async 'for the visitor’s own system'(ok) {
+    const WINDOWS = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36'
+    const text = (v, id) => v.page.locator(`#${id}`).innerText()
+    const v = await visit('/commands?h=claude&at=remove', { userAgent: WINDOWS })
+    ok('removal starts with the system in hand', /LOCALAPPDATA\\gaia-skill-heaven\\uninstall\.ps1/.test(await text(v, 'remove')) && !/uninstall\.sh/.test(await text(v, 'remove')), await text(v, 'remove'))
+    await v.page.locator('#remove label', { hasText: 'macOS, Linux' }).click()
+    ok('and can be changed there', await soon(async () => /\/gaia-skill-heaven\/uninstall\.sh/.test(await text(v, 'remove'))))
+    await v.page.locator('header').getByRole('link', { name: 'Install' }).click()
+    await v.page.waitForSelector('.inst')
+    await v.page.locator('.pick label', { hasText: 'Codex' }).click()
+    ok('the next page remembers it', await soon(async () => /^\$\s*curl/.test(await v.page.locator('.inst__list code').first().innerText())))
+    await v.close()
+    const w = await visit('/commands?h=pi&at=off', { userAgent: WINDOWS })
+    ok('a variable is set the way PowerShell sets it', (await text(w, 'off')).includes("$env:SKILL_HEAVEN_ZERO_CUTS = 'all'") && !(await text(w, 'off')).includes('export '), await text(w, 'off'))
+    await w.go('/commands?at=files')
+    ok('folders are named the way Windows names them', /\$env:LOCALAPPDATA\\gaia-skill-heaven-agent-plugin/.test(await text(w, 'files')) && !/\$HOME/.test(await text(w, 'files')), await text(w, 'files'))
+    ok('and Pi’s own rule about them holds', (await text(w, 'files')).includes('deleted when you close the session') && !(await text(w, 'files')).includes('seven days'))
+    await w.close()
+  },
+
+  async 'what is true for this agent'(ok) {
+    const v = await visit('/console?h=other')
+    ok('the console page does not pass one agent’s console off as another’s', (await v.page.locator('main').innerText()).includes('There is no console for other clients') && (await v.page.locator('.spelled option').allInnerTexts()).every((t) => t !== 'another client'))
+    for (const [h, want] of [['claude', 'whether a skill was opened'], ['codex', 'Only what was summoned'], ['agy', 'Only what was summoned']]) {
+      await v.go(`/console?h=${h}`)
+      const said = await v.page.locator('main').innerText()
+      ok(`${h}: the console promises what it can see`, said.includes(want) && (h === 'claude') === said.includes('really opened it'), said.slice(0, 300))
+    }
+    for (const [h, want] of [['claude', 'only been tried in Claude Code'], ['codex', 'only been tried in Claude Code'], ['pi', 'doesn’t run in Pi yet'], ['agy', 'doesn’t run in Antigravity yet']]) {
+      await v.go(`/modes?m=ultra&h=${h}`)
+      ok(`${h}: Ultra says where it has been tried`, (await v.page.locator('.modes__say').innerText()).includes(want), await v.page.locator('.modes__say').innerText())
+      await v.go(`/commands?h=${h}`)
+      ok(`${h}: and so does its command`, (await v.page.locator('.type').innerText()).includes(want))
+    }
+    await v.go('/modes?m=xhigh')
+    await v.page.getByRole('link', { name: 'Provisional' }).click()
+    await v.page.waitForTimeout(100)
+    ok('asking what is provisional keeps the step', (await v.hash()) === '#/modes?m=xhigh&at=better' && (await v.page.locator('.modes__read b').innerText()) === 'xhigh', await v.hash())
+    await v.close()
+  },
+
   async 'a place inside a page'(ok) {
     const v = await visit('/commands?at=remove')
     await v.page.waitForTimeout(100)
@@ -200,6 +313,7 @@ const groups = {
     await v.page.waitForTimeout(100)
     ok('and does so again the second time', (await top(v.page, '#run')) < 200, await top(v.page, '#run'))
     await v.go('/modes?m=hell&at=run')
+    ok('the example of a mode is a place too', (await top(v.page, '#run')) > 40 && (await top(v.page, '#run')) < 600, await top(v.page, '#run'))
     await v.page.evaluate(() => scrollTo(0, 0))
     await v.page.locator('#tab-ultra').click()
     await soon(async () => (await v.hash()) === '#/modes?m=ultra')
@@ -226,7 +340,10 @@ const groups = {
     const button = v.page.locator('.sx-bar__menu')
     ok('starts closed', (await button.getAttribute('aria-expanded')) === 'false' && !(await v.page.locator('#sx-nav').isVisible()))
     await button.click()
-    ok('opens as a table of contents, with a line about each page', (await v.page.locator('#sx-nav li small:visible').count()) === 4 && (await button.getAttribute('aria-expanded')) === 'true')
+    ok('opens as a table of contents, with a line about each page', (await v.page.locator('#sx-nav li small:visible').count()) === 6 && (await button.getAttribute('aria-expanded')) === 'true')
+    await v.page.locator('#sx-nav').getByRole('link', { name: 'How it works' }).click()
+    ok('choosing the page in hand closes it too', await soon(async () => !(await v.page.locator('#sx-nav').isVisible())))
+    await button.click()
     await v.page.keyboard.press('Escape')
     ok('Escape closes it and returns the focus', !(await v.page.locator('#sx-nav').isVisible()) && (await v.page.evaluate(() => document.activeElement.className)) === 'sx-bar__menu')
     await button.click()
@@ -250,7 +367,9 @@ const groups = {
     ok('and the one after', (await v.page.locator('.modes__say code').innerText()).includes('$skill-heaven:skill-hell high'), await v.page.locator('.modes__say code').innerText())
     await v.page.locator('.spelled select').selectOption('pi')
     ok('changing it there changes it here', await soon(async () => /^›\s*\/skill-hell high/.test(await v.page.locator('.modes__say code').innerText())), await v.page.locator('.modes__say code').innerText())
-    ok('nothing is left on the machine', (await v.page.evaluate(() => localStorage.length + sessionStorage.length + document.cookie.length)) === 0)
+    await v.go('/how')
+    const kept = await v.page.evaluate(() => ({ keys: [...Object.keys(localStorage), ...Object.keys(sessionStorage)], all: JSON.stringify([{ ...localStorage }, { ...sessionStorage }, document.cookie]) }))
+    ok('the choice is not written down anywhere, only where each page was left', kept.keys.join() === 'skill-heaven:left' && !/codex|\bpi\b|h=/.test(kept.all), kept)
     await v.close()
   },
 
@@ -283,6 +402,7 @@ const groups = {
     await v.page.locator('input[name=harness]:checked').focus()
     await v.page.keyboard.press('ArrowDown')
     ok('the arrow keys choose', await soon(async () => (await v.hash()) === '#/start?h=codex'), await v.hash())
+    ok('choosing does not move the page or the focus', (await v.page.evaluate(() => document.activeElement.getAttribute('name'))) === 'harness')
     await v.close()
     const w = await visit('/start?h=claude&with=console')
     ok('the console page hands its choice over', (await w.page.locator('.inst__list .sx-cmd').count()) === 4)
@@ -297,6 +417,13 @@ const groups = {
     ok('says so on the button and aloud', (await buttons.first().innerText()).startsWith('Copied') && (await v.page.locator('[role=status]').innerText()).includes('Copied: Claude Code line 1'))
     await buttons.last().click()
     ok('leaves out what is the visitor’s to fill in', (await v.page.evaluate(() => navigator.clipboard.readText())) === '/skill-heaven:summon ')
+    ok('every button says what it takes', (await v.page.locator('.sx-cmd button').evaluateAll((all) => all.every((b) => /^(Copy|Copied) \S/.test(b.getAttribute('aria-label') ?? '')))))
+    await v.go('/modes?m=heaven')
+    await v.page.locator('.modes__say button').click()
+    await soon(async () => (await v.page.locator('.modes__say button').innerText()) === 'Copied')
+    await v.page.locator('#tab-hell').click()
+    await soon(async () => (await v.page.locator('.modes__say code').innerText()).includes('skill-hell'))
+    ok('a command that nobody copied does not say Copied', (await v.page.locator('.modes__say button').innerText()) === 'Copy')
     await v.close()
     const w = await visit('/start?h=claude', { before: () => Object.defineProperty(navigator, 'clipboard', { value: undefined }) })
     await w.page.locator('.inst__list .sx-cmd button').first().click()
