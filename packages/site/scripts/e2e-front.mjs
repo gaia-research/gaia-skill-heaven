@@ -16,11 +16,12 @@
 // nothing about a phone, and it is not real-device acceptance.
 //
 // Env: PORT (default 4180), OUT=path for a JSON report, ONLY=text to run matching groups.
-import { spawn, execSync } from 'node:child_process'
+import { execSync } from 'node:child_process'
 import { createRequire } from 'node:module'
 import { writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { serve } from './serve.mjs'
 
 const SITE = join(dirname(fileURLToPath(import.meta.url)), '..')
 const PORT = Number(process.env.PORT || 4180)
@@ -55,20 +56,8 @@ const note = (name, detail) => {
   console.log(`NOTE  ${group}: ${name}  ${JSON.stringify(detail)}`)
 }
 
-async function serve() {
-  const child = spawn('npx', ['vite', 'preview', '--port', String(PORT), '--strictPort', '--host', '127.0.0.1'], { cwd: SITE, stdio: 'ignore' })
-  for (let i = 0; i < 60; i++) {
-    try {
-      if ((await fetch(BASE)).ok) return child
-    } catch {}
-    await new Promise((r) => setTimeout(r, 250))
-  }
-  child.kill()
-  throw new Error('vite preview did not start; run the site build first')
-}
-
 const { chromium } = loadPlaywright()
-const server = await serve()
+const server = await serve(SITE, PORT)
 const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] })
 
 /** Opens the page and records every request and error. */
@@ -247,8 +236,8 @@ const groups = {
     await w.page.waitForSelector('.astray', { timeout: 20_000 })
     ok('the document too', true)
     await w.page.evaluate(() => (location.hash = '#/start'))
-    await w.page.waitForFunction(() => !document.querySelector('.astray'))
-    ok('and the rest of the site is still there', (await w.page.locator('#root').innerText()).length > 200)
+    await w.page.waitForSelector('.inst')
+    ok('and the rest of the site is still there', (await w.page.locator('.astray').count()) === 0 && (await w.page.locator('#root').innerText()).length > 200)
     gone = false
     await w.page.evaluate(() => (location.hash = '#/landing'))
     await w.page.getByRole('button', { name: 'Load it again' }).click()

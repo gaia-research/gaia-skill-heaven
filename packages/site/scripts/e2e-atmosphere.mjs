@@ -22,11 +22,12 @@
 //
 // Env: PORT (default 4179), CHANNEL_JSON=path to also write the observations,
 // BROWSERS, DSF.
-import { spawn, execSync } from 'node:child_process'
+import { execSync } from 'node:child_process'
 import { createRequire } from 'node:module'
 import { writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { serve } from './serve.mjs'
 
 const SITE = join(dirname(fileURLToPath(import.meta.url)), '..')
 const PORT = Number(process.env.PORT || 4179)
@@ -62,21 +63,6 @@ const note = (name, detail) => {
   name = TAG + name
   results.push({ name, note: true, ...detail })
   console.log(`NOTE  ${name}  ${JSON.stringify(detail)}`)
-}
-
-async function serve() {
-  const child = spawn('npx', ['vite', 'preview', '--port', String(PORT), '--strictPort', '--host', '127.0.0.1'], {
-    cwd: SITE,
-    stdio: 'ignore',
-  })
-  for (let i = 0; i < 60; i++) {
-    try {
-      if ((await fetch(BASE)).ok) return child
-    } catch {}
-    await new Promise((r) => setTimeout(r, 250))
-  }
-  child.kill()
-  throw new Error('vite preview did not start; run the site build first')
 }
 
 // Counts rAF calls and React commits from the first script. The DevTools hook
@@ -511,7 +497,7 @@ async function matrix() {
   const pw = loadPlaywright()
   const want = (process.env.BROWSERS || 'chromium,webkit').split(',')
   const dsfs = (process.env.DSF || '1,2').split(',').map(Number)
-  const server = await serve()
+  const server = await serve(SITE, PORT)
   try {
     for (const name of want) {
       let browser

@@ -15,11 +15,12 @@
 // it the accessibility group says that it was skipped.
 //
 // Env: PORT (default 4181), OUT=path for a JSON report, ONLY=text to run matching groups.
-import { spawn, execSync } from 'node:child_process'
+import { execSync } from 'node:child_process'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { serve } from './serve.mjs'
 
 const SITE = join(dirname(fileURLToPath(import.meta.url)), '..')
 const PORT = Number(process.env.PORT || 4181)
@@ -74,17 +75,7 @@ const check = (group) => (name, cond, detail) => {
   console.log(`${cond ? 'PASS' : 'FAIL'}  ${group}: ${name}${cond || detail === undefined ? '' : '  ' + JSON.stringify(detail)}`)
 }
 
-const server = spawn('npx', ['vite', 'preview', '--port', String(PORT), '--strictPort', '--host', '127.0.0.1'], { cwd: SITE, stdio: 'ignore' })
-for (let i = 0; ; i++) {
-  try {
-    if ((await fetch(BASE)).ok) break
-  } catch {}
-  if (i > 60) {
-    server.kill()
-    throw new Error('vite preview did not start; run the site build first')
-  }
-  await new Promise((r) => setTimeout(r, 250))
-}
+const server = await serve(SITE, PORT)
 const browser = await chromium.launch()
 
 /** A fresh visitor on one page. Errors and requests are kept for the end. */
@@ -348,7 +339,7 @@ const groups = {
   async 'what is true for this agent'(ok) {
     const v = await visit('/console?h=other')
     ok('the console page does not pass one agent’s console off as another’s', (await v.page.locator('main').innerText()).includes('There is no console for other agents') && (await v.page.locator('.spelled option').allInnerTexts()).every((t) => t !== 'another agent'))
-    for (const [h, want] of [['claude', 'whether a skill was opened'], ['codex', 'Only what was summoned'], ['agy', 'Only what was summoned']]) {
+    for (const [h, want] of [['claude', 'which files and agents your session opens'], ['codex', 'Only what was summoned'], ['agy', 'if you give it the conversation’s transcript']]) {
       await v.go(`/console?h=${h}`)
       const said = await v.page.locator('main').innerText()
       ok(`${h}: the console promises what it can see`, said.includes(want) && (h === 'claude') === said.includes('really opened it'), said.slice(0, 300))
@@ -528,7 +519,7 @@ const groups = {
     await v.close()
     const w = await visit('/modes', { reduced: false })
     await w.page.locator('#tab-hell').click()
-    ok('with motion, the old world stays under the cut', (await w.page.locator('.modes__sky').count()) === 2)
+    ok('with motion, the old world stays under the cut', await soon(async () => (await w.page.locator('.modes__sky').count()) === 2))
     await w.page.waitForTimeout(700)
     ok('and is gone after it', (await w.page.locator('.modes__sky').count()) === 1)
     await w.close()
