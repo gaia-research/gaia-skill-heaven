@@ -216,16 +216,20 @@ const groups = {
         await v.close()
       })(),
       (async () => {
-        // through the front page and back, where the browser's own idea of a position is not enough
+        // through the front page and back, where the browser's own idea of a position is not enough. Measured by what
+        // stands where on the screen: a font that arrives late moves the text, and the position with it
         const v = await visit('/how', { reduced: false })
         await to(v, 1500)
+        await v.page.evaluate(() => document.fonts.ready)
+        await v.page.waitForTimeout(60)
+        const left = await top(v.page, '.how-run')
         await v.page.locator('.sx-mark').click()
         await v.page.waitForSelector('.fall')
         await v.page.waitForTimeout(250)
         await v.page.goBack()
         await v.page.waitForSelector('.how-run')
         await v.page.waitForTimeout(150)
-        ok('back from the front page returns to the spot', Math.abs((await at(v)) - 1500) < 3, await at(v))
+        ok('back from the front page returns to the spot', left < 0 && Math.abs((await top(v.page, '.how-run')) - left) < 3, [left, await top(v.page, '.how-run')])
         await v.page.goForward()
         await v.page.waitForSelector('.fall')
         await v.page.waitForTimeout(250)
