@@ -11,14 +11,17 @@ import {
   type RenderedStep,
 } from '@gaia-skill-heaven/status'
 import runs from '../data/runs.json'
-import { INSTALL, SITE, type Platform } from '../product'
-import { EXAMPLE, spell, useHarness } from '../site/harness'
+import { INSTALL, SITE, type Platform, type SurfaceId } from '../product'
+import { EXAMPLE, fullName, pasted, spell, useHarness } from '../site/harness'
 import { Spelled } from '../site/HarnessPick'
 import { PAGES, place } from '../site/nav'
-import { Cmd, More, Out, Switch } from '../site/parts'
+import { Light } from '../site/Light'
+import { Cmd, More, Out, Switch, Title } from '../site/parts'
+import { Scene } from '../site/Scene'
 import { Shell } from '../site/Shell'
 import { useSystem, type System } from '../site/system'
 import { ultraNote } from '../site/ultra'
+import { MODES } from './modes'
 import './commands.css'
 
 const UNINSTALL: Record<Platform, string> = {
@@ -56,32 +59,38 @@ export default function Commands() {
   const system = useSystem()
   const { platform, sigil, paths } = system
   const say = (c: string) => spell(c, harness)
+  const full = fullName('/summon', harness)
   const named = h.bin ? h.name : 'other agents'
 
   return (
-    <Shell page="commands" title="Commands">
-      <div className="sx-head">
-        <h1>What to type</h1>
-        <Spelled />
-      </div>
-
-      <div className="type">
-        <Type run={say('/summon')} arg="debug a flaky test">Brings one skill for what you need.</Type>
-        <Type run={say('/summon')} arg={runs.hand.card.id}>Brings exactly that skill.</Type>
-        <Type run={say('/skill-heaven')} arg="low or med" of="heaven">Narrow it down: it asks until the problem is clear, then closes in on it.</Type>
-        <Type run={say('/skill-hell')} arg="high, xhigh or max" of="hell">Go wide: it searches around the problem, and brings in skills by itself.</Type>
-        {ultraNote(harness) ? (
-          <Type name="Skill Ultra" of="ultra">{ultraNote(harness)}</Type>
-        ) : (
-          <Type run={say('/skill-ultra')} arg="your goal" of="ultra">
-            One plan for a long job, approved once. Add <code>status</code> to see where it is, <code>stop</code> to end it.
-          </Type>
-        )}
-        <Type run={say('/skill-zero')} of="zero">Back to nothing automatic.</Type>
-      </div>
-
+    <Shell
+      page="commands"
+      title="Commands"
+      scene={
+        <Scene shot="commands" className="cmds">
+          <div className="cmds__head">
+            <h1>What to type</h1>
+            <Spelled />
+          </div>
+          <div className="type">
+            <Type run={say('/summon')} arg="debug a flaky test" of="summon">Brings one skill for what you need.</Type>
+            <Type run={say('/summon')} arg={runs.hand.card.id} of="summon">Brings exactly that skill.</Type>
+            <Type run={say('/skill-heaven')} arg="low or med" of="heaven">Narrow it down: it asks until the problem is clear, then closes in on it.</Type>
+            <Type run={say('/skill-hell')} arg="high, xhigh or max" of="hell">Go wide: it searches around the problem, and brings in skills by itself.</Type>
+            {ultraNote(harness) ? (
+              <Type name="Skill Ultra" of="ultra">{ultraNote(harness)}</Type>
+            ) : (
+              <Type run={say('/skill-ultra')} arg="your goal" of="ultra">
+                One plan for a long job, approved once. Add <code>status</code> to see where it is, <code>stop</code> to end it.
+              </Type>
+            )}
+            <Type run={say('/skill-zero')} of="zero">Back to nothing automatic.</Type>
+          </div>
+        </Scene>
+      }
+    >
       <section id="settings" aria-labelledby="settings-h">
-        <h2 id="settings-h">Settings</h2>
+        <Title id="settings-h">Settings</Title>
         <div className="sx-rows">
           <More group="cmd" id="off" ask="Turn summoning off" answer={isClaude || BY_VARIABLE.has(h.id) ? 'One setting refuses every summon, even one you type.' : `Not tested in ${named}.`}>
             {isClaude && (
@@ -131,7 +140,7 @@ export default function Commands() {
       </section>
 
       <section id="care" aria-labelledby="care-h">
-        <h2 id="care-h">Looking after it</h2>
+        <Title id="care-h">Looking after it</Title>
         <div className="sx-rows">
           <Update h={h} system={system} />
           <More group="cmd" id="remove" ask="Remove it" answer={isClaude ? 'One line in a terminal.' : 'One command takes back what the installer added.'}>
@@ -205,16 +214,17 @@ export default function Commands() {
       </section>
 
       <section id="problems" aria-labelledby="problems-h">
-        <h2 id="problems-h">If something goes wrong</h2>
+        <Title id="problems-h">If something goes wrong</Title>
         <div className="sx-rows">
-          <More group="cmd" ask="The command isn’t found" answer={<>Use the full name: <code>{say('/summon')}</code></>}>
+          <More group="cmd" ask="The command isn’t found" answer="Start typing it, and take it from the list your agent shows.">
+            {full !== say('/summon') && (
+              <p>
+                {h.bin ? h.name : 'Your agent'} may file it under its full name, <code>{full}</code>: the plugin, then the command.
+                {h.id === 'codex' && ' Here they start with a dollar sign, not a slash.'}
+              </p>
+            )}
             <p>
-              {h.id === 'codex'
-                ? 'Codex doesn’t take a leading slash for these. They start with a dollar sign.'
-                : h.bin
-                  ? 'Each agent spells plugin commands its own way. The list above shows the way yours does.'
-                  : 'We don’t know how yours spells them. Look for skill-heaven in its own list of commands.'}{' '}
-              A session that was open before you installed won’t know them yet, so start a new one
+              A session that was open before you installed won’t know the commands yet, so start a new one
               {h.id === 'pi' ? ', or type /reload' : ''}.
             </p>
           </More>
@@ -244,14 +254,14 @@ export default function Commands() {
 }
 
 /** A command with what it does. Where an agent can't run one yet, its `name` stands there instead, with nothing to copy. */
-function Type({ run, name, arg, of, children }: ({ run: string; name?: never } | { run?: never; name: string }) & { arg?: string; of?: string; children: ReactNode }) {
+/** One thing to type, on the glass of its mode, with what that mode does to the light: the way to the page about it. */
+function Type({ run, name, arg, of, children }: ({ run: string; name?: never } | { run?: never; name: string }) & { arg?: string; of: SurfaceId | 'summon'; children: ReactNode }) {
+  const { harness } = useHarness()
   return (
-    <div>
-      {run ? <Cmd run={run} arg={arg} label={run} /> : <p className="type__name">{name}</p>}
-      <p>
-        {children}
-        {of && <> <Link className="sx-link" to={`${PAGES.modes.to}?m=${of}`}>About this mode</Link></>}
-      </p>
+    <div className="slat" data-lit data-world={of === 'summon' ? undefined : of}>
+      {run ? <Cmd run={run} take={pasted(run, harness)} arg={arg} label={run} /> : <p className="type__name">{name}</p>}
+      <p>{children}</p>
+      {of === 'summon' ? <Light of={of} /> : <Link to={`${PAGES.modes.to}?m=${of}`} aria-label={`About ${MODES[of].name}`}><Light of={of} /></Link>}
     </div>
   )
 }

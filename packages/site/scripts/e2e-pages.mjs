@@ -14,7 +14,7 @@
 // axe-core is optional and found the same way (AXE=path to axe.min.js); without
 // it the accessibility group says that it was skipped.
 //
-// Env: PORT (default 4181), OUT=path for a JSON report, ONLY=text to run matching groups.
+// Env: PORT (default 4181), OUT=path for a JSON report, ONLY=text,text to run matching groups.
 import { execSync } from 'node:child_process'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
@@ -138,9 +138,9 @@ const groups = {
       ok(`${from} arrives`, (await v.hash()) === to, await v.hash())
     }
     await v.page.evaluate(() => { location.hash = '/landing?section=run&tab=hell' })
-    await v.page.waitForSelector('.modes__win[data-world=hell]')
+    await v.page.waitForSelector('.sx[data-world=hell]')
     await v.page.waitForTimeout(150)
-    ok('and a link about a mode opens the page at its top, with that mode in the window', (await v.page.evaluate(() => scrollY)) === 0 && (await v.page.locator('[role=tab][aria-selected=true]').getAttribute('id')) === 'tab-hell')
+    ok('and a link about a mode opens the page at its top, with that mode on the stage', (await v.page.evaluate(() => scrollY)) === 0 && (await v.page.locator('[role=tab][aria-selected=true]').getAttribute('id')) === 'tab-hell')
     await v.close()
     for (const path of ['live', 'landing', 'how', 'commands']) {
       const w = await visit('', { path })
@@ -486,9 +486,11 @@ const groups = {
     ok('the choice is in the address', await soon(async () => (await v.hash()) === '#/start?h=codex'), await v.hash())
     await v.page.locator('header').getByRole('link', { name: 'Commands' }).click()
     await v.page.waitForSelector('.type')
-    ok('the next page spells for it', (await v.page.locator('.type code').first().innerText()).includes('$skill-heaven:summon'), await v.page.locator('.type code').first().innerText())
+    ok('the next page spells for it', /^›\s*\$summon debug/.test(await v.page.locator('.type code').first().innerText()), await v.page.locator('.type code').first().innerText())
+    await v.page.locator('.type .sx-cmd button').first().click()
+    ok('and its copy button takes the name Codex knows a pasted line by', (await v.page.evaluate(() => navigator.clipboard.readText())) === '$skill-heaven:summon ')
     await v.go('/modes?m=hell')
-    ok('and the one after', (await v.page.locator('.modes__say code').innerText()).includes('$skill-heaven:skill-hell high'), await v.page.locator('.modes__say code').innerText())
+    ok('and the one after', (await v.page.locator('.modes__say code').innerText()).includes('$skill-hell high'), await v.page.locator('.modes__say code').innerText())
     await v.page.locator('.spelled select').selectOption('pi')
     ok('changing it there changes it here', await soon(async () => /^›\s*\/skill-hell high/.test(await v.page.locator('.modes__say code').innerText())), await v.page.locator('.modes__say code').innerText())
     await v.go('/how')
@@ -510,7 +512,7 @@ const groups = {
       const core = await shown()
       const want = h.needsInstaller ? [profileInstallerCommand(h.id, 'core', 'posix', true)] : h.commands
       ok(`${h.name}: the table's own steps, then the first command`, core.length === want.length + 1 && want.every((c, i) => core[i] === c), core)
-      ok(`${h.name}: the first command is spelled its way`, core.at(-1).startsWith(h.firstRun.split(' ')[0] + ' '), core.at(-1))
+      ok(`${h.name}: the first command is the short one, spelled its way`, core.at(-1).startsWith(h.firstRun.split(' ')[0].replace('skill-heaven:', '') + ' '), core.at(-1))
       await choose(v.page.locator('.inst__top label', { hasText: 'Core + Console' }), 'full')
       const full = await shown()
       const extra = planProfile(h, 'full', 'register').steps.filter((s) => s.piece === 'console').map((s) => s.run)
@@ -540,7 +542,7 @@ const groups = {
     ok('takes the whole line', (await v.page.evaluate(() => navigator.clipboard.readText())) === '/plugin marketplace add gaia-research/gaia-skill-heaven')
     ok('says so on the button and aloud', (await buttons.first().innerText()).startsWith('Copied') && (await v.page.locator('[role=status]').innerText()).includes('Copied: Claude Code line 1'))
     await buttons.last().click()
-    ok('leaves out what is the visitor’s to fill in', (await v.page.evaluate(() => navigator.clipboard.readText())) === '/skill-heaven:summon ')
+    ok('leaves out what is the visitor’s to fill in', (await v.page.evaluate(() => navigator.clipboard.readText())) === '/summon ')
     ok('every button says what it takes', (await v.page.locator('.sx-cmd button').evaluateAll((all) => all.every((b) => /^(Copy|Copied) \S/.test(b.getAttribute('aria-label') ?? '')))))
     await v.go('/modes?m=heaven')
     await v.page.locator('.modes__say button').click()
@@ -557,7 +559,7 @@ const groups = {
 
   async 'the four modes'(ok) {
     const v = await visit('/modes')
-    const world = () => v.page.locator('.modes__win').getAttribute('data-world')
+    const world = () => v.page.locator('.sx').getAttribute('data-world')
     ok('opens on Heaven', (await world()) === 'heaven')
     await v.page.locator('[role=tab][aria-selected=true]').focus()
     for (const [key, want] of [['ArrowRight', 'hell'], ['ArrowRight', 'ultra'], ['ArrowRight', 'zero'], ['End', 'ultra'], ['Home', 'zero'], ['ArrowLeft', 'ultra']]) {
@@ -583,29 +585,25 @@ const groups = {
     ok('nothing went wrong', v.errors.length === 0, v.errors)
     await v.close()
     const w = await visit('/modes', { reduced: false })
-    // the big word stands beside the text, never behind it
+    // the four panes and what is said stop before her, in every state and at every width
     const met = []
     for (const id of ['zero', 'heaven', 'hell', 'ultra']) {
       await w.page.locator(`#tab-${id}`).click()
-      await soon(async () => (await w.page.locator('.modes__sky').count()) === 1 && (await w.page.locator('.modes__win').getAttribute('data-world')) === id)
+      await soon(async () => (await w.page.locator('.sx-scene__still').count()) === 1 && (await w.page.locator('.sx').getAttribute('data-world')) === id)
       for (const width of [905, 1024, 1185, 1280, 1440, 1600, 1920, 2560]) {
         await w.page.setViewportSize({ width, height: 900 })
-        const room = await w.page.evaluate(() => {
-          const word = document.createRange()
-          word.selectNodeContents(document.querySelector('.modes__word'))
-          return Math.round(word.getBoundingClientRect().left - document.querySelector('.modes__say').getBoundingClientRect().right)
-        })
-        if (room < 30) met.push(`${id} at ${width}: ${room}px`)
+        const most = await w.page.evaluate(() => Math.max(...['#tab-ultra', '.modes__say'].map((s) => document.querySelector(s).getBoundingClientRect().right)) / innerWidth)
+        if (most > 0.64) met.push(`${id} at ${width}: ${most.toFixed(2)}`)
       }
     }
-    ok('a mode’s name keeps clear of what is said about it, at every width', met.length === 0, met)
+    ok('her face stays clear of the panes and the text, at every width', met.length === 0, met)
     await w.page.setViewportSize(DESK)
     await w.page.locator('#tab-heaven').click()
-    await soon(async () => (await w.page.locator('.modes__sky').count()) === 1)
+    await soon(async () => (await w.page.locator('.sx-scene__still').count()) === 1)
     await w.page.locator('#tab-hell').click()
-    ok('with motion, the old world stays under the cut', await soon(async () => (await w.page.locator('.modes__sky').count()) === 2))
+    ok('with motion, the old world stays under the cut', await soon(async () => (await w.page.locator('.sx-scene__still').count()) === 2))
     await w.page.waitForTimeout(700)
-    ok('and is gone after it', (await w.page.locator('.modes__sky').count()) === 1)
+    ok('and is gone after it', (await w.page.locator('.sx-scene__still').count()) === 1)
     await w.close()
   },
 
@@ -694,7 +692,7 @@ async function table() {
   return import(`data:text/javascript;base64,${Buffer.from(out.outputFiles[0].text).toString('base64')}`)
 }
 
-const wanted = Object.entries(groups).filter(([name]) => !process.env.ONLY || name.includes(process.env.ONLY))
+const wanted = Object.entries(groups).filter(([name]) => !process.env.ONLY || process.env.ONLY.split(',').some((part) => name.includes(part)))
 await Promise.all(wanted.map(async ([name, run]) => {
   const ok = check(name)
   try {

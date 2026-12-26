@@ -2,7 +2,8 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { commandOnHost, HARNESS_PATHS, planProfile, planSwitch, PROFILE_PITCH, profileInstallerCommand } from "../packages/status/src/index.js";
+import { fullName, pasted, spell, spellRung } from "../packages/site/src/site/spell.js";
+import { commandOnHost, HARNESS_PATHS, planProfile, planSwitch, PROFILE_PITCH, profileInstallerCommand, type HarnessPath } from "../packages/status/src/index.js";
 
 // /start is the install front door (docs/CONTROL-PLANE.md §1, §5.4). These are
 // static source checks in the style of site-truth.test.ts: the page must render
@@ -135,8 +136,8 @@ describe("/start renders the compat table (#47 · #161 · #147)", () => {
   // Founder, 2026-12-26: which version of a harness was tested does not have to show. It is one
   // hover, tab or tap away (site/parts.tsx, Exact).
   it("puts the evidence beside the steps, and the exact versions behind it", () => {
-    expect(start).toMatch(/Checked from install to session<\/b> in <Exact is=\{`\$\{harness\.name\} \$\{RECEIPT\.claude\}, with Skill Heaven \$\{RECEIPT\.pluginVersion\}`\}>live sessions<\/Exact>/);
-    expect(start).toMatch(/Worked<\/b> in <Exact is=\{`\$\{harness\.name\} \$\{harness\.probedVersion\}`\}>a live test<\/Exact>, with an earlier version of Skill Heaven\./);
+    expect(start).toMatch(/Checked from install to session<\/b> in <span className="sx-keep"><Exact is=\{`\$\{harness\.name\} \$\{RECEIPT\.claude\}, with Skill Heaven \$\{RECEIPT\.pluginVersion\}`\}>live sessions<\/Exact>/);
+    expect(start).toMatch(/Worked<\/b> in <span className="sx-keep"><Exact is=\{`\$\{harness\.name\} \$\{harness\.probedVersion\}`\}>a live test<\/Exact>,<\/span> with an earlier version of Skill Heaven\./);
     expect(start).toMatch(/<b>Not tested\.<\/b>/);
     expect(start).toMatch(/No signed-in session has been confirmed on Windows yet/);
     expect(start).toContain("${SITE.issuesUrl}/new/choose");
@@ -198,16 +199,41 @@ describe("/start renders the compat table (#47 · #161 · #147)", () => {
 // Codex refuses a leading slash and Pi takes the bare name, so a command is never typed
 // out on a page: it is spelled from the table for the harness in hand.
 describe("commands are spelled for the harness", () => {
-  it("spells every surface for every harness", () => {
-    const spelled = Object.fromEntries(HARNESS_PATHS.map((h) => [h.id, commandOnHost("/summon", h.console)]));
-    expect(spelled).toMatchObject({
-      claude: "/skill-heaven:summon",
+  const each = (f: (h: HarnessPath) => string) => Object.fromEntries(HARNESS_PATHS.map((h) => [h.id, f(h)]));
+
+  // Founder, 2026-12-26: the product is /summon, /skill-heaven, /skill-hell and /skill-ultra, or the same with a
+  // dollar sign. The prefix is the plugin's name, and agents fill it in while somebody types.
+  it("prints the short name for every harness", () => {
+    expect(each((h) => spell("/summon", h))).toEqual({ claude: "/summon", codex: "$summon", pi: "/summon", grok: "/summon", hermes: "/summon", agy: "/summon", other: "/summon" });
+    for (const command of ["/skill-heaven", "/skill-hell", "/skill-ultra", "/skill-zero"]) {
+      for (const h of HARNESS_PATHS) expect(spell(command, h).slice(1), h.id).toBe(command.slice(1));
+    }
+    expect(spellRung("low", null)).toBe("/skill-heaven low");
+    expect(spellRung("high", HARNESS_PATHS.find((h) => h.id === "codex")!)).toBe("$skill-hell high");
+  });
+
+  // A pasted line gets no help from the agent's list (N8: hand over nothing the tool refuses).
+  it("hands over the full name where a pasted short one isn't known", () => {
+    expect(each((h) => pasted(spell("/summon", h), h))).toMatchObject({
+      claude: "/summon",
       codex: "$skill-heaven:summon",
       pi: "/summon",
       grok: "/summon",
       hermes: "/skill-heaven:summon",
       agy: "/skill-heaven:summon",
     });
+    // the full name is the one the shipped package prints, never one made up here
+    for (const h of HARNESS_PATHS.filter((x) => ["codex", "hermes", "agy"].includes(x.id))) {
+      expect(pasted(spell("/skill-hell", h), h)).toBe(commandOnHost("/skill-hell", h.console));
+      expect(fullName("/skill-hell", h)).toBe(commandOnHost("/skill-hell", h.console));
+    }
+  });
+
+  it("says the full name once, where a command isn't found", () => {
+    const pages = ["src/pages/How.tsx", "src/pages/Modes.tsx", "src/pages/Commands.tsx", "src/pages/Tested.tsx", "src/pages/Gaia.tsx", "src/surfaces/Start.tsx", "src/surfaces/Console.tsx"];
+    expect(pages.filter((file) => code(file).includes("fullName("))).toEqual(["src/pages/Commands.tsx"]);
+    expect(code("src/pages/Commands.tsx").match(/\{full\}/g)).toHaveLength(1);
+    for (const file of pages) expect(code(file), file).not.toMatch(/skill-heaven:/);
   });
 
   it("no page behind the front page types one out", () => {

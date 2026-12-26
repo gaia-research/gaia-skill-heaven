@@ -8,10 +8,11 @@ import { Link } from 'react-router-dom'
 import { buildConsoleView, renderConsoleText, type HarnessPath } from '@gaia-skill-heaven/status'
 import { consoleFixtures } from '@gaia-skill-heaven/status/fixtures'
 import { StatusLine } from '../instrument/StatusLine'
-import { EXAMPLE, spell, useHarness } from '../site/harness'
+import { EXAMPLE, pasted, spell, useHarness } from '../site/harness'
 import { Spelled } from '../site/HarnessPick'
 import { PAGES, place } from '../site/nav'
-import { Cmd, Go, More, Out } from '../site/parts'
+import { Cmd, Go, More, Out, Title } from '../site/parts'
+import { Scene } from '../site/Scene'
 import { Shell } from '../site/Shell'
 import './console.css'
 
@@ -48,16 +49,22 @@ export default function Console() {
   const { read, rung } = h.console.observes
   const reads = read !== 'unavailable'
   return (
-    <Shell page="console" title="The console">
-      <div className="sx-head">
-        <h1>You don’t need the console</h1>
-        <p className="sx-lede">
-          Summoning and the modes work the same without it. It’s for people who like to see what was summoned
-          {reads ? ', and whether their agent really opened it' : ''}.
-        </p>
-        {harness && !harness.bin && <p className="sx-dim">There is no console for other agents. This is how it looks in {EXAMPLE.name}.</p>}
-      </div>
-
+    <Shell
+      page="console"
+      title="The console"
+      scene={
+        <Scene shot="console" className="cons">
+          <h1>You don’t need the console</h1>
+          <div>
+            <p className="sx-lede">
+              Summoning and the modes work the same without it. It’s for people who like to see what was summoned
+              {reads ? ', and whether their agent really opened it' : ''}.
+            </p>
+            {harness && !harness.bin && <p className="sx-dim">There is no console for other agents. This is how it looks in {EXAMPLE.name}.</p>}
+          </div>
+        </Scene>
+      }
+    >
       <div className="con">
         <div className="con__what">
           <h2>On {h.name}</h2>
@@ -67,7 +74,7 @@ export default function Console() {
           <Spelled label="Show it for" named />
           <Go to={`${PAGES.start.to}?h=${h.id}&with=console`}>Install with the console</Go>
         </div>
-        <figure className="con__shot">
+        <figure className="con__shot pane">
           <figcaption><b>Example.</b> An invented session, drawn by the code the console uses. Not yours.</figcaption>
           {hasLine(h) && <div className="con__line"><StatusLine status={session.status} mode="compact" /></div>}
           <pre role="region" tabIndex={0} aria-label="Example readout of the console, from an invented session"><code>{renderConsoleText(buildConsoleView(session, h))}</code></pre>
@@ -79,7 +86,7 @@ export default function Console() {
       </div>
 
       <section aria-labelledby="con-h">
-        <h2 id="con-h">What it does to your session</h2>
+        <Title id="con-h">What it does to your session</Title>
         <div className="sx-rows">
           <Row
             ask="What does it read?"
@@ -126,7 +133,7 @@ export default function Console() {
           {h.id === EXAMPLE.id && rung !== 'unavailable' && (
             <Row ask="Does it show an Ultra plan while it runs?" answer="Not yet.">
               <p>It shows that you chose Ultra and prints “no campaign reported”, even while a plan is running. Ask for the plan itself instead:</p>
-              <Cmd run={`${spell('/skill-ultra', h)} status`} label="the Ultra status command" />
+              <Cmd run={`${spell('/skill-ultra', h)} status`} take={pasted(`${spell('/skill-ultra', h)} status`, h)} label="the Ultra status command" />
               <Out href="https://github.com/gaia-research/gaia-skill-heaven/issues/308">Follow issue 308</Out>
             </Row>
           )}

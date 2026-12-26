@@ -1,27 +1,64 @@
-/* Lucy and the Gaia world: her, then two rooms of stories and two of work. */
-.sx .gaia { position: relative; display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); align-items: center; min-height: min(600px, 66svh); }
-.sx .gaia__say { position: relative; z-index: 1; display: grid; gap: 22px; }
-.sx .gaia__say h1 { max-width: 7em; }
-.sx .gaia__say .sx-lede { max-width: 31em; }
-.sx .gaia__say > .sx-dim { max-width: 33em; }
-.sx .gaia__her { position: absolute; right: -4vw; top: calc(-1 * var(--bar) + 10px); width: clamp(400px, 47vw, 720px); pointer-events: none; -webkit-mask-image: linear-gradient(#000 52%, transparent 76%); mask-image: linear-gradient(#000 52%, transparent 76%); }
-/* the light she stands in, as on the front page */
-.sx .gaia__her::before { content: ''; position: absolute; inset: 0; z-index: -1; background: radial-gradient(42% 30% at 46% 27%, rgba(150, 165, 225, 0.3), transparent); }
-.sx .gaia__her img { display: block; width: 100%; height: auto; }
+/* Lucy and the Gaia world: her, the same face four times, two closed doors, and one light with three names. */
+.sx .gaia .sx-head { gap: 20px; }
+.sx .gaia .sx-lede { max-width: 26em; }
+.sx .gaia .sx-dim { max-width: 28em; }
 
-.sx .rooms { position: relative; margin-top: clamp(30px, 4vw, 60px); display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(28px, 5vw, 84px); }
-.sx .rooms ul { margin-top: 16px; border-top: 1px solid var(--hair); }
-.sx .rooms li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 5px 20px; align-items: baseline; padding: 20px 0 22px; border-bottom: 1px solid var(--hair); }
-.sx .rooms li p { grid-column: 1 / -1; max-width: 31em; color: var(--ink-2); }
-.sx .rooms ul + p { margin-top: 14px; }
+/* one person, four states; each pane is cut the way its world is, and stands in front of the cut */
+.sx .states { position: relative; z-index: 1; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: clamp(8px, 1vw, 16px); margin-top: calc(clamp(34px, 4.6vw, 72px) * -1 - clamp(14px, 2.6vw, 44px)); }
+.sx .states a { display: grid; gap: 12px; color: #eeebe6; }
+.sx .states .pane { display: block; overflow: hidden; aspect-ratio: 3 / 4; padding: 1.5px; }
+.sx .states img { display: block; width: 100%; height: 100%; object-fit: cover; clip-path: var(--pane); transition: scale 0.6s cubic-bezier(0.16, 1, 0.3, 1); }
+.sx .states a:hover img { scale: 1.035; }
+.sx .states b { font-variation-settings: 'wdth' 106, 'wght' 640; font-size: 17px; }
+.sx .states a:hover b { color: #7fd3e4; }
+
+.sx .rooms { display: grid; grid-template-columns: minmax(0, 4.4fr) minmax(0, 7.6fr); gap: 24px var(--gap); align-items: start; }
+.sx .rooms .sx-title { grid-template-columns: minmax(0, 1fr); margin-bottom: 12px; }
+.sx .rooms .sx-small { max-width: 22em; }
 .sx .rooms__name { justify-self: start; font-variation-settings: 'wdth' 110, 'wght' 700; font-size: 23px; line-height: 1.25; letter-spacing: -0.012em; }
 .sx a.rooms__name { text-decoration: underline; text-decoration-color: var(--hair); text-decoration-thickness: 1.5px; text-underline-offset: 6px; }
 .sx a.rooms__name:hover { color: var(--accent); text-decoration-color: currentColor; }
+
+/* a door with the light on behind it: a seam while it is closed, a bar once it stands open */
+.sx .rooms__doors { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(8px, 1vw, 16px); }
+.sx .rooms__doors li {
+  --seam: 1.5px; --at: 80%;
+  position: relative; isolation: isolate; display: grid; gap: 5px; align-content: end;
+  min-height: clamp(330px, 29vw, 440px); padding: 26px 26px 28px; color: var(--ink); clip-path: var(--pane);
+  background:
+    linear-gradient(90deg, transparent calc(var(--at) - var(--seam)), #e9fbff 0 calc(var(--at) + var(--seam)), transparent 0) 0 26px / 100% calc(51% - 26px) no-repeat,
+    radial-gradient(34% 58% at var(--at) 32%, rgb(127 190 205 / 0.3), transparent) 0 0 / 100% 51% no-repeat,
+    linear-gradient(rgb(190 220 230 / 0.16), rgb(190 220 230 / 0.16)) 0 51% / 100% 1px no-repeat,
+    linear-gradient(#0b1115 51%, #070a0c 0);
+}
+.sx .rooms__doors li[data-open] { --seam: 6px; }
+.sx .rooms__doors li::after { content: ''; position: absolute; z-index: -1; left: calc(var(--at) - 34px); top: 51%; width: 68px; height: 32%; clip-path: polygon(48% 0, 52% 0, 100% 100%, 0 100%); background: linear-gradient(rgb(200 235 242 / 0.4), transparent); }
+.sx .rooms__doors p { max-width: 68%; min-height: 6em; color: var(--ink-2); font-size: 16px; line-height: 1.5; }
 .sx .rooms__soon { font-size: 15px; color: var(--ink-2); }
 
+/* one beam from the edge of the window, a prism, three rays, three names */
+.sx .work { position: relative; display: grid; grid-template-columns: clamp(120px, 14vw, 210px) minmax(0, 1fr); }
+.sx .work ul { grid-column: 2; display: grid; grid-auto-rows: 1fr; gap: 10px; }
+.sx .work li { --edge: linear-gradient(135deg, var(--hue) 0 112px, var(--rim) 0); display: grid; gap: 5px; align-content: center; min-height: 124px; padding: 22px 28px 24px 34px; }
+.sx .work li p { max-width: 34em; color: var(--ink-2); font-size: 16px; line-height: 1.5; }
+.sx .work__light { position: absolute; left: 0; top: 0; width: clamp(120px, 14vw, 210px); height: 100%; overflow: visible; }
+.sx .work__light path { stroke-width: 2; vector-effect: non-scaling-stroke; }
+.sx .work__prism { position: absolute; left: calc(clamp(120px, 14vw, 210px) * 0.4); top: 50%; width: 80px; height: 92px; margin: -46px 0 0 -26px; }
+.sx .work__prism path { stroke: var(--ink); stroke-width: 1.5; }
+.sx .work__prism path:first-child { fill: var(--ground); }
+.sx .work__prism path + path { stroke-opacity: 0.4; stroke-width: 1; }
+
 @media (max-width: 900px) {
-  .sx .gaia { display: block; min-height: 0; padding-top: min(104vw, 56svh); }
-  .sx .gaia__say { gap: 16px; }
-  .sx .gaia__her { right: 50%; translate: 50% 0; top: -8px; width: min(98vw, 560px); -webkit-mask-image: linear-gradient(#000 58%, transparent 76%); mask-image: linear-gradient(#000 58%, transparent 76%); }
-  .sx .rooms { grid-template-columns: minmax(0, 1fr); margin-top: 52px; gap: 48px; }
+  .sx .states { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px 10px; margin-top: calc(clamp(34px, 4.6vw, 72px) * -1 + 12px); }
+  .sx .states a { gap: 9px; }
+  .sx .rooms { grid-template-columns: minmax(0, 1fr); }
+  .sx .rooms__doors { gap: 10px; }
+  .sx .rooms__doors li { min-height: 0; padding: calc(60vw + 14px) 14px 20px 16px; background-size: 100% calc(48vw - 26px), 100% 48vw, 100% 1px, 100% 100%; background-position: 0 26px, 0 0, 0 48vw, 0 0; }
+  .sx .rooms__doors li::after { top: 48vw; height: 13vw; }
+  .sx .rooms__doors p { max-width: none; min-height: 0; font-size: 15px; }
+  .sx .rooms__name { font-size: 20px; }
+  .sx .work { grid-template-columns: 78px minmax(0, 1fr); margin-left: calc(-1 * var(--gutter)); }
+  .sx .work__light { width: 78px; }
+  .sx .work__prism { left: 31px; width: 44px; height: 50px; margin: -25px 0 0 -14px; }
+  .sx .work li { min-height: 104px; padding: 18px 16px 20px 20px; }
 }

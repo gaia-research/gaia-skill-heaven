@@ -2,6 +2,8 @@
  * A campaign plan, set in type. Every word is the engine's own, read from the
  * recording: this only picks out the parts and says where the rest is.
  */
+import { RUNG_BAND, type RungId } from '../product'
+import { Through } from '../site/Light'
 import { Raw } from '../site/parts'
 
 interface Phase { name: string; rung: string; how: string; skills: string[]; work: string[] }
@@ -35,11 +37,12 @@ const List = ({ of }: { of: string[] }) => <ul>{of.map((l) => <li key={l}>{l}</l
 export function Plan({ text, goal }: { text: string; goal: string }) {
   const [plan = ''] = text.split('\n---\n')
   return (
-    <div className="plan">
+    <div className="plan pane">
       <h3>{goal}</h3>
       <ol className="plan__phases">
         {phases(plan).map((p) => (
           <li key={p.name}>
+            <Through of={RUNG_BAND[p.rung as RungId]} />
             <h4>{p.name}</h4>
             <p><code>{p.rung}</code> {p.how}</p>
             <List of={p.work} />

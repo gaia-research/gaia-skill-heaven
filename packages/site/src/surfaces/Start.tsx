@@ -20,10 +20,11 @@ import {
 } from '@gaia-skill-heaven/status'
 import { DOORS, SITE } from '../product'
 import { CHECKED, RECEIPT } from '../release'
-import { NONE, EXAMPLE, spell, useHarness } from '../site/harness'
+import { NONE, EXAMPLE, pasted, spell, useHarness } from '../site/harness'
 import { HarnessPick } from '../site/HarnessPick'
 import { PAGES, place } from '../site/nav'
-import { Cmd, Exact, More, Out, Switch } from '../site/parts'
+import { Cmd, Exact, More, Out, Switch, Title } from '../site/parts'
+import { Scene } from '../site/Scene'
 import { Shell } from '../site/Shell'
 import { useSystem, type System } from '../site/system'
 import './start.css'
@@ -47,117 +48,120 @@ export default function Start() {
   const { platform, sigil, paths } = system
   const [asked] = useSearchParams()
   const [profile, setProfile] = useState<ProfileId>(asked.get('with') === 'console' ? 'full' : 'core')
+  const first = spell('/summon', harness)
   const byHand = harness && !inside(harness) && harness.bin ? planProfile(harness, profile, 'register', paths) : null
 
   return (
-    <Shell page="start" title="Install">
-      <div className="sx-head">
-        <h1>Install Skill{'\u00a0'}Heaven</h1>
-        <p className="sx-lede">It goes into a coding agent you already use. Pick yours.</p>
-      </div>
-
-      <div className="inst">
-        <HarnessPick />
-        <section className="inst__steps" aria-live="polite" aria-label="Your steps">
-          {!choice && (
-            <div className="inst__wait">
-              <h2>Two steps, whichever you use</h2>
-              <ol className="inst__list">
-                <li>
-                  <h3>Add the plugin</h3>
-                  <p className="sx-dim">Two lines typed into {EXAMPLE.name}. For the others, one command in a terminal.</p>
-                </li>
-                <li>
-                  <h3>Open a new session, and ask</h3>
-                  <p className="sx-dim">
-                    Say what you need in your own words. One skill comes back, with its name and its source.{' '}
-                    <Link className="sx-link" to={place('how', 'run')}>See one summon</Link>
-                  </p>
-                </li>
-              </ol>
-            </div>
-          )}
-
-          {choice === NONE && (
-            <div className="inst__wait">
-              <h2>You’ll need one of these first</h2>
-              <p>
-                Skill Heaven works inside a coding agent. It doesn’t bring one. If you’re still choosing, {EXAMPLE.name} is
-                the one we’ve checked most thoroughly.
-              </p>
-              <button type="button" className="sx-plate" onClick={() => choose(EXAMPLE.id)}>Show the {EXAMPLE.name} steps</button>
-            </div>
-          )}
-
-          {harness && (
-            <>
-              <div className="inst__top">
-                <div>
-                  <h2>{harness.bin ? harness.name : 'Another agent'}</h2>
-                  <Checked harness={harness} />
-                </div>
-                {!harness.fullBlocked && harness.bin && <Switch<ProfileId> label="What to install" value={profile} options={PROFILES} onPick={setProfile} />}
-              </div>
-              {harness.bin && (
-                <p className="sx-small">
-                  {profile === 'core' ? 'Core is all you need. The console' : 'The console'} adds a view of what was summoned.{' '}
-                  {profile === 'full' && harness.id === 'agy' ? `On ${harness.name} it installs, but nobody has confirmed that it runs. ` : ''}
-                  <Link className="sx-link" to={PAGES.console.to}>Do you want it?</Link>
-                </p>
-              )}
-
-              <ol className="inst__list">
-                <li>
-                  {inside(harness) ? (
-                    <>
-                      <h3>Type these in {harness.name}</h3>
-                      <div className="sx-cmds">
-                        {insideSteps(harness, profile).map((run, i) => <Cmd key={run} run={run} label={`${harness.name} line ${i + 1}`} />)}
-                      </div>
-                      <p className="sx-small">Needs Node 22 or newer, and Git, on your computer.</p>
-                    </>
-                  ) : (
-                    <>
-                      <div className="inst__run">
-                        <h3>Run this in a terminal</h3>
-                        {system.choice}
-                      </div>
-                      <Cmd
-                        run={harness.bin ? profileInstallerCommand(harness.id, profile, platform, true) : AGENT_PLUGIN_INSTALL[platform]}
-                        sigil={sigil}
-                        label="the install command"
-                      />
-                      <p className="sx-small">
-                        {harness.bin && <>It puts the plugin in one folder and adds it to {harness.name}. </>}
-                        Needs Node 22 or newer, and Git.
-                        {platform === 'windows' && ' No signed-in session has been confirmed on Windows yet.'}
-                      </p>
-                    </>
-                  )}
-                </li>
-                {!harness.bin && (
+    <Shell
+      page="start"
+      title="Install"
+      scene={
+        <Scene shot="start" className="inst">
+          <div className="sx-head">
+            <h1>Install Skill{'\u00a0'}Heaven</h1>
+            <p className="sx-lede">It goes into a coding agent you already use. Pick yours.</p>
+          </div>
+          <HarnessPick />
+          <section className="inst__steps pane" data-unlit={harness ? undefined : true} aria-live="polite" aria-label="Your steps">
+            {!choice && (
+              <div className="inst__wait">
+                <h2>Two steps, whichever you use</h2>
+                <ol className="inst__list">
                   <li>
-                    <h3>Point your agent at the plugin</h3>
-                    <Cmd run={paths.pluginDir} sigil="" label="the plugin folder" />
-                    <p className="sx-small">Use your agent’s own way of adding a plugin. No command works in all of them, and we haven’t tested yours.</p>
+                    <h3>Add the plugin</h3>
+                    <p className="sx-dim">Two lines typed into {EXAMPLE.name}. For the others, one command in a terminal.</p>
                   </li>
-                )}
-                <li>
-                  <h3>{harness.id === 'pi' ? 'Open a new session, or type /reload. Then ask' : 'Open a new session, and ask'}</h3>
-                  <Cmd run={spell('/summon', harness)} arg="debug a flaky test" label="the first command" />
+                  <li>
+                    <h3>Open a new session, and ask</h3>
+                    <p className="sx-dim">
+                      Say what you need in your own words. One skill comes back, with its name and its source.{' '}
+                      <Link className="sx-link" to={place('how', 'run')}>See one summon</Link>
+                    </p>
+                  </li>
+                </ol>
+              </div>
+            )}
+
+            {choice === NONE && (
+              <div className="inst__wait">
+                <h2>You’ll need one of these first</h2>
+                <p>
+                  Skill Heaven works inside a coding agent. It doesn’t bring one. If you’re still choosing, {EXAMPLE.name} is
+                  the one we’ve checked most thoroughly.
+                </p>
+                <button type="button" className="sx-plate" onClick={() => choose(EXAMPLE.id)}>Show the {EXAMPLE.name} steps</button>
+              </div>
+            )}
+
+            {harness && (
+              <>
+                <div className="inst__top">
+                  <h2>{harness.bin ? harness.name : 'Another agent'}</h2>
+                  {!harness.fullBlocked && harness.bin && <Switch<ProfileId> label="What to install" value={profile} options={PROFILES} onPick={setProfile} />}
+                </div>
+                <Checked harness={harness} />
+                {harness.bin && (
                   <p className="sx-small">
-                    Say what you need in your own words. One skill comes back, with its name and its source.{' '}
-                    <Link className="sx-link" to={place('how', 'run')}>See one summon</Link>
+                    {profile === 'core' ? 'Core is all you need. The console' : 'The console'} adds a view of what was summoned.{' '}
+                    {profile === 'full' && harness.id === 'agy' ? `On ${harness.name} it installs, but nobody has confirmed that it runs. ` : ''}
+                    <Link className="sx-link" to={PAGES.console.to}>Do you want it?</Link>
                   </p>
-                </li>
-              </ol>
-            </>
-          )}
-        </section>
-      </div>
+                )}
+
+                <ol className="inst__list">
+                  <li>
+                    {inside(harness) ? (
+                      <>
+                        <h3>Type these in {harness.name}</h3>
+                        <div className="sx-cmds">
+                          {insideSteps(harness, profile).map((run, i) => <Cmd key={run} run={run} label={`${harness.name} line ${i + 1}`} />)}
+                        </div>
+                        <p className="sx-small">Needs Node 22 or newer, and Git, on your computer.</p>
+                      </>
+                    ) : (
+                      <>
+                        <div className="inst__run">
+                          <h3>Run this in a terminal</h3>
+                          {system.choice}
+                        </div>
+                        <Cmd
+                          run={harness.bin ? profileInstallerCommand(harness.id, profile, platform, true) : AGENT_PLUGIN_INSTALL[platform]}
+                          sigil={sigil}
+                          label="the install command"
+                        />
+                        <p className="sx-small">
+                          {harness.bin && <>It puts the plugin in one folder and adds it to {harness.name}. </>}
+                          Needs Node 22 or newer, and Git.
+                          {platform === 'windows' && ' No signed-in session has been confirmed on Windows yet.'}
+                        </p>
+                      </>
+                    )}
+                  </li>
+                  {!harness.bin && (
+                    <li>
+                      <h3>Point your agent at the plugin</h3>
+                      <Cmd run={paths.pluginDir} sigil="" label="the plugin folder" />
+                      <p className="sx-small">Use your agent’s own way of adding a plugin. No command works in all of them, and we haven’t tested yours.</p>
+                    </li>
+                  )}
+                  <li>
+                    <h3>{harness.id === 'pi' ? 'Open a new session, or type /reload. Then ask' : 'Open a new session, and ask'}</h3>
+                    <Cmd run={first} take={pasted(first, harness)} arg="debug a flaky test" label="the first command" />
+                    <p className="sx-small">
+                      Say what you need in your own words. One skill comes back, with its name and its source.{' '}
+                      <Link className="sx-link" to={place('how', 'run')}>See one summon</Link>
+                    </p>
+                  </li>
+                </ol>
+              </>
+            )}
+          </section>
+        </Scene>
+      }
+    >
 
       <section aria-labelledby="before-h">
-        <h2 id="before-h">Before you install</h2>
+        <Title id="before-h">Before you install</Title>
         <div className="sx-rows">
           <Puts harness={harness} paths={paths} />
           {byHand?.kind === 'steps' && harness && (
@@ -205,7 +209,7 @@ function Checked({ harness }: { harness: HarnessPath }) {
   if (harness.id === EXAMPLE.id) {
     return (
       <p className="inst__checked" data-is="ok">
-        <b>Checked from install to session</b> in <Exact is={`${harness.name} ${RECEIPT.claude}, with Skill Heaven ${RECEIPT.pluginVersion}`}>live sessions</Exact>.{' '}
+        <b>Checked from install to session</b> in <span className="sx-keep"><Exact is={`${harness.name} ${RECEIPT.claude}, with Skill Heaven ${RECEIPT.pluginVersion}`}>live sessions</Exact>.</span>{' '}
         {!CHECKED && 'You’ll get a newer version than the one we checked. '}{more}
       </p>
     )
@@ -213,7 +217,7 @@ function Checked({ harness }: { harness: HarnessPath }) {
   if (!harness.probedVersion) return <p className="inst__checked" data-is="open"><b>Not tested.</b> The plugin follows the open Agent Plugins format.</p>
   return (
     <p className="inst__checked" data-is="ok">
-      <b>Worked</b> in <Exact is={`${harness.name} ${harness.probedVersion}`}>a live test</Exact>, with an earlier version of Skill Heaven. {more}
+      <b>Worked</b> in <span className="sx-keep"><Exact is={`${harness.name} ${harness.probedVersion}`}>a live test</Exact>,</span> with an earlier version of Skill Heaven. {more}
     </p>
   )
 }

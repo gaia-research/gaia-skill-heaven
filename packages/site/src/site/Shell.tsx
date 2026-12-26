@@ -1,23 +1,20 @@
 import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { Link, useLocation, useNavigationType } from 'react-router-dom'
 import mark from '../assets/brand/skill-heaven-mark.webp'
-import { HOUSES, SITE } from '../product'
+import type { SurfaceId } from '../product'
 import { useSaid } from './announce'
 import { HOME, leave, putBack, spotOf, whereLeft, type Way } from './arrival'
-import { RELEASE } from '../release'
-import { BAR, MENU, PAGES, place, type PageId } from './nav'
-import { Out } from './parts'
+import { Foot } from './Foot'
+import { BAR, MENU, PAGES, type PageId } from './nav'
+import { Split } from './Scene'
 import './site.css'
 
 /**
  * The frame of every page behind the front page: the same bar in the same
  * place, one name per page, one filled action, and one foot that lists it all.
+ * A page opens with its `scene`, which reaches from edge to edge and under the
+ * bar; `world` puts all of it, bar and foot included, in one of the four states.
  */
-
-const FOOT: readonly (readonly [string, readonly (readonly [string, string])[]])[] = [
-  ['Understand', [[PAGES.how.to, PAGES.how.label], [PAGES.modes.to, PAGES.modes.label], [PAGES.tested.to, PAGES.tested.label]]],
-  ['Use', [[PAGES.start.to, PAGES.start.label], [PAGES.commands.to, PAGES.commands.label], [place('commands', 'settings'), 'Settings'], [place('commands', 'care'), 'Update or remove'], [PAGES.console.to, PAGES.console.label]]],
-]
 
 function goTo(id: string): boolean {
   const el = document.getElementById(id)
@@ -30,7 +27,7 @@ function goTo(id: string): boolean {
   return true
 }
 
-export function Shell({ page, title, children }: { page?: PageId; title: string; children: ReactNode }) {
+export function Shell({ page, title, world, scene, children }: { page?: PageId; title: string; world?: SurfaceId; scene?: ReactNode; children: ReactNode }) {
   const here = useLocation()
   const by = useNavigationType()
   const said = useSaid()
@@ -90,6 +87,16 @@ export function Shell({ page, title, children }: { page?: PageId; title: string;
     return () => window.removeEventListener('keydown', shut)
   }, [menu])
 
+  // over the picture the bar is only its words; past the first few lines it has a ground again
+  const staged = Boolean(scene)
+  const [over, setOver] = useState(staged)
+  useLayoutEffect(() => {
+    const look = () => setOver(staged && window.scrollY < 20)
+    look()
+    window.addEventListener('scroll', look, { passive: true })
+    return () => window.removeEventListener('scroll', look)
+  }, [staged])
+
   const skip = (e: MouseEvent) => {
     e.preventDefault()
     main.current?.focus()
@@ -97,9 +104,10 @@ export function Shell({ page, title, children }: { page?: PageId; title: string;
   }
 
   return (
-    <div className="sx">
+    <div className="sx" data-world={world}>
+      <Split />
       <a className="sx-skip" href="#main" onClick={skip}>Skip to the page</a>
-      <header className="sx-bar" data-open={menu || undefined}>
+      <header className="sx-bar" data-open={menu || undefined} data-over={over || undefined}>
         <div className="sx-bar__in">
           <Link className="sx-mark" to="/" aria-label="Skill Heaven, front page">
             <img src={mark} alt="" width={28} height={28} />
@@ -124,33 +132,12 @@ export function Shell({ page, title, children }: { page?: PageId; title: string;
         </div>
       </header>
 
-      <main id="main" className="sx-main" ref={main} tabIndex={-1}>{children}</main>
+      <main id="main" className="sx-main" ref={main} tabIndex={-1}>
+        {scene}
+        <div className="sx-doc">{children}</div>
+      </main>
 
-      <footer className="sx-foot">
-        <nav aria-label="Every page">
-          {FOOT.map(([name, links]) => (
-            <div key={name}>
-              <h2>{name}</h2>
-              <ul>{links.map(([to, label]) => <li key={to}><Link to={to}>{label}</Link></li>)}</ul>
-            </div>
-          ))}
-          <div>
-            <h2>Around it</h2>
-            <ul>
-              <li><Link to={PAGES.gaia.to}>{PAGES.gaia.label}</Link></li>
-              {[...HOUSES].filter((h) => h.href).reverse().map((h) => <li key={h.id}><Out className="" href={h.href!}>{h.name}</Out></li>)}
-            </ul>
-          </div>
-          <div>
-            <h2>Source</h2>
-            <ul>
-              <li><Out className="" href={SITE.repoUrl}>GitHub</Out></li>
-              <li><Out className="" href={SITE.issuesUrl}>Report a problem</Out></li>
-            </ul>
-          </div>
-        </nav>
-        <p>Skill Heaven {RELEASE.pluginVersion}. Free, {SITE.licence} licence, not on npm.</p>
-      </footer>
+      <Foot world={world} />
       <p className="sr-only" role="status" aria-live="polite">{said}</p>
     </div>
   )

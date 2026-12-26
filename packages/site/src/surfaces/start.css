@@ -1,43 +1,57 @@
-/* Install: your agent on the left, its steps on the right. Pick once, and the page is about yours. */
-.sx .inst { display: grid; grid-template-columns: minmax(230px, 3.6fr) minmax(0, 8.4fr); gap: clamp(28px, 4.4vw, 72px); align-items: start; margin-top: clamp(28px, 3.4vw, 48px); }
-.sx .pick { display: grid; border-top: 1px solid var(--hair); }
-.sx .pick label { position: relative; cursor: pointer; border-bottom: 1px solid var(--hair); }
+/* Install: a door that stands open a crack. Your agent, its steps, and nothing else in the first screen. */
+.sx .inst { align-items: start; }
+.sx .inst .sx-scene__in { display: grid; gap: clamp(16px, 1.7vw, 24px); padding-top: calc(var(--bar) + clamp(18px, 3vw, 46px)); }
+.sx .inst .sx-scene__in > * { width: calc(52vw - max(0px, (100vw - var(--wide)) / 2) - var(--gutter)); }
+.sx .inst .sx-head { max-width: none; gap: 10px; }
+.sx .inst h1 { font-size: clamp(33px, 3.9vw, 58px); }
+
+.sx .pick { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.sx .pick label { position: relative; cursor: pointer; }
 .sx .pick input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
-.sx .pick label > span { display: flex; align-items: center; gap: 15px; min-height: 54px; padding: 0 14px 0 4px; color: var(--ink-2); font-variation-settings: 'wdth' 104, 'wght' 560; font-size: 17.5px; }
-.sx .pick i { flex: none; display: grid; place-items: center; width: 24px; height: 24px; }
-.sx .pick i > * { width: 21px; height: 21px; fill: currentColor; }
+/* small panes are struck less deep */
+.sx .pick .pane {
+  --pane: polygon(15px 0, 100% 5px, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 15px);
+  --edge: linear-gradient(135deg, var(--p1) 0 22px, var(--p2) 0 34px, var(--p3) 0 46px, var(--p4) 0 58px, var(--p5) 0 70px, var(--p6) 0 82px, var(--rim) 0);
+  display: grid; align-content: center; gap: 7px; min-height: 76px; padding: 11px 10px 11px 17px;
+  color: var(--ink-2); font-variation-settings: 'wdth' 104, 'wght' 560; font-size: 16px; line-height: 1.25;
+}
+.sx .pick i { display: block; width: 23px; height: 23px; }
+.sx .pick i:empty { display: none; }
+.sx .pick i > * { width: 22px; height: 22px; fill: currentColor; }
 /* the supplied raster marks follow the system scheme; this ground is always dark */
 .sx .pick picture:has(source) img { filter: brightness(0) invert(0.74) !important; }
-.sx .pick label:hover > span { color: var(--ink); }
-/* until somebody has picked, the list is what the page is asking for */
-.sx .inst:not(:has(.pick input:checked)) .pick label > span { color: var(--ink); }
+.sx .pick label:hover .pane { color: var(--ink); }
+.sx .pick label:hover .pane::before { background: var(--edge); }
+/* until somebody has picked, the tiles are what the page is asking for */
+.sx .inst:not(:has(.pick input:checked)) .pick .pane { color: var(--ink); }
 .sx .pick :is(label:hover, input:checked + span) picture:has(source) img { filter: brightness(0) invert(0.93) !important; }
-.sx .pick input:checked + span { color: var(--ink); background: var(--pit); clip-path: polygon(0 0, 100% 0, calc(100% - 13px) 100%, 0 100%); }
-.sx .pick input:checked + span::before { content: ''; position: absolute; right: 26px; top: 50%; width: 6px; height: 6px; margin-top: -3px; rotate: 45deg; background: var(--accent); }
-.sx .pick input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: -3px; }
+.sx .pick input:checked + span { color: var(--ink); }
+.sx .pick input:checked + span::after { inset: 2.5px; }
+.sx .pick input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 3px; }
 
-.sx .inst__steps { min-height: 430px; }
-.sx .inst__wait h2 { font-size: 23px; }
-.sx .inst__wait p { max-width: 38em; }
-.sx .inst__wait > p { margin-top: 12px; color: var(--ink-2); }
-.sx .inst__wait .sx-plate { margin-top: 24px; }
-.sx .inst__top { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 14px 32px; }
-.sx .inst__top + .sx-small { margin-top: 14px; }
-.sx .inst__checked { margin-top: 9px !important; max-width: 34em; font-size: 15.5px; line-height: 1.5; color: var(--ink-2); }
+.sx .inst__steps { padding: 22px 24px 10px 28px; }
+.sx .inst__wait h2, .sx .inst__top h2 { font-size: 24px; }
+.sx .inst__wait > p { margin: 12px 0 4px; color: var(--ink-2); }
+.sx .inst__wait .sx-plate { margin: 18px 0 16px; }
+.sx .inst__top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 28px; }
+.sx .inst__checked { margin-top: 10px !important; font-size: 15px; line-height: 1.5; color: var(--ink-2); }
+.sx .inst__checked + .sx-small { margin-top: 3px; }
 .sx .inst__checked b { color: var(--ok); }
 .sx .inst__checked[data-is='open'] b { color: var(--open); }
-.sx .inst__list { margin-top: 26px !important; }
-.sx .inst__list > li { display: grid; gap: 13px; padding: 24px 0 26px; border-top: 1px solid var(--hair); }
+.sx .inst__list { margin-top: 16px !important; }
+.sx .inst__list > li { display: grid; gap: 11px; padding: 18px 0 20px; border-top: 1px solid var(--hair); }
 .sx .inst__run { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 20px; }
 
 @media (max-width: 900px) {
-  .sx .inst { grid-template-columns: minmax(0, 1fr); gap: 26px; }
-  .sx .pick { grid-template-columns: 1fr 1fr; column-gap: 14px; }
-  .sx .pick label > span { min-height: 50px; gap: 11px; font-size: 16px; }
-  .sx .pick input:checked + span::before { right: 13px; }
-  .sx .inst__steps { min-height: 0; }
+  .sx .inst { --pic: min(78vw, 42svh); }
+  .sx .inst .sx-scene__in { padding-top: calc(var(--pic) * 0.74); }
+  .sx .inst .sx-scene__in > * { width: auto; }
+  .sx .pick { grid-template-columns: 1fr 1fr; }
+  .sx .pick .pane { grid-template-columns: 24px minmax(0, 1fr); align-items: center; gap: 10px; min-height: 54px; padding: 9px 8px 9px 16px; }
+  .sx .pick i:empty { display: block; }
+  .sx .inst__steps { padding: 20px 18px 8px 20px; }
 }
-/* no room for the mark beside the longest name; the ground and the ink still say it */
 @media (max-width: 374px) {
-  .sx .pick input:checked + span::before { content: none; }
+  .sx .pick .pane { grid-template-columns: minmax(0, 1fr); padding-block: 12px; }
+  .sx .pick i:empty { display: none; }
 }

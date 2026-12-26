@@ -1,27 +1,14 @@
-/* four windows side by side, cut by the same blade */
-.sx .doors { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: clamp(8px, 1vw, 16px); }
+/* four panes side by side, each cut the way its world is cut */
+.sx .doors { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: clamp(10px, 1.2vw, 20px); }
 .sx .doors a { display: grid; color: #eeebe6; }
-.sx .doors__pane { position: relative; display: block; overflow: hidden; aspect-ratio: 3 / 4; margin-bottom: 14px; background: var(--ground); clip-path: polygon(0 0, 100% 0, 100% calc(100% - 30px), calc(100% - 13px) 100%, 0 100%); }
-.sx .doors [data-world='zero'] .doors__pane { background: radial-gradient(70% 60% at 50% 40%, #14262e, #070b0e 70%); }
-.sx .doors [data-world='heaven'] .doors__pane { background: radial-gradient(80% 70% at 58% 38%, #14285c, #070a18 72%); }
-.sx .doors [data-world='hell'] .doors__pane { background: radial-gradient(80% 70% at 40% 38%, #f6dcc6, #f4f2ee 72%); }
-.sx .doors [data-world='ultra'] .doors__pane { background: radial-gradient(80% 70% at 62% 38%, #4a3009, #140c03 72%); }
-.sx .doors .her { position: absolute; max-width: none; height: auto; transition: translate 0.5s cubic-bezier(0.16, 1, 0.3, 1); }
-.sx .doors .her--zero { width: 168%; left: -36%; top: -8%; }
-.sx .doors .her--heaven { width: 214%; left: -86%; top: -30%; }
-.sx .doors .her--hell { width: 190%; left: -38%; top: -34%; }
-.sx .doors .her--ultra { width: 232%; left: -62%; top: -42%; }
-.sx .her--hell { filter: invert(1); }
-.sx .doors a:hover .her { translate: 0 -2.2%; }
+.sx .doors__pane { display: block; overflow: hidden; aspect-ratio: 3 / 4; margin-bottom: 15px; padding: 1.5px; }
+.sx .doors__pane img { display: block; width: 100%; height: 100%; object-fit: cover; clip-path: var(--pane); transition: scale 0.6s cubic-bezier(0.16, 1, 0.3, 1); }
+.sx .doors a:hover img { scale: 1.035; }
 .sx .doors__who { font-variation-settings: 'wdth' 106, 'wght' 660; font-size: clamp(16px, 1.45vw, 21px); line-height: 1.25; letter-spacing: -0.008em; }
 .sx .doors__name { margin-top: 3px; font-size: 15px; color: #b0aba5; }
 .sx .doors a:hover .doors__who { color: #7fd3e4; }
 @media (max-width: 900px) {
   .sx .doors { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px 12px; }
   .sx .doors a { align-content: start; }
-  .sx .doors__pane { aspect-ratio: 1; margin-bottom: 10px; }
-  .sx .doors .her--zero { width: 136%; left: -18%; top: -8%; }
-  .sx .doors .her--heaven { width: 180%; left: -66%; top: -30%; }
-  .sx .doors .her--hell { width: 158%; left: -26%; top: -36%; }
-  .sx .doors .her--ultra { width: 190%; left: -42%; top: -42%; }
+  .sx .doors__pane { margin-bottom: 10px; }
 }

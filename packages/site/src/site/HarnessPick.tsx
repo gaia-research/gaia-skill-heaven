@@ -11,7 +11,7 @@ export function HarnessPick() {
       {HARNESS_PATHS.map((h) => (
         <label key={h.id}>
           <input type="radio" name="harness" value={h.id} checked={choice === h.id} onChange={() => choose(h.id)} />
-          <span>
+          <span className="pane" data-unlit={choice === h.id ? undefined : true}>
             <i aria-hidden="true">{h.bin && <HarnessMark id={h.id} harness={h.name} />}</i>
             {h.bin ? h.name : 'Another one'}
           </span>
@@ -19,7 +19,7 @@ export function HarnessPick() {
       ))}
       <label>
         <input type="radio" name="harness" value={NONE} checked={choice === NONE} onChange={() => choose(NONE)} />
-        <span><i aria-hidden="true" />None yet</span>
+        <span className="pane" data-unlit={choice === NONE ? undefined : true}><i aria-hidden="true" />None yet</span>
       </label>
     </fieldset>
   )

@@ -1,29 +1,35 @@
-/* Commands: what you type on the left, what it does on the right. */
-.sx-head:has(+ .type) { grid-template-columns: 1fr auto; align-items: end; }
-.sx .type { margin-top: clamp(20px, 2.4vw, 34px); border-top: 1px solid var(--hair); }
-.sx .type > div { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: var(--gap); align-items: center; border-bottom: 1px solid var(--hair); }
-.sx .type p { padding: 13px 0; color: var(--ink-2); }
-.sx .type p a { white-space: nowrap; }
-.sx .type .type__name { padding-left: 24px; font-size: 17px; }
+/* Commands: a stack of glass beside the slash. What you type, what it does, and under both the light of its mode. */
+.sx .cmds .sx-scene__in { display: grid; gap: clamp(16px, 1.7vw, 24px); }
+.sx .cmds .sx-scene__in > * { width: calc(52vw - max(0px, (100vw - var(--wide)) / 2) - var(--gutter)); }
+.sx .cmds__head { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 8px 24px; }
+.sx .cmds h1 { font-size: clamp(33px, 3.9vw, 58px); }
+.sx .type { display: grid; gap: 6px; }
+.sx .type > div { display: grid; gap: 2px; padding: 14px 112px 15px 22px; color: var(--ink); }
+.sx .type p { font-size: 16px; line-height: 1.45; color: var(--ink-2); }
+.sx .type .type__name { font-variation-settings: 'wdth' 106, 'wght' 640; font-size: 18px; color: var(--ink); }
 .sx .type .sx-cmd { border: 0; background: none; }
-.sx .type .sx-cmd code { align-items: center; min-height: 62px; padding: 8px 12px 8px 0; font-size: 15px; }
-.sx .type .sx-cmd button { min-width: 44px; padding: 0; border: 0; color: var(--ink-2); }
+.sx .type .sx-cmd code { padding: 0; font-size: 17px; line-height: 1.45; }
+.sx .type .sx-cmd button { position: absolute; right: 20px; top: 7px; min-width: 44px; padding: 0; border: 0; color: var(--ink-2); }
 .sx .type .sx-cmd button > span { display: none; }
-.sx .type > div:hover .sx-cmd button { color: var(--ink); }
-.sx .type > div .sx-cmd button:hover { color: var(--ground); }
+.sx .type .sx-cmd button:hover { color: var(--ground); }
+.sx .type > div > .light, .sx .type > div > a { position: absolute; right: 26px; bottom: 11px; }
+.sx .type > div > a { padding: 6px 0; }
+.sx .type .light { display: block; width: 60px; height: 20px; }
 
 .sx .files { display: grid; width: 100%; border-top: 1px solid var(--hair); }
 .sx .files > div { padding: 13px 0 14px; border-bottom: 1px solid var(--hair); }
 .sx .files dt { font-variation-settings: 'wdth' 102, 'wght' 620; }
 .sx .files dd { color: var(--ink-2); overflow-wrap: anywhere; }
 
-@media (min-width: 901px) and (max-width: 1279px) {
-  .sx .type > div { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+@media (max-width: 1100px) {
+  .sx .type > div { padding-right: 72px; }
+  .sx .type > div > .light, .sx .type > div > a { display: none; }
 }
 @media (max-width: 900px) {
-  .sx-head:has(+ .type) { grid-template-columns: minmax(0, 1fr); }
-  .sx .type > div { grid-template-columns: minmax(0, 1fr); gap: 0; }
-  .sx .type .sx-cmd code { align-items: start; min-height: 0; padding: 14px 8px 2px 0; }
-  .sx .type p { padding: 2px 0 15px 21px; }
-  .sx .type .type__name { padding: 14px 0 2px 21px; }
+  .sx .cmds { --pic: min(82vw, 44svh); }
+  .sx .cmds .sx-scene__in { padding-top: calc(var(--pic) * 0.68); }
+  .sx .cmds .sx-scene__in > * { width: auto; }
+  .sx .type > div { padding: 14px 58px 15px 18px; }
+  .sx .type .sx-cmd code { font-size: 16px; }
+  .sx .type .sx-cmd button { right: 8px; }
 }

@@ -3,9 +3,11 @@ import { Link } from 'react-router-dom'
 import { HARNESS_PATHS } from '@gaia-skill-heaven/status'
 import { DOSES, SITE } from '../product'
 import { CHECKED, NOT_CLAIMED, RECEIPT, RELEASE, SHIPPED } from '../release'
+import { HarnessMark } from '../harnessMarks'
 import { EXAMPLE } from '../site/harness'
 import { place } from '../site/nav'
-import { Cmd, Exact, More, Out } from '../site/parts'
+import { Cmd, Exact, More, Out, Title } from '../site/parts'
+import { Scene } from '../site/Scene'
 import { Shell } from '../site/Shell'
 import './tested.css'
 
@@ -17,17 +19,23 @@ const PLUGIN_IN_CI = new Set(['claude', 'codex', 'pi', 'grok'])
 /** What we checked, on what, and what nobody has shown. Both halves are written equally plainly. */
 export default function Tested() {
   return (
-    <Shell page="tested" title="What’s tested">
-      <div className="sx-head">
-        <h1><span>What we checked.</span> <span>What we didn’t.</span></h1>
-        <p className="sx-lede">
-          The tool works, and this is how we know. Whether it makes your agent better is a different question, and it’s still
-          open.
-        </p>
-      </div>
-
+    <Shell
+      page="tested"
+      title="What’s tested"
+      scene={
+        <Scene shot="tested" className="tested">
+          <div className="sx-head">
+            <h1><span>What we checked.</span> <span>What we didn’t.</span></h1>
+            <p className="sx-lede">
+              The tool works, and this is how we know. Whether it makes your agent better is a different question, and it’s still
+              open.
+            </p>
+          </div>
+        </Scene>
+      }
+    >
       <div className="vers">
-        <section aria-labelledby="full-h">
+        <section className="pane" aria-labelledby="full-h">
           <h2 id="full-h">{CHECKED ? 'What you install today' : 'The last version we checked in full'}</h2>
           <p className="vers__no">Version {RECEIPT.pluginVersion}</p>
           <p>
@@ -37,7 +45,7 @@ export default function Tested() {
           {!CHECKED && <p><b data-is="open">Not yet:</b> version {RELEASE.pluginVersion}, the one you’d get now.</p>}
           <Out href={RELEASE.links.receipts}>Read the record</Out>
         </section>
-        <section aria-labelledby="left-h">
+        <section className="pane" data-unlit aria-labelledby="left-h">
           <h2 id="left-h">What that leaves out</h2>
           <p><b data-is="open">Not among them:</b> {RECEIPT.notCovered}.</p>
           <p>Heaven and Hell were watched in sessions of their own. The other agents had shorter tests, with earlier versions.</p>
@@ -51,14 +59,10 @@ export default function Tested() {
       </section>
 
       <section id="agents" aria-labelledby="agents-h">
-        <div className="agents__head">
-          <h2 id="agents-h">Agent by agent</h2>
-          <p className="sx-small">
-            In a live test, somebody was signed in and summoned a skill. Automated checks run on every change, with no account and no
-            real model.
-          </p>
-        </div>
-        <div className="agents">
+        <Title id="agents-h" note="In a live test, somebody was signed in and summoned a skill. Automated checks run on every change, with no account and no real model.">
+          Agent by agent
+        </Title>
+        <div className="agents pane" data-unlit>
           <table aria-labelledby="agents-h">
             <thead>
               <tr><th scope="col">Agent</th><th scope="col">Live test</th><th scope="col">Automated checks</th></tr>
@@ -66,7 +70,7 @@ export default function Tested() {
             <tbody>
               {HARNESS_PATHS.filter((h) => h.bin).map((h) => (
                 <tr key={h.id}>
-                  <th scope="row">{h.name}</th>
+                  <th scope="row"><i aria-hidden="true"><HarnessMark id={h.id} harness={h.name} /></i>{h.name}</th>
                   <td>
                     <Exact is={`${h.name} ${h.id === EXAMPLE.id ? RECEIPT.claude : h.probedVersion}`}>
                       {h.id === EXAMPLE.id ? 'Start to finish' : 'One summon'}
@@ -81,7 +85,7 @@ export default function Tested() {
       </section>
 
       <section aria-labelledby="deep-h">
-        <h2 id="deep-h">For the careful</h2>
+        <Title id="deep-h">For the careful</Title>
         <div className="sx-rows">
           <More group="tested" ask={`What were the ${RECEIPT.total} checks?`} answer="Five groups, from the installer to live sessions.">
             <p>In the record’s own words:</p>
@@ -137,10 +141,10 @@ export default function Tested() {
 function Open({ title, of }: { title: string; of: (typeof NOT_CLAIMED)[number]['kind'] }) {
   return (
     <div data-of={of}>
-      <h2>{title}</h2>
+      <Title id={`${of}-h`}>{title}</Title>
       <dl>
         {NOT_CLAIMED.filter((item) => item.kind === of).map((item) => (
-          <div key={item.id}>
+          <div key={item.id} className="pane" data-empty>
             <dt>{item.title}</dt>
             <dd>{item.body}{item.source && <> <Out href={item.source.href}>{item.source.label}</Out></>}</dd>
           </div>

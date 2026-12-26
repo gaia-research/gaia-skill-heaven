@@ -1,10 +1,11 @@
 import { Link } from 'react-router-dom'
 import runs from '../data/runs.json'
 import { useHarness, spell } from '../site/harness'
-import { Exact, Go, More, Raw } from '../site/parts'
+import { Ray } from '../site/Light'
+import { Exact, Go, More, Raw, Title } from '../site/parts'
 import { PAGES, place } from '../site/nav'
+import { Scene } from '../site/Scene'
 import { Shell } from '../site/Shell'
-import { HER } from './her'
 import { ModeDoors } from './ModeDoors'
 import { QUESTION } from './modes'
 import './how.css'
@@ -21,57 +22,59 @@ export default function How() {
   const near = refuse.closest[0]!
 
   return (
-    <Shell page="how" title="How it works">
-      <div className="how-head">
-        <div className="sx-head">
-          <h1><span>A skill for this session.</span> <span>Not the next one.</span></h1>
-          <p className="sx-lede">
-            A skill is a page of instructions your coding agent can read: how to debug, how to review, how to write a
-            spec. Installed skills sit in every session, needed or not. That’s context bloat. With Skill Heaven you ask for
-            one when you need it. Next time, it isn’t there.
-          </p>
-          <div className="sx-do">
-            <Go to={PAGES.start.to}>Install</Go>
-            <Link className="sx-link" to={place('how', 'run')}>See one summon</Link>
+    <Shell
+      page="how"
+      title="How it works"
+      scene={
+        <Scene shot="how" className="how">
+          <div className="sx-head">
+            <h1><span>A skill for this session.</span> <span>Not the next one.</span></h1>
+            <p className="sx-lede">
+              A skill is a page of instructions your coding agent can read: how to debug, how to review, how to write a
+              spec. Installed skills sit in every session, needed or not. That’s context bloat. With Skill Heaven you ask for
+              one when you need it. Next time, it isn’t there.
+            </p>
+            <div className="sx-do">
+              <Go to={PAGES.start.to}>Install</Go>
+              <Link className="sx-link" to={place('how', 'run')}>See one summon</Link>
+            </div>
           </div>
-        </div>
-        <picture className="how-her">
-          <source media="(max-width: 900px)" srcSet={HER.heaven.small} />
-          <img src={HER.heaven.src} alt={HER.heaven.alt} width={HER.heaven.w} height={HER.heaven.h} />
-        </picture>
-        <Link className="sx-link how-who" to={PAGES.gaia.to}>Meet Lucy</Link>
-      </div>
-
+          <Link className="sx-link how__who" to={PAGES.gaia.to}>Meet Lucy</Link>
+        </Scene>
+      }
+    >
       <section id="run" aria-labelledby="run-h">
-        <div className="how-title">
-          <h2 id="run-h">One summon, start to finish</h2>
-          <p className="sx-small">Recorded from the <Exact is={`Skill Heaven ${runs.plugin}`}>real engine</Exact> on {shipped}. Not a script.</p>
-        </div>
+        <Title id="run-h" note={<>Recorded from the <Exact is={`Skill Heaven ${runs.plugin}`}>real engine</Exact> on {shipped}. Not a script.</>}>
+          One summon, start to finish
+        </Title>
         <ol className="how-run">
           <li>
             <div>
               <h3>You ask, in your own words</h3>
               <p>You don’t have to know what the skill is called, or that it exists.</p>
             </div>
-            <pre><b>{summon}</b> {hand.query}</pre>
+            <Ray part="one" />
+            <pre className="pane" data-unlit><b>{summon}</b> {hand.query}</pre>
           </li>
-          <li data-in>
+          <li>
             <div>
               <h3>One skill comes back</h3>
               <p>Your words are matched against a public list, on your machine. The runners-up are named too, in case you’d rather have one of those.</p>
             </div>
-            <div className="how-out">
+            <Ray part="split" />
+            <div className="pane how-out">
               <p className="how-card"><b>{hand.card.id}</b></p>
               <p>{hand.card.description}</p>
               <p>Also close: {names(hand.alternatives.slice(0, 3))}</p>
             </div>
           </li>
-          <li data-in>
+          <li>
             <div>
               <h3>It waits in a temporary folder</h3>
               <p>Your agent opens <code>SKILL.md</code> and works from it. The text can advise. It can’t give itself permission to do anything.</p>
             </div>
-            <div className="how-files">
+            <Ray part="all" />
+            <div className="pane how-files">
               <table>
                 <caption className="sr-only">The files that were delivered</caption>
                 <tbody>
@@ -85,7 +88,8 @@ export default function How() {
               <h3>Your repository never noticed</h3>
               <p>The next session starts without the skill. The temporary files are cleared later.</p>
             </div>
-            <pre><b>git status</b>{'\n'}{hand.repo.sentence}</pre>
+            <Ray part="join" />
+            <pre className="pane" data-unlit><b>git status</b>{'\n'}{hand.repo.sentence}</pre>
           </li>
         </ol>
         <Raw ask="Show the full record" label="The full record of this summon" note={<><code>admitted: false</code> marks a near match. It comes in only if it’s asked for by name.</>}>
@@ -94,7 +98,7 @@ export default function How() {
       </section>
 
       <section id="questions" aria-labelledby="questions-h">
-        <h2 id="questions-h">Fair questions</h2>
+        <Title id="questions-h">Fair questions</Title>
         <div className="sx-rows">
           <More group="how" ask="Does it change my repository?" answer="A summon doesn’t. Your agent still can, as always.">
             <p>
@@ -144,10 +148,7 @@ export default function How() {
       </section>
 
       <section aria-labelledby="who-h">
-        <div className="how-title">
-          <h2 id="who-h">{QUESTION}</h2>
-          <p className="sx-small">Asking by hand is only the start. The other modes are for when you don’t know what to ask for.</p>
-        </div>
+        <Title id="who-h" note="Asking by hand is only the start. The other modes are for when you don’t know what to ask for.">{QUESTION}</Title>
         <ModeDoors />
       </section>
     </Shell>

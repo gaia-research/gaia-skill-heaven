@@ -1,7 +1,13 @@
+/* No match: nothing came back, and here is what there is. */
+.sx .none { min-height: max(460px, min(66svh, 50vw, 760px)); }
 .sx .lost { overflow-wrap: anywhere; color: var(--ink); }
-.sx .found { margin-top: clamp(24px, 3vw, 42px); border-top: 1px solid var(--hair); }
-.sx .found a { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 2px var(--gap); align-items: baseline; padding: 17px 0 18px; border-bottom: 1px solid var(--hair); }
+.sx .found { display: grid; gap: 5px; }
+.sx .found a { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 2px var(--gap); padding: 18px 40px 19px 22px; }
+.sx .found a:hover b { color: var(--accent); }
+.sx .found a:focus-visible { outline-offset: -5px; }
 .sx .found b { font-variation-settings: 'wdth' 106, 'wght' 640; font-size: 18.5px; }
 .sx .found span { color: var(--ink-2); }
-.sx .found a:hover b { color: var(--accent); }
-@media (max-width: 900px) { .sx .found a { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 900px) {
+  .sx .none { min-height: 0; }
+  .sx .found a { grid-template-columns: minmax(0, 1fr); }
+}

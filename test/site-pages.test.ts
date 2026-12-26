@@ -9,6 +9,7 @@ import { MODES, QUESTION } from "../packages/site/src/pages/modes.js";
 import { NOT_CLAIMED } from "../packages/site/src/release.js";
 import { forward, OLD } from "../packages/site/src/site/forward.js";
 import { BAR, PAGES } from "../packages/site/src/site/nav.js";
+import { FACES, SHOTS } from "../packages/site/src/site/shots.js";
 
 // The pages behind the front page: their addresses, their colours, the recorded
 // runs they show, and the doors that must stay shut until somebody opens them.
@@ -120,8 +121,70 @@ describe("the pages keep their styles to themselves", () => {
     }
   });
 
+  // The front page's stylesheet stays loaded too, and most of it is not scoped. The line is its own component,
+  // drawn here with every measure set again (pages/sword.css); nothing else may answer to one of its names.
+  it("shares no class name with the front page, except the line", () => {
+    const names = (css: string) => new Set([...css.replace(/\/\*[\s\S]*?\*\//g, "").replace(/url\([^)]*\)/g, "").matchAll(/\.([a-z][\w-]*)/gi)].map((m) => m[1]!));
+    const front = names(read("front/front.css"));
+    for (const sheet of sheets) {
+      expect([...names(read(sheet))].filter((n) => front.has(n) && !/^(?:line(?:__\w+)?|is-on)$/.test(n)), sheet).toEqual([]);
+    }
+  });
+
   it("moves nothing for a visitor who asked for less motion", () => {
     expect(read("site/site.css")).toMatch(/@media \(prefers-reduced-motion: reduce\) \{\s*\.sx \*[^}]*transition: none !important; animation: none !important;/);
+  });
+});
+
+// Every page opens on her stage. The pictures are shot from the front page's own scene (scripts/shoot.mjs),
+// so the list of shots and the folder have to agree, and nothing may be drawn or fetched for them.
+describe("the pictures the pages open with", () => {
+  const scene = read("site/Scene.tsx");
+  const wanted = [...Object.keys(SHOTS).flatMap((id) => [`${id}-tall.webp`, `${id}-wide.webp`]), ...Object.keys(FACES).map((id) => `${id}-face.webp`), ...[...new Set([...`${scene}${read("site/Foot.tsx")}`.matchAll(/shots\/(glass-\w+-\d\.webp)/g)].map((m) => m[1]!))]];
+
+  it("has each of them, in both shapes, and no other", () => {
+    expect(readdirSync(join(SRC, "assets", "shots")).sort()).toEqual(wanted.sort());
+  });
+
+  it("opens every page with one, and says what it shows", () => {
+    const opened = BEHIND.flatMap((f) => [...read(f).matchAll(/<Scene shot=(?:"([a-z]+)"|\{mode\})/g)].map((m) => m[1] ?? "mode"));
+    expect(opened.sort()).toEqual(["commands", "console", "gaia", "how", "mode", "start", "tested", "zero"]);
+    const alt = scene.slice(scene.indexOf("const ALT"), scene.indexOf("/**", scene.indexOf("const ALT")));
+    for (const id of Object.keys(SHOTS)) expect(alt, id).toMatch(new RegExp(`\\n  ${id}: '[^']{30,}'`));
+  });
+
+  // docs/design/landing-refractions/DESIGN-BRIEF.md: Zero has no glass, and Hell borrows Heaven's
+  it("hangs no loose glass on Zero", () => {
+    expect(scene).toMatch(/zero: \[\], start: \[\], console: \[\], gaia: \[\],/);
+    expect(read("site/Foot.tsx")).toMatch(/const GLASS: [^=]+= \{\s+zero: \[\],/);
+  });
+
+  it("aims at a face, a hand or a blade, and never turns her round", () => {
+    for (const [id, shot] of [...Object.entries(SHOTS), ...Object.entries(FACES)]) {
+      for (const aspect of [16 / 9, 3 / 4]) {
+        const view = shot.view(aspect);
+        expect(view.h, id).toBeGreaterThan(0.9);
+        expect(Math.abs(view.x - 0.5), id).toBeLessThan(1.2);
+      }
+    }
+    for (const sheet of ["site/scene.css", "pages/gaia.css", "pages/mode-doors.css"]) expect(read(sheet), sheet).not.toMatch(/scaleX\(-1\)|scale: -1|hue-rotate/);
+  });
+});
+
+describe("the foot of every page", () => {
+  const foot = read("site/Foot.tsx");
+
+  it("leads to every page, and to each of the four modes by its command", () => {
+    for (const id of Object.keys(PAGES).filter((p) => p !== "modes")) expect(foot, id).toContain(`PAGES.${id}.to`);
+    for (const mode of ["zero", "heaven", "hell", "ultra"]) expect(foot).toContain(`['/modes?m=${mode}', '/skill-${mode}']`);
+  });
+
+  it("sets the name of the house over the name of the other one", () => {
+    expect(foot).toContain("heaven: ['SKILL HEAVEN', 'SKILL HELL']");
+    expect(foot).toContain("hell: ['SKILL HELL', 'SKILL HEAVEN']");
+    expect(foot).toContain('<i className="foot__band" aria-hidden="true" />');
+    // the word is a picture of a name that is already there as text
+    expect(foot).toContain('<div className="foot__word" aria-hidden="true">');
   });
 });
 

@@ -5,13 +5,14 @@ import runs from '../data/runs.json'
 import { EntropyLine } from '../front/EntropyLine'
 import { BAND_OPENS, RUNG_BAND, RUNGS, type RungId, type SurfaceId } from '../product'
 import type { Way } from '../site/arrival'
-import { spell, spellRung, useHarness } from '../site/harness'
+import { pasted, spell, spellRung, useHarness } from '../site/harness'
+import { Beam, Light } from '../site/Light'
 import { PAGES, place } from '../site/nav'
-import { Cmd, Exact, More, Raw } from '../site/parts'
+import { Cmd, Exact, More, Raw, Title } from '../site/parts'
+import { early, Scene } from '../site/Scene'
 import { Shell } from '../site/Shell'
 import { Spelled } from '../site/HarnessPick'
 import { ultraNote } from '../site/ultra'
-import { HER } from './her'
 import { HEAVEN, HELL, LOOKED, OPENED, SENTENCE, SESSIONS, transcript } from './live'
 import { MODES, ORDER, QUESTION } from './modes'
 import { Plan } from './Plan'
@@ -108,46 +109,48 @@ export default function Modes() {
   const notYet = mode === 'ultra' ? ultraNote(harness) : undefined
 
   return (
-    <Shell page="modes" title="Four modes">
-      <div className="sx-head modes__head">
-        <h1>{QUESTION}</h1>
-        <p className="sx-lede">
-          A skill is a page of instructions for your coding agent. Every mode brings one in the same way. What changes is the
-          direction: closing in on the problem with you, or searching all around it.
-        </p>
-      </div>
-
-      <div className="modes">
-        <div className="modes__tabs" role="tablist" aria-label="Four modes" ref={tabs} onKeyDown={onKey}>
-          {ORDER.map((id) => (
-            <button
-              key={id}
-              type="button"
-              role="tab"
-              id={`tab-${id}`}
-              aria-selected={mode === id}
-              aria-controls="mode"
-              tabIndex={mode === id ? 0 : -1}
-              data-world={id}
-              onClick={() => pick(BAND_OPENS[id])}
-              onPointerEnter={() => void (new Image().src = window.innerWidth > 900 ? HER[id].src : HER[id].small)}
-            >
-              <b>{MODES[id].way}</b>
-              <span><em>Skill </em>{MODES[id].name.slice(6)}<i>{MODES[id].word}</i></span>
-            </button>
-          ))}
-        </div>
-
-        <div className="modes__win" id="mode" role="tabpanel" aria-labelledby={`tab-${mode}`} data-world={mode}>
-          {under && <Sky key={`under-${under}`} mode={under} />}
-          <Sky key={mode} mode={mode} cut={under !== null} />
-          <div className="modes__say">
-            {/* the word behind her is the name; this one is for whoever can't see it */}
+    <Shell
+      page="modes"
+      title="Four modes"
+      world={mode}
+      scene={
+        <Scene shot={mode} world={mode} under={under} className="modes">
+          <div className="modes__head">
+            <h1>{QUESTION}</h1>
+            <p>
+              A skill is a page of instructions for your coding agent. Every mode brings one in the same way. What changes is the
+              direction: closing in on the problem with you, or searching all around it.
+            </p>
+          </div>
+          <div className="modes__tabs" role="tablist" aria-label="Four modes" ref={tabs} onKeyDown={onKey}>
+            {ORDER.map((id) => (
+              <button
+                key={id}
+                type="button"
+                role="tab"
+                id={`tab-${id}`}
+                className="pane"
+                data-unlit={mode === id ? undefined : true}
+                aria-selected={mode === id}
+                aria-controls="mode"
+                tabIndex={mode === id ? 0 : -1}
+                data-world={id}
+                onClick={() => pick(BAND_OPENS[id])}
+                onPointerEnter={() => early(id)}
+              >
+                <b>{MODES[id].way}</b>
+                <span>{MODES[id].name}<i className="sr-only">, {MODES[id].word}</i></span>
+                <Light of={id} />
+              </button>
+            ))}
+          </div>
+          <div className="modes__say" id="mode" role="tabpanel" aria-labelledby={`tab-${mode}`}>
+            {/* the picture says the direction; this is for whoever can't see it */}
             <h2 className="sr-only">{MODES[mode].name}</h2>
             <p className="modes__lead">{about.says}</p>
             {notYet ? <p>{notYet}</p> : (
               <>
-                <Cmd run={command} arg={arg} label={`the ${MODES[mode].name} command`} />
+                <Cmd run={command} take={pasted(command, harness)} arg={arg} label={`the ${MODES[mode].name} command`} />
                 <p>{about.limit}</p>
               </>
             )}
@@ -163,15 +166,15 @@ export default function Modes() {
               </p>
             </div>
           </div>
-        </div>
-      </div>
-
+        </Scene>
+      }
+    >
       <section id="run" className="modes__run" aria-labelledby="run-h">
         <Comes mode={mode} harness={harness} />
       </section>
 
       <section id="open" aria-labelledby="open-h">
-        <h2 id="open-h">What’s settled, and what isn’t</h2>
+        <Title id="open-h">What’s settled, and what isn’t</Title>
         <div className="sx-rows">
           <More group="modes" ask="Can I change my mind halfway?" answer="Yes. Type another command. It changes what happens next.">
             <p>
@@ -208,20 +211,6 @@ export default function Modes() {
   )
 }
 
-/** One world: its light, its word, and her in it. */
-function Sky({ mode, cut }: { mode: SurfaceId; cut?: boolean }) {
-  const her = HER[mode]
-  return (
-    <div className={`modes__sky${cut ? ' is-cut' : ''}`} data-world={mode}>
-      <span className="modes__word" aria-hidden="true">{mode}</span>
-      <picture>
-        <source media="(max-width: 900px)" srcSet={her.small} />
-        <img className={`her her--${mode}`} src={her.src} alt={her.alt} width={her.w} height={her.h} />
-      </picture>
-    </div>
-  )
-}
-
 /** What really comes back. Every id, sentence and file count below is read from a recording: of the engine, or of a live session. */
 function Comes({ mode, harness }: { mode: SurfaceId; harness: HarnessPath | null }) {
   const summon = spell('/summon', harness)
@@ -235,7 +224,7 @@ function Comes({ mode, harness }: { mode: SurfaceId; harness: HarnessPath | null
 
   if (mode === 'zero') {
     return (
-      <Exchange title="You ask, one comes" note={when} more={<Link className="sx-link" to={place('how', 'run')}>This one in full</Link>}>
+      <Exchange of="zero" title="You ask, one comes" note={when} more={<Link className="sx-link" to={place('how', 'run')}>This one in full</Link>}>
         <Turn who="You type"><code>{summon} {hand.query}</code></Turn>
         <Turn who="It brings"><b>{hand.card.id}</b>{hand.card.description}</Turn>
         <Turn who="It leaves alone">Your repository, and the skills you already have.</Turn>
@@ -246,6 +235,7 @@ function Comes({ mode, harness }: { mode: SurfaceId; harness: HarnessPath | null
   if (mode === 'heaven') {
     return (
       <Exchange
+        of="heaven"
         title="It asks until the goal is clear"
         note={<>{live('heaven')} The percentages are its own guesses: the skill tells it to say them.</>}
         more={<Link className="sx-link" to="/modes?m=hell&at=run">The same sentence in Skill Hell</Link>}
@@ -266,6 +256,7 @@ function Comes({ mode, harness }: { mode: SurfaceId; harness: HarnessPath | null
   if (mode === 'hell') {
     return (
       <Exchange
+        of="hell"
         title="It goes looking, and comes back with more"
         note={live('hell')}
         more={<Link className="sx-link" to="/modes?m=heaven&at=run">The same sentence in Skill Heaven</Link>}
@@ -286,6 +277,7 @@ function Comes({ mode, harness }: { mode: SurfaceId; harness: HarnessPath | null
   }
   return (
     <Exchange
+      of="ultra"
       title="One plan, before any work"
       note={<>{when} We wrote the goal and the phases. The engine found the skills and wrote the plan.</>}
       wide
@@ -297,16 +289,17 @@ function Comes({ mode, harness }: { mode: SurfaceId; harness: HarnessPath | null
 
 const Ids = ({ of }: { of: readonly string[] }) => <span className="modes__ids">{of.map((id) => <span key={id}>{id}</span>)}</span>
 
-function Exchange({ title, note, more, after, wide, children }: { title: string; note: ReactNode; more?: ReactNode; after?: ReactNode; wide?: boolean; children: ReactNode }) {
+/** The light runs down beside what was said: closer together as the talk narrows, further apart as it widens. */
+function Exchange({ of, title, note, more, after, wide, children }: { of: SurfaceId; title: string; note: ReactNode; more?: ReactNode; after?: ReactNode; wide?: boolean; children: ReactNode }) {
   return (
     <>
       <div className="modes__note">
-        <h2 id="run-h">{title}</h2>
+        <Title id="run-h">{title}</Title>
         <p className="sx-small">{note}</p>
         <Spelled />
         {more}
       </div>
-      {wide ? children : <div><dl className="modes__turns">{children}</dl>{after}</div>}
+      {wide ? children : <div><div className="modes__talk"><Beam of={of} /><dl className="modes__turns pane">{children}</dl></div>{after}</div>}
     </>
   )
 }
