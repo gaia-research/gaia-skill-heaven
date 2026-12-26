@@ -5,12 +5,12 @@
  */
 export const OLD = ['landing', 'live', 'instrument'] as const
 
-const SECTIONS: Record<string, string> = {
-  doors: '/start',
-  session: '/how?at=questions',
-  directions: '/modes',
-  house: '/gaia',
-}
+const SECTIONS = new Map([
+  ['doors', '/start'],
+  ['session', '/how?at=questions'],
+  ['directions', '/modes'],
+  ['house', '/gaia'],
+])
 
 /** `path` is one of `OLD`, with or without its slash; `query` is what followed it. */
 export function forward(path: string, query: URLSearchParams): string {
@@ -22,5 +22,5 @@ export function forward(path: string, query: URLSearchParams): string {
     const tab = query.get('tab') ?? ''
     return /^(zero|heaven|hell|ultra)$/.test(tab) ? `/modes?m=${tab}&at=run` : '/how?at=run'
   }
-  return SECTIONS[section] ?? '/how'
+  return SECTIONS.get(section) ?? '/how'
 }

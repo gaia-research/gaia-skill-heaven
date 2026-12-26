@@ -1,25 +1,25 @@
 /* Lucy and the Gaia world: her, then two rooms of stories and two of work. */
-.gaia { position: relative; display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); align-items: center; min-height: min(600px, 66svh); }
-.gaia__say { position: relative; z-index: 1; display: grid; gap: 22px; }
-.gaia__say h1 { max-width: 7em; }
-.gaia__say .sx-lede { max-width: 31em; }
-.gaia__say > .sx-dim { max-width: 33em; }
-.gaia__her { position: absolute; right: -4vw; top: calc(-1 * var(--bar) + 10px); width: clamp(400px, 47vw, 720px); pointer-events: none; -webkit-mask-image: linear-gradient(#000 52%, transparent 76%); mask-image: linear-gradient(#000 52%, transparent 76%); }
-.gaia__her::before { content: ''; position: absolute; inset: -4% -6% 10%; z-index: -1; background: radial-gradient(closest-side, #0d1216 30%, transparent); }
-.gaia__her img { display: block; width: 100%; height: auto; }
+.sx .gaia { position: relative; display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); align-items: center; min-height: min(600px, 66svh); }
+.sx .gaia__say { position: relative; z-index: 1; display: grid; gap: 22px; }
+.sx .gaia__say h1 { max-width: 7em; }
+.sx .gaia__say .sx-lede { max-width: 31em; }
+.sx .gaia__say > .sx-dim { max-width: 33em; }
+.sx .gaia__her { position: absolute; right: -4vw; top: calc(-1 * var(--bar) + 10px); width: clamp(400px, 47vw, 720px); pointer-events: none; -webkit-mask-image: linear-gradient(#000 52%, transparent 76%); mask-image: linear-gradient(#000 52%, transparent 76%); }
+.sx .gaia__her::before { content: ''; position: absolute; inset: -4% -6% 10%; z-index: -1; background: radial-gradient(closest-side, #0d1216 30%, transparent); }
+.sx .gaia__her img { display: block; width: 100%; height: auto; }
 
-.rooms { position: relative; margin-top: clamp(30px, 4vw, 60px); display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(28px, 5vw, 84px); }
-.rooms ul { margin-top: 16px; border-top: 1px solid var(--hair); }
-.rooms li { display: grid; gap: 5px; padding: 20px 0 22px; border-bottom: 1px solid var(--hair); }
-.rooms li p { max-width: 31em; color: var(--ink-2); }
-.rooms__name { justify-self: start; font-variation-settings: 'wdth' 110, 'wght' 700; font-size: 23px; line-height: 1.25; letter-spacing: -0.012em; }
-a.rooms__name { text-decoration: underline; text-decoration-color: var(--hair); text-decoration-thickness: 1.5px; text-underline-offset: 6px; }
-a.rooms__name:hover { color: var(--accent); text-decoration-color: currentColor; }
-.rooms li .rooms__soon { color: var(--ink); font-size: 16px; }
+.sx .rooms { position: relative; margin-top: clamp(30px, 4vw, 60px); display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(28px, 5vw, 84px); }
+.sx .rooms ul { margin-top: 16px; border-top: 1px solid var(--hair); }
+.sx .rooms li { display: grid; gap: 5px; padding: 20px 0 22px; border-bottom: 1px solid var(--hair); }
+.sx .rooms li p { max-width: 31em; color: var(--ink-2); }
+.sx .rooms__name { justify-self: start; font-variation-settings: 'wdth' 110, 'wght' 700; font-size: 23px; line-height: 1.25; letter-spacing: -0.012em; }
+.sx a.rooms__name { text-decoration: underline; text-decoration-color: var(--hair); text-decoration-thickness: 1.5px; text-underline-offset: 6px; }
+.sx a.rooms__name:hover { color: var(--accent); text-decoration-color: currentColor; }
+.sx .rooms li .rooms__soon { color: var(--ink); font-size: 16px; }
 
 @media (max-width: 900px) {
-  .gaia { display: block; min-height: 0; padding-top: min(92vw, 50svh); }
-  .gaia__say { gap: 16px; }
-  .gaia__her { right: 50%; translate: 50% 0; top: -8px; width: min(98vw, 560px); -webkit-mask-image: linear-gradient(#000 38%, transparent 64%); mask-image: linear-gradient(#000 38%, transparent 64%); }
-  .rooms { grid-template-columns: minmax(0, 1fr); margin-top: 52px; gap: 48px; }
+  .sx .gaia { display: block; min-height: 0; padding-top: min(92vw, 50svh); }
+  .sx .gaia__say { gap: 16px; }
+  .sx .gaia__her { right: 50%; translate: 50% 0; top: -8px; width: min(98vw, 560px); -webkit-mask-image: linear-gradient(#000 38%, transparent 64%); mask-image: linear-gradient(#000 38%, transparent 64%); }
+  .sx .rooms { grid-template-columns: minmax(0, 1fr); margin-top: 52px; gap: 48px; }
 }

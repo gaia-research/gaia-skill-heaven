@@ -1,13 +1,13 @@
 /* The console: what you'd get on the left, an example of it on the right. */
-.con { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: clamp(24px, 3vw, 48px); align-items: start; margin-top: clamp(28px, 3.4vw, 48px); }
-.con__what { display: grid; gap: 14px; justify-items: start; }
-.con__what .sx-cmd { width: 100%; }
-.con__what .sx-plate { margin-top: 10px; }
-.con__shot { border: 1px solid var(--hair); background: var(--pit); }
-.con__shot figcaption { padding: 13px 18px; border-bottom: 1px solid var(--hair); font-size: 15px; color: var(--ink-2); }
-.con__shot figcaption b { color: var(--open); }
-.con__line { padding: 14px 18px; border-bottom: 1px solid var(--hair); overflow-x: auto; }
-.con__shot pre { margin: 0; padding: 16px 18px 20px; max-height: 430px; overflow: auto; font-size: 13.5px; line-height: 1.62; color: var(--ink-2); white-space: pre-wrap; overflow-wrap: anywhere; }
-.con__shot pre code { font-size: inherit; }
-.con__all { margin-top: 26px !important; }
-@media (max-width: 900px) { .con { grid-template-columns: minmax(0, 1fr); } }
+.sx .con { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: clamp(24px, 3vw, 48px); align-items: start; margin-top: clamp(28px, 3.4vw, 48px); }
+.sx .con__what { display: grid; gap: 14px; justify-items: start; }
+.sx .con__what .sx-cmd { width: 100%; }
+.sx .con__what .sx-plate { margin-top: 10px; }
+.sx .con__shot { border: 1px solid var(--hair); background: var(--pit); }
+.sx .con__shot figcaption { padding: 13px 18px; border-bottom: 1px solid var(--hair); font-size: 15px; color: var(--ink-2); }
+.sx .con__shot figcaption b { color: var(--open); }
+.sx .con__line { padding: 14px 18px; border-bottom: 1px solid var(--hair); overflow-x: auto; }
+.sx .con__shot pre { margin: 0; padding: 16px 18px 20px; max-height: 430px; overflow: auto; font-size: 13.5px; line-height: 1.62; color: var(--ink-2); white-space: pre-wrap; overflow-wrap: anywhere; }
+.sx .con__shot pre code { font-size: inherit; }
+.sx .con__all { margin-top: 26px !important; }
+@media (max-width: 900px) { .sx .con { grid-template-columns: minmax(0, 1fr); } }

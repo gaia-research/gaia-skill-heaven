@@ -113,9 +113,9 @@ html:has(.sx) { background: #1b1a1c; scrollbar-color: #4b484c #1b1a1c; }
 
 .sx-cmds { display: grid; width: 100%; }
 .sx-cmds .sx-cmd + .sx-cmd { border-top: 0; }
-.spelled { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 15px; color: var(--ink-2); }
-.spelled select { min-height: 32px; padding: 0 4px; border: 0; border-bottom: 1.5px solid var(--hair); background: var(--ground); color: var(--ink); font: inherit; font-variation-settings: inherit; cursor: pointer; }
-.spelled select:hover { border-color: currentColor; }
+.sx .spelled { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 15px; color: var(--ink-2); }
+.sx .spelled select { min-height: 32px; padding: 0 4px; border: 0; border-bottom: 1.5px solid var(--hair); background: var(--ground); color: var(--ink); font: inherit; font-variation-settings: inherit; cursor: pointer; }
+.sx .spelled select:hover { border-color: currentColor; }
 
 .sx .sx-switch { display: inline-flex; border: 1px solid var(--hair); }
 .sx-switch label { position: relative; cursor: pointer; }
