@@ -28,8 +28,8 @@ The same day, after the first version of this candidate.
   the names.
 - **The two directions are shown, not described.** Both modes answer the same sentence, "I want to
   build something for people who forget to water their plants", in two live sessions. Heaven
-  narrows it from "an app with reminders" to "a thing in the room that can't be dismissed" over
-  three questions. Hell looks for skills by itself, brings three in and comes back with four
+  narrows it from "an app with reminders" to a physical thing in the room that "can't be
+  dismissed", and is still asking. Hell looks for skills by itself, brings three in and comes back with four
   different ideas. Each is the first session recorded, not the best one, and
   `docs/evidence/two-directions-2026-12-26/` says where the difference does not show.
 - **Tested versions don't show.** Which version of an agent was tested is behind the words "a
