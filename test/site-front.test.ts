@@ -720,13 +720,24 @@ describe("product truth on the front page", () => {
     }
   });
 
-  it("says what is provisional, historical and still to come", () => {
+  // Founder, 2026-12-26. Ultra's supervised run passed on 3 December (#126), and the ordinary start that the
+  // token figure was compared with has no saved record.
+  it("says what is provisional, and shows no figure without a record", () => {
     const front = site("src/front/Front.tsx");
-    expect(front).toMatch(/Provisional\./);
+    expect(front).toContain("<b>Provisional.</b>");
+    expect(front).toContain('<p className="tag">Provisional</p>');
     expect(front).toContain("{LADDER_WIP}");
-    expect(front).toContain("Provisioned · supervised run to come");
-    expect(front).toContain("measured (historical)");
-    expect(front).toContain("{DOSES.scope}");
+    expect(front).not.toMatch(/supervised run to come/i);
+    expect(front).not.toMatch(/measured \(historical\)|DOSES/);
+  });
+
+  // The same day: Heaven asks what needs solving. It doesn't ask which skills to bring.
+  it("frames Heaven as narrowing the problem down, never as choosing skills", () => {
+    const front = site("src/front/Front.tsx");
+    expect(front).toMatch(/It asks what needs solving, a few questions at a time, and narrows down to the gap with you\. The agent may\s+suggest a skill; it brings none in by itself\./);
+    expect(front).not.toMatch(/chosen tightly|you choose\s+whether to summon/);
+    // the engine leaves its folder behind and clears it later (packages/skill-summon/src/summon/session.ts)
+    expect(front).toMatch(/The only writes went to a temporary folder, which is cleared later\./);
   });
 
   it("takes commands, figures and links from the product file, never from memory", () => {
