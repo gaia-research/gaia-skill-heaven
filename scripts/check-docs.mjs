@@ -14,7 +14,7 @@
 
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
-import { dirname, join, normalize, resolve } from "node:path";
+import { dirname, join, posix, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { pluginDrift } from "./check-plugin-versions.mjs";
 
@@ -76,7 +76,8 @@ export function typedVersions(text) {
 }
 
 /**
- * Relative links, and paths in backticks that look like files of this repository.
+ * Relative links, and paths in backticks that look like files of this repository. Repository paths have
+ * forward slashes on every system, so Windows must not rewrite them (`posix`).
  * @param {string} file repository path of the document
  * @param {string} text
  * @param {(path: string) => boolean} exists
@@ -92,7 +93,7 @@ export function deadPaths(file, text, exists) {
     for (const m of line.matchAll(/\]\(<?([^)>\s]+)>?(?:\s+"[^"]*")?\)/g)) {
       const target = m[1].split(/[#?]/)[0];
       if (!target || /^[a-z][\w+.-]*:|^\/|[{}$*…]/i.test(target)) continue;
-      if (!exists(normalize(join(dirname(file), decodeURI(target))))) found.push({ line: i + 1, says: m[1] });
+      if (!exists(posix.normalize(posix.join(posix.dirname(file), decodeURI(target))))) found.push({ line: i + 1, says: m[1] });
     }
     // a paragraph that names another repository is about that one's files
     if (TWO_REPOSITORIES.test(file) || /gaia-skill-tree|gaia-research\/|\bupstream\b/i.test(paragraph(lines, i))) return;
@@ -100,8 +101,8 @@ export function deadPaths(file, text, exists) {
       const target = m[1].replace(/[.:]$/, "").replace(/\/$/, "");
       if (/\.\.\.|\bnode_modules\b|\/dist\b/.test(target)) continue;
       // a path is meant from the root, or from the package or skill the document is in
-      const from = ["", dirname(file), ...parents(file)];
-      if (!from.some((base) => exists(normalize(join(base, target))))) found.push({ line: i + 1, says: m[1] });
+      const from = ["", posix.dirname(file), ...parents(file)];
+      if (!from.some((base) => exists(posix.normalize(posix.join(base, target))))) found.push({ line: i + 1, says: m[1] });
     }
   });
   return found;
@@ -116,7 +117,7 @@ function paragraph(/** @type {string[]} */ lines, /** @type {number} */ at) {
   return lines.slice(from, to + 1).join("\n");
 }
 const parents = (/** @type {string} */ file) => {
-  const parts = dirname(file).split("/");
+  const parts = posix.dirname(file).split("/");
   return parts.map((_, i) => parts.slice(0, i + 1).join("/"));
 };
 
