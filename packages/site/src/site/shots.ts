@@ -104,7 +104,7 @@ export const SHOTS = {
     { point: BLADE, at: [0.6, 0.36], h: 1.7, word: '/', wordX: 0.36, wordBase: 0.78, wordH: 0.86, wordW: 0.9 }),
   /** held up to the light */
   tested: shot('heaven', 'low',
-    { point: HAND, at: [0.8, 0.7], h: 3.9, word: 'TESTED', wordX: 0.68, wordBase: 0.6, wordH: 0.46, wordW: 0.54, shade: -0.96, shadeTo: 0.36 },
+    { point: HAND, at: [0.715, 0.655], h: 3.15, word: 'TESTED', wordX: 0.727, wordBase: 0.5, wordH: 0.48, wordW: 0.47, shade: -0.96, shadeTo: 0.42 },
     { point: HAND, at: [0.72, 0.5], h: 2.6, word: 'TESTED', wordBase: 0.4, wordH: 0.28, wordW: 0.96 }),
   /** she looks back */
   console: shot('heaven', 'low',
