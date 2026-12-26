@@ -16,11 +16,12 @@
 // nothing about a phone, and it is not real-device acceptance.
 //
 // Env: PORT (default 4180), OUT=path for a JSON report, ONLY=text to run matching groups.
-import { spawn, execSync } from 'node:child_process'
+import { execSync } from 'node:child_process'
 import { createRequire } from 'node:module'
 import { writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { serve } from './serve.mjs'
 
 const SITE = join(dirname(fileURLToPath(import.meta.url)), '..')
 const PORT = Number(process.env.PORT || 4180)
@@ -55,20 +56,8 @@ const note = (name, detail) => {
   console.log(`NOTE  ${group}: ${name}  ${JSON.stringify(detail)}`)
 }
 
-async function serve() {
-  const child = spawn('npx', ['vite', 'preview', '--port', String(PORT), '--strictPort', '--host', '127.0.0.1'], { cwd: SITE, stdio: 'ignore' })
-  for (let i = 0; i < 60; i++) {
-    try {
-      if ((await fetch(BASE)).ok) return child
-    } catch {}
-    await new Promise((r) => setTimeout(r, 250))
-  }
-  child.kill()
-  throw new Error('vite preview did not start; run the site build first')
-}
-
 const { chromium } = loadPlaywright()
-const server = await serve()
+const server = await serve(SITE, PORT)
 const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] })
 
 /** Opens the page and records every request and error. */
@@ -247,13 +236,13 @@ const groups = {
     await w.page.waitForSelector('.astray', { timeout: 20_000 })
     ok('the document too', true)
     await w.page.evaluate(() => (location.hash = '#/start'))
-    await w.page.waitForFunction(() => !document.querySelector('.astray'))
-    ok('and the rest of the site is still there', (await w.page.locator('#root').innerText()).length > 200)
+    await w.page.waitForSelector('.inst')
+    ok('and the rest of the site is still there', (await w.page.locator('.astray').count()) === 0 && (await w.page.locator('#root').innerText()).length > 200)
     gone = false
     await w.page.evaluate(() => (location.hash = '#/landing'))
     await w.page.getByRole('button', { name: 'Load it again' }).click()
-    await w.page.waitForSelector('.lp')
-    ok('loading again brings it', true)
+    await w.page.waitForSelector('.how-run')
+    ok('loading again brings it', (await w.page.evaluate(() => location.hash)) === '#/how')
     await w.close()
   },
 
@@ -503,9 +492,9 @@ const groups = {
     await link.focus()
     const filmed = heavy(v.asked).length
     await v.page.keyboard.press('Enter')
-    ok('the type leaves and the picture parts first', (await v.page.locator('.fall[data-leaving]').count()) === 1 || (await v.page.locator('.lp').count()) === 1)
-    await v.page.waitForSelector('.lp')
-    ok('leads to the document at the chosen state', (await v.page.locator('.lp').getAttribute('data-lucy')) === 'hell')
+    ok('the type leaves and the picture parts first', (await v.page.locator('.fall[data-leaving]').count()) === 1 || (await v.page.locator('.modes').count()) === 1)
+    await v.page.waitForSelector('.modes')
+    ok('leads to the chosen mode, at the top of its page', (await v.page.locator('.sx').getAttribute('data-world')) === 'hell' && (await v.page.evaluate(() => location.hash)) === '#/modes?m=hell' && (await v.page.evaluate(() => scrollY)) === 0, await v.page.evaluate(() => [location.hash, scrollY]))
     await v.page.waitForTimeout(1500)
     ok('with no second loading screen and no second character file', (await v.page.locator('.ent, .entrance, .gate').count()) === 0 && heavy(v.asked).length === filmed, heavy(v.asked).slice(filmed))
     const before = v.asked.length
@@ -513,8 +502,8 @@ const groups = {
     await v.until({ phase: 'open', world: 'hell', rung: 'high' })
     ok('going back opens at once, without a loading screen, on the state the visitor chose', (await v.page.locator('.gate').count()) === 0)
     await v.page.waitForTimeout(1500)
-    // the logo and the pieces of the painted sword are ordinary images and come out of the browser's own cache
-    const twice = v.asked.slice(before).filter((u) => /\.(webp|fpk|json)(\?|$)/.test(u) && !/skill-heaven-mark|(blade|hilt|lacquer|mouth)-/.test(u) && v.asked.indexOf(u) < before)
+    // the logo, the harness marks and the pieces of the painted sword are ordinary images and come out of the browser's own cache
+    const twice = v.asked.slice(before).filter((u) => /\.(webp|fpk|json)(\?|$)/.test(u) && !/skill-heaven-mark|\/hermes-|(blade|hilt|lacquer|mouth)-/.test(u) && v.asked.indexOf(u) < before)
     ok('and nothing is downloaded a second time', twice.length === 0, twice)
     await v.page.evaluate(() => (location.hash = '#/start'))
     await v.page.waitForSelector('.fall', { state: 'detached' })
@@ -522,9 +511,9 @@ const groups = {
     await v.until({ phase: 'open' })
     await v.page.locator('.bar__doc').focus()
     await v.page.keyboard.press('Enter')
-    await v.page.evaluate(() => (location.hash = '#/live'))
+    await v.page.evaluate(() => (location.hash = '#/commands'))
     await v.page.waitForTimeout(1600)
-    ok('whoever leaves another way in the meantime is not fetched back', (await v.page.evaluate(() => location.hash)) === '#/live', await v.page.evaluate(() => location.hash))
+    ok('whoever leaves another way in the meantime is not fetched back', (await v.page.evaluate(() => location.hash)) === '#/commands', await v.page.evaluate(() => location.hash))
     await v.close()
   },
 

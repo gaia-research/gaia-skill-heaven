@@ -1,0 +1,11 @@
+{
+  "pluginVersion": "0.1.16",
+  "commit": "2d4fab3744c000dd57a913a6ed0300ffbb784c3c",
+  "date": "2026-12-26",
+  "claude": "2.1.357",
+  "node": "v22.24.0",
+  "platform": "linux x64",
+  "model": "claude-sonnet-5-6",
+  "passed": 82,
+  "total": 82
+}

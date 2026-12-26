@@ -103,13 +103,13 @@ export function UltraSection({
 
       <div id="ultra-future" className="cx-future" role="group" aria-labelledby="ultra-future-h">
         <h3 id="ultra-future-h" className="cx-h3">
-          Future states <FixtureChip>FIXTURE</FixtureChip> <span>— controller not built, #126</span>
+          Future states <FixtureChip>FIXTURE</FixtureChip> <span>— the console does not read these yet, #308</span>
         </h3>
         <p className="cx-fine cx-fine--block">
-          These design states exist so the controller has somewhere to land. No adapter can produce them: the fixture
-          controller is minted only by the status package’s fixtures, and every projection prints FIXTURE beside it. The
-          steering vocabulary today is HOLD · EXPLORE · RECOVER · REOPEN · CHECKPOINT · CLOSE · STOP; #126 may add members,
-          and unknown members print verbatim after sanitizing.
+          A running campaign does report its state, and the claude-zero status line shows its direction. The console
+          does not read that report yet, so these are design states: only the status package’s fixtures can make one, and
+          every projection prints FIXTURE beside it. The steering vocabulary today is HOLD · EXPLORE · RECOVER · REOPEN ·
+          CHECKPOINT · CLOSE · STOP. A word it does not know is printed as it came, after sanitizing.
         </p>
         {future.map((entry) => (
           <UltraSpec key={entry.key} entry={entry} id={`ultra-${entry.key}`} />

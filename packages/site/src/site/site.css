@@ -1,0 +1,264 @@
+/* The pages behind the front page.
+   Six colours make a world: --ground --ink --ink-2 --hair --veil --accent. The front page has four of them
+   (front/front.css). Every page here opens in one of the four, on her stage, and goes on in a fifth, the
+   document. test/site-pages.test.ts keeps the four equal in both files. */
+
+.sx {
+  --ground: #1b1a1c;
+  --ink: #eeebe6;
+  --ink-2: #b0aba5;
+  --hair: rgba(238, 235, 230, 0.17);
+  --veil: #232124;
+  --accent: #7fd3e4;
+
+  /* the ground of everything a machine printed */
+  --pit: #121113;
+  /* one step up from the ground */
+  --rise: #211f21;
+  /* checked, and still open: a colour that always stands beside its word */
+  --ok: #71ccae;
+  --open: #e0b45c;
+
+  --gutter: clamp(20px, 4.4vw, 72px);
+  --bar: 68px;
+  --wide: 1500px;
+  --apart: clamp(72px, 9.5vw, 136px);
+  /* every page has one axis: what it is about on the left, what is said about it from 5/12 on */
+  --gap: clamp(20px, 3vw, 48px);
+  --axis: calc((100% - var(--gap)) * 5 / 12 + var(--gap));
+
+  /* The light. Six hues of one beam at half chroma, always as hard stripes: along an edge, a rule or a ray.
+     Never a gradient behind type and never the colour of type (docs/design/landing-refractions, 8.6). */
+  --p1: #a58ae0; --p2: #6f96d8; --p3: #5fc2d6; --p4: #71ccae; --p5: #e094c8; --p6: #d478b0;
+  /* The glass. A pane is struck at its top left corner, where the light goes in, and no top edge is level.
+     The world a page is in cuts it: ordered in Heaven, broken in Hell, crowned in Ultra, plain in Zero. */
+  --rim: rgba(238, 235, 230, 0.17);
+  --pane: polygon(26px 0, 100% 9px, 100% calc(100% - 11px), calc(100% - 11px) 100%, 0 100%, 0 26px);
+  --face: linear-gradient(118deg, transparent 0 31%, rgb(238 235 230 / 0.028) 0 38%, transparent 0 41%, rgb(238 235 230 / 0.018) 0 43.5%, transparent 0), #201e21;
+
+  position: relative;
+  min-height: 100svh;
+  display: flex;
+  flex-direction: column;
+  color: var(--ink);
+  background: var(--ground);
+  font-family: var(--sh-sans);
+  font-variation-settings: 'wdth' 100, 'wght' 420;
+  font-size: 17px;
+  line-height: 1.58;
+  overflow-x: clip;
+}
+/* made of the world's own hues, so every world makes them again */
+.sx, .sx [data-world] {
+  --split: linear-gradient(90deg, var(--p1) 0 16.6%, var(--p2) 0 33.3%, var(--p3) 0 50%, var(--p4) 0 66.6%, var(--p5) 0 83.3%, var(--p6) 0);
+  --edge: linear-gradient(135deg, var(--p1) 0 34px, var(--p2) 0 48px, var(--p3) 0 62px, var(--p4) 0 76px, var(--p5) 0 90px, var(--p6) 0 104px, var(--rim) 0);
+}
+.sx[data-world='zero'], .sx [data-world='zero'] { --ground: #050608; --ink: #e6edf1; --ink-2: #9db0b9; --hair: rgba(190, 220, 230, 0.18); --veil: rgba(7, 12, 15, 0.62); --accent: #37d6e0; --rise: #0b0f12; --pit: #030405; --p1: #d5e0e5; --p2: #b9c8cf; --p3: #9db0b9; --p4: #b9c8cf; --p5: #d5e0e5; --p6: #9db0b9; --rim: rgba(190, 220, 230, 0.24); --edge: linear-gradient(var(--rim), var(--rim)); --pane: polygon(5px 0, 100% 0, 100% calc(100% - 5px), calc(100% - 5px) 100%, 0 100%, 0 5px); --face: linear-gradient(#0a0e11, #0a0e11); }
+.sx[data-world='heaven'], .sx [data-world='heaven'] { --ground: #05060b; --ink: #eef2fb; --ink-2: #aab4c9; --hair: rgba(214, 226, 255, 0.2); --veil: rgba(8, 11, 24, 0.62); --accent: #7fdcff; --rise: #0a0d18; --pit: #03040a; --p1: #b79bf2; --p2: #7aa2f0; --p3: #62d3ea; --p4: #7be0c0; --p5: #f0a3d6; --p6: #e385bf; --rim: rgba(214, 226, 255, 0.22); --pane: polygon(26px 0, 100% 9px, 100% calc(100% - 11px), calc(100% - 11px) 100%, 0 100%, 0 26px); --face: linear-gradient(118deg, transparent 0 31%, rgb(214 226 255 / 0.035) 0 38%, transparent 0 41%, rgb(214 226 255 / 0.022) 0 43.5%, transparent 0), #0a0e1c; }
+.sx[data-world='hell'], .sx [data-world='hell'] { --ground: #f4f2ee; --ink: #111317; --ink-2: #474b55; --hair: rgba(17, 19, 23, 0.24); --veil: rgba(250, 249, 246, 0.72); --accent: #7a4408; --rise: #eae6de; --pit: #fbfaf7; --p1: #5a751f; --p2: #906927; --p3: #a4501f; --p4: #8e3351; --p5: #1f6b57; --p6: #2b6f87; --rim: rgba(17, 19, 23, 0.3); --pane: polygon(26px 0, 100% 9px, 100% 34%, calc(100% - 11px) 39%, 100% 44%, 100% calc(100% - 11px), calc(100% - 11px) 100%, 0 100%, 0 26px); --face: linear-gradient(118deg, transparent 0 31%, rgb(17 19 23 / 0.03) 0 38%, transparent 0 41%, rgb(17 19 23 / 0.02) 0 43.5%, transparent 0), #fbfaf7; }
+.sx[data-world='ultra'], .sx [data-world='ultra'] { --ground: #070503; --ink: #fff6e3; --ink-2: #cdbd9c; --hair: rgba(255, 220, 150, 0.24); --veil: rgba(18, 12, 4, 0.62); --accent: #ffc857; --rise: #120c05; --pit: #040301; --p1: #8a5514; --p2: #c08a34; --p3: #ffc857; --p4: #fff0bd; --p5: #ffc857; --p6: #c08a34; --rim: rgba(255, 220, 150, 0.26); --pane: polygon(26px 14px, 62% 0, 100% 14px, 100% calc(100% - 11px), calc(100% - 11px) 100%, 0 100%, 0 40px); --face: linear-gradient(118deg, transparent 0 31%, rgb(255 220 150 / 0.035) 0 38%, transparent 0 41%, rgb(255 220 150 / 0.022) 0 43.5%, transparent 0), #120c05; }
+
+html:has(.sx) { background: #1b1a1c; scrollbar-color: #4b484c #1b1a1c; }
+html:has(.sx[data-world='zero']) { background: #050608; }
+html:has(.sx[data-world='heaven']) { background: #05060b; }
+html:has(.sx[data-world='hell']) { background: #f4f2ee; scrollbar-color: #b7b2aa #f4f2ee; }
+html:has(.sx[data-world='ultra']) { background: #070503; }
+.sx ::selection { background: var(--ink); color: var(--ground); }
+.sx :focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
+.sx :is(main, section, h1, h2, h3, div)[tabindex='-1']:focus { outline: none; }
+.sx [id] { scroll-margin-top: calc(var(--bar) + 28px); }
+
+/* ------------------------------------------------------------------ type */
+.sx :is(h1, h2, h3, p, ul, ol, dl, dd, figure, fieldset) { margin: 0; padding: 0; }
+.sx :is(ul, ol) { list-style: none; }
+.sx fieldset { border: 0; min-width: 0; }
+.sx h1, .sx h2, .sx h3 { text-wrap: balance; }
+.sx h1 { font-variation-settings: 'wdth' 114, 'wght' 780; font-size: clamp(37px, 5vw, 74px); line-height: 1.01; letter-spacing: -0.026em; }
+.sx h2 { font-variation-settings: 'wdth' 111, 'wght' 740; font-size: clamp(26px, 2.6vw, 38px); line-height: 1.08; letter-spacing: -0.02em; }
+.sx h3 { font-variation-settings: 'wdth' 106, 'wght' 660; font-size: 19px; line-height: 1.3; letter-spacing: -0.006em; }
+.sx p { text-wrap: pretty; }
+.sx b, .sx strong { font-weight: inherit; font-variation-settings: 'wdth' 102, 'wght' 640; }
+.sx :is(code, pre) { font-family: var(--sh-mono); font-variation-settings: normal; font-size: 0.875em; font-variant-ligatures: none; }
+.sx a { color: inherit; }
+.sx :where(button) { color: inherit; font: inherit; font-variation-settings: inherit; }
+/* a heading of two sentences breaks between them */
+.sx h1 > span { display: block; }
+.sx-lede { max-width: 36em; font-size: clamp(18px, 1.5vw, 21px); line-height: 1.5; color: var(--ink-2); }
+.sx-dim { color: var(--ink-2); }
+.sx-small { font-size: 15px; line-height: 1.5; color: var(--ink-2); }
+
+/* ------------------------------------------------------------------- bar */
+.sx-skip { position: fixed; z-index: 60; left: var(--gutter); top: -90px; padding: 12px 18px; background: var(--ink); color: var(--ground) !important; }
+.sx-skip:focus { top: 12px; }
+
+.sx-bar { position: sticky; z-index: 40; top: 0; background: var(--ground); }
+.sx-bar::after { content: ''; position: absolute; inset: 100% 0 auto; height: 22px; pointer-events: none; background: linear-gradient(var(--ground), transparent); }
+/* over her stage it has no ground of its own */
+.sx-bar[data-over]:not([data-open]) { background: none; }
+.sx-bar[data-over]::after { content: none; }
+.sx-bar__in { height: var(--bar); max-width: var(--wide); margin: 0 auto; padding: 0 var(--gutter); display: flex; align-items: center; gap: clamp(16px, 2.2vw, 32px); }
+.sx-mark { display: inline-flex; align-items: center; gap: 11px; min-height: 44px; margin-right: auto; white-space: nowrap; font-variation-settings: 'wdth' 112, 'wght' 720; font-size: 16px; letter-spacing: -0.01em; }
+.sx-mark img { width: 28px; height: 28px; object-fit: contain; }
+.sx-mark:hover { color: var(--ink); }
+.sx-nav ul { display: flex; gap: clamp(16px, 2.2vw, 32px); }
+.sx-nav a { position: relative; display: flex; align-items: center; min-height: 44px; font-size: 15px; white-space: nowrap; color: var(--ink-2); }
+.sx-nav a:hover { color: var(--ink); }
+.sx-nav small { display: none; }
+/* the page in hand is marked the way the line marks its rung */
+.sx-nav a[aria-current] { color: var(--ink); }
+.sx-nav a[aria-current]::after { content: ''; position: absolute; left: 50%; bottom: 3px; width: 6px; height: 6px; margin-left: -3px; rotate: 45deg; background: var(--accent); }
+.sx-nav [data-menu], .sx-bar__menu { display: none; }
+
+/* --------------------------------------------------------------- actions */
+.sx-plate {
+  display: inline-flex; align-items: center; justify-content: center; gap: 12px; flex: none;
+  min-height: 52px; padding: 0 30px 0 22px; border: 0; cursor: pointer; white-space: nowrap;
+  background: var(--ink); color: var(--ground) !important;
+  font-family: var(--sh-sans); font-variation-settings: 'wdth' 106, 'wght' 660; font-size: 16px; line-height: 1.2;
+  clip-path: polygon(0 0, 100% 0, calc(100% - 13px) 100%, 0 100%);
+}
+.sx-plate:hover { background: var(--accent); }
+.sx-plate:focus-visible { clip-path: none; }
+.sx-plate--small { min-height: 44px; padding: 0 24px 0 16px; font-size: 14.5px; }
+.sx-plate[aria-current] { position: relative; background: var(--hair); color: var(--ink) !important; }
+.sx-plate[aria-current]::after { content: ''; position: absolute; left: 50%; bottom: 5px; width: 6px; height: 6px; margin-left: -6px; rotate: 45deg; background: var(--accent); }
+.sx-link { display: inline-block; text-decoration: underline; text-decoration-color: var(--hair); text-decoration-thickness: 1.5px; text-underline-offset: 5px; }
+.sx-link:hover { color: var(--accent); text-decoration-color: currentColor; }
+/* a word and the comma after it */
+.sx-keep { white-space: nowrap; }
+/* words with an exact version behind them; the gap to the tip belongs to the tip, so a pointer can cross it */
+.sx-exact { position: relative; display: inline-block; }
+.sx .sx-exact button { margin: -5px 0; padding: 5px 0; text-align: left; border: 0; background: none; cursor: help; text-decoration: underline dotted; text-decoration-color: currentColor; text-decoration-thickness: 1.5px; text-underline-offset: 5px; }
+.sx .sx-exact button:hover { color: var(--accent); }
+.sx-exact__tip { position: absolute; z-index: 30; left: 0; bottom: 100%; padding-bottom: 8px; }
+.sx-exact__tip:not([hidden]) { display: block; white-space: normal; width: max-content; max-width: calc(100vw - 24px); }
+.sx-exact__tip > span { display: block; padding: 7px 13px 8px; background: var(--ink); color: var(--ground); font-size: 14.5px; line-height: 1.35; font-variant-numeric: tabular-nums; }
+.sx-do { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 26px; }
+.sx-do .sx-link { padding: 9px 0; }
+
+.sx-cmd { display: flex; align-items: stretch; min-width: 0; border: 1px solid var(--hair); background: var(--pit); }
+.sx [data-world] .sx-cmd { background: var(--veil); }
+.sx-cmd code { flex: 1; min-width: 0; display: flex; gap: 11px; padding: 12px 16px; font-size: 14.5px; line-height: 1.5; }
+.sx-cmd code i { min-width: 1ch; font-style: normal; color: var(--accent); user-select: none; }
+.sx-cmd code > span { min-width: 0; overflow-wrap: anywhere; }
+.sx-cmd em { font-style: normal; color: var(--ink-2); }
+/* a flag, a name and what the visitor fills in go to the next line whole */
+.sx-cmd :is(.sx-whole, em) { display: inline-block; max-width: 100%; }
+.sx-cmd button { flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-width: 96px; min-height: 44px; padding: 0 14px; border: 0; border-left: 1px solid var(--hair); background: transparent; cursor: pointer; font-size: 14px; }
+.sx-cmd button:hover { background: var(--ink); color: var(--ground); }
+.sx-cmd button:focus-visible { outline-offset: -3px; }
+
+.sx-cmds { display: grid; width: 100%; }
+.sx-cmds .sx-cmd + .sx-cmd { border-top: 0; }
+.sx .spelled { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 15px; color: var(--ink-2); }
+.sx .spelled select { min-height: 32px; padding: 0 4px; border: 0; border-bottom: 1.5px solid var(--hair); background: var(--ground); color: var(--ink); font: inherit; font-variation-settings: inherit; cursor: pointer; }
+.sx .spelled select:hover { border-color: currentColor; }
+
+.sx .sx-switch { display: inline-flex; border: 1px solid var(--hair); }
+.sx-switch label { position: relative; cursor: pointer; }
+.sx-switch input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; }
+.sx-switch span { display: flex; align-items: center; min-height: 42px; padding: 0 16px; font-size: 14px; color: var(--ink-2); }
+.sx-switch label:hover span { color: var(--ink); }
+.sx-switch input:checked + span { background: var(--ink); color: var(--ground); }
+.sx-switch input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 3px; }
+
+/* ---------------------------------------------------------------- layout */
+.sx-main { flex: 1; width: 100%; }
+.sx-doc { width: 100%; max-width: var(--wide); margin: 0 auto; padding: clamp(34px, 4.6vw, 72px) var(--gutter) 0; }
+.sx-doc > * + section, .sx-doc > * + div { margin-top: var(--apart); }
+/* a page to come back to stands closer together than one to read */
+.sx-main:has(.type, .inst, .con) { --apart: clamp(56px, 6vw, 88px); }
+.sx-head { display: grid; gap: 20px; justify-items: start; }
+.sx-head h1 { max-width: 14em; }
+
+/* what a section is about, and beside it what a reader should know before reading it. The light comes in
+   from the edge of the window and stops at the first letter. */
+.sx-title { position: relative; display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 8px var(--gap); align-items: end; margin-bottom: clamp(20px, 2.4vw, 34px); }
+.sx-title::before { --in: calc(max(0px, (100vw - var(--wide)) / 2) + var(--gutter) - 16px); content: ''; position: absolute; right: calc(100% + 16px); top: calc(clamp(26px, 2.6vw, 38px) * 0.5); width: var(--in); height: 3px; background: var(--split); }
+
+/* ----------------------------------------------------------------- glass */
+.sx .pane { position: relative; isolation: isolate; }
+.sx .pane::before { content: ''; position: absolute; z-index: -2; inset: 0; background: var(--edge); clip-path: var(--pane); }
+.sx .pane::after { content: ''; position: absolute; z-index: -1; inset: 1.5px; background: var(--face); clip-path: var(--pane); }
+/* no light falls on this one */
+.sx .pane[data-unlit]::before { background: var(--rim); }
+
+/* ----------------------------------------------------------------- light */
+.sx :is(.light, .beam, .ray) path { stroke-width: 2; }
+.sx .light__one { stroke: var(--ink); }
+.sx .ray { position: relative; display: block; width: 60px; }
+.sx .ray::before { content: ''; position: absolute; inset: 0; }
+.sx .ray svg { position: relative; display: block; overflow: visible; }
+.sx .ray[data-part='one']::before { left: 28.5px; width: 2px; background: linear-gradient(transparent, var(--ink) 40px); }
+.sx .ray[data-part='all']::before, .sx .ray[data-part='split']::before { background: linear-gradient(90deg, transparent 6px, var(--p1) 0 8px, transparent 0 15px, var(--p2) 0 17px, transparent 0 24px, var(--p3) 0 26px, transparent 0 33px, var(--p4) 0 35px, transparent 0 42px, var(--p5) 0 44px, transparent 0 51px, var(--p6) 0 53px, transparent 0); }
+.sx .ray[data-part='split']::before { top: 150px; }
+.sx .ray[data-part='join']::before { top: 84px; left: 28.5px; width: 2px; background: linear-gradient(var(--ink), transparent); }
+
+/* a list of questions: a stack of thin slabs. Ask on the left, answer on the right, detail under the answer.
+   Each is struck at the same corner as a pane, and the one in hand takes the light there. */
+.sx-rows { display: grid; gap: 5px; }
+.sx :is(.sx-more, .slat) { --pane: polygon(14px 0, 100% 0, calc(100% - 15px) 100%, 0 100%, 0 14px); position: relative; isolation: isolate; background: var(--rim); clip-path: var(--pane); }
+.sx :is(.sx-more, .slat)::before { content: ''; position: absolute; z-index: -1; inset: 0; background: var(--edge); opacity: 0; transition: opacity 0.22s; }
+.sx :is(.sx-more:is(:hover, [open], :focus-within), .slat:is(:hover, :focus-visible, [data-lit]))::before { opacity: 1; }
+.sx :is(.sx-more, .slat)::after { content: ''; position: absolute; z-index: -1; inset: 1.5px; background: var(--face); clip-path: var(--pane); }
+.sx-more summary { position: relative; display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 4px var(--gap); align-items: baseline; padding: 19px 0 20px 22px; cursor: pointer; }
+.sx-more summary:focus-visible { outline-offset: -5px; }
+.sx :is(.sx-more, .sx-raw) summary { list-style: none; }
+.sx :is(.sx-more, .sx-raw) summary::-webkit-details-marker { display: none; }
+.sx-more__ask { font-variation-settings: 'wdth' 106, 'wght' 640; font-size: 18.5px; line-height: 1.35; letter-spacing: -0.004em; text-wrap: balance; }
+.sx-more__answer { padding-right: 64px; color: var(--ink-2); text-wrap: pretty; }
+.sx-under { flex: none; color: var(--ink-2); transition: rotate 0.2s cubic-bezier(0.16, 1, 0.3, 1); }
+.sx-more .sx-under { position: absolute; right: 26px; top: calc(50% - 8px); }
+.sx-more summary:hover :is(.sx-more__ask, .sx-under) { color: var(--accent); }
+.sx [open] > summary .sx-under { rotate: 180deg; }
+.sx-more[open] .sx-more__answer { color: var(--ink); }
+.sx-more__body { display: grid; gap: 14px; justify-items: start; margin-left: calc((100% - 22px - var(--gap)) * 5 / 12 + 22px + var(--gap)); padding: 8px 64px 32px 0; }
+.sx-more__body > p { max-width: 38em; color: var(--ink-2); }
+.sx-more__body > :is(.sx-cmd, ol, pre, table, dl) { width: 100%; }
+
+/* everything a program printed */
+.sx-print { margin: 0; padding: 16px 18px 18px; background: var(--pit); border: 1px solid var(--hair); font-size: 14px !important; line-height: 1.62; color: var(--ink-2); white-space: pre-wrap; overflow-wrap: anywhere; }
+.sx-print[tabindex] { overflow: auto; }
+.sx-print b { font-variation-settings: normal; font-weight: 500; color: var(--ink); }
+
+/* the original, in full, for whoever wants to check */
+.sx-raw summary { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; cursor: pointer; font-size: 15px; color: var(--ink-2); }
+.sx-raw summary:hover, .sx-raw summary:hover .sx-under { color: var(--accent); }
+.sx-raw .sx-print { margin-top: 8px; max-height: 420px; }
+.sx-raw > p { margin: 2px 0 12px; }
+
+/* --------------------------------------------------------------- narrower */
+@media (max-width: 900px) {
+  .sx { --bar: 58px; font-size: 16.5px; }
+  .sx h1 { font-size: clamp(31px, 8.9vw, 54px); }
+  .sx-mark { font-size: 15.5px; }
+  .sx-bar__menu { display: inline-flex; align-items: center; justify-content: center; min-width: 60px; min-height: 44px; margin-right: -10px; padding: 0 10px; border: 0; background: none; cursor: pointer; font-size: 15px; }
+  /* the menu is a table of contents, not a row of words */
+  .sx-nav { position: absolute; inset: 100% 0 auto; display: none; padding: 4px var(--gutter) 26px; background: var(--ground); border-bottom: 1px solid var(--hair); box-shadow: 0 30px 40px -20px rgb(0 0 0 / 0.6); max-height: calc(100dvh - var(--bar)); overflow: auto; }
+  .sx-bar[data-open] .sx-nav { display: block; }
+  .sx-bar[data-open]::after { content: none; }
+  .sx-nav ul { display: grid; gap: 0; }
+  .sx-nav [data-menu] { display: block; }
+  .sx-nav li + li { border-top: 1px solid var(--hair); }
+  .sx-nav a { display: grid; gap: 1px; padding: 13px 0 14px; white-space: normal; color: var(--ink); font-variation-settings: 'wdth' 106, 'wght' 620; font-size: 17.5px; }
+  .sx-nav small { display: block; font-variation-settings: 'wdth' 100, 'wght' 420; font-size: 14.5px; line-height: 1.4; color: var(--ink-2); }
+  .sx-nav a[aria-current]::after { left: auto; right: 4px; bottom: calc(50% - 3px); }
+
+  .sx-title { grid-template-columns: minmax(0, 1fr); }
+  .sx-more summary { grid-template-columns: minmax(0, 1fr); padding: 16px 52px 17px 17px; }
+  .sx-more .sx-under { right: 21px; }
+  .sx-more__answer { padding-right: 0; }
+  .sx-more__body { margin-left: 0; padding: 4px 22px 26px 17px; }
+}
+@media (max-width: 560px) {
+  /* the button keeps its name for a reader (aria-label) and gives its width to the command */
+  .sx-cmd code { padding: 12px 10px 12px 14px; }
+  .sx-cmd button { min-width: 50px; padding: 0; }
+  .sx-cmd button span { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sx *, .sx *::before, .sx *::after { transition: none !important; animation: none !important; }
+}
+@media (forced-colors: active) {
+  .sx-nav a[aria-current]::after, .sx-plate[aria-current]::after { forced-color-adjust: none; background: Highlight; }
+}

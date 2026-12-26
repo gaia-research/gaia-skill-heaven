@@ -38,7 +38,7 @@ export const SITE = {
   tagline: 'Stop installing skills. Start summoning them.',
   repoUrl: 'https://github.com/gaia-research/gaia-skill-heaven',
   issuesUrl: 'https://github.com/gaia-research/gaia-skill-heaven/issues',
-  /** The only machine-readable declaration is the plugin manifest (MIT); the repository carries no LICENSE file. */
+  /** LICENSE, and the plugin manifest. */
   licence: 'MIT',
 } as const;
 
@@ -278,26 +278,9 @@ export const LADDER_WIP =
 /* -------------------------------------------------------------------------
    Install & launch — real, working commands only.
 
-   Agent Plugins standardises the package layout, not one universal client
-   registration command. The portable installer is therefore the primary
-   route: it puts one plugin and one local marketplace on disk, prints both
-   paths, and leaves client configuration to the client. The examples below
-   are pinned compatibility checks, not a claim that these five clients are
-   the portability boundary.
-
-   Claude's public marketplace flow remains a tested compatibility route. It
-   is deliberately modelled separately from the harness-neutral installer so
-   the site does not teach a Claude-only flow as the universal one.
+   The steps for each harness are not here: the pages read them from the table
+   in @gaia-skill-heaven/status, the one the installer uses.
    ------------------------------------------------------------------------- */
-
-export interface ClientRegistration {
-  id: string;
-  name: string;
-  /** Version used by the pinned compatibility probe. */
-  testedVersion: string;
-  commands: readonly string[];
-  note: string;
-}
 
 const AGENT_PLUGIN_INSTALL_COMMAND =
   'curl -fsSL https://gaia-research.github.io/gaia-skill-heaven/install-agent-plugin.sh | sh';
@@ -305,86 +288,9 @@ const AGENT_PLUGIN_INSTALL_COMMAND =
 const AGENT_PLUGIN_INSTALL_COMMAND_PS1 =
   'irm https://gaia-research.github.io/gaia-skill-heaven/install-agent-plugin.ps1 | iex';
 
-const AGENT_PLUGIN_ROOT = '$HOME/.local/share/gaia-skill-heaven-agent-plugin';
-const AGENT_PLUGIN_MARKETPLACE = `${AGENT_PLUGIN_ROOT}/marketplace`;
-const AGENT_PLUGIN_DIRECTORY = `${AGENT_PLUGIN_MARKETPLACE}/plugins/skill-heaven`;
-
-/** Pinned client registration examples from plugins/skill-heaven/PROBE.md. */
-export const CLIENT_REGISTRATIONS: readonly ClientRegistration[] = [
-  {
-    id: 'codex',
-    name: 'Codex',
-    testedVersion: '0.146.0',
-    commands: [
-      `codex plugin marketplace add "${AGENT_PLUGIN_MARKETPLACE}"`,
-      'codex plugin add skill-heaven@gaia-skill-heaven',
-    ],
-    note: 'Registers the installed marketplace, then enables the plugin.',
-  },
-  {
-    id: 'grok',
-    name: 'Grok',
-    testedVersion: '1.0.5',
-    commands: [`grok plugin install "${AGENT_PLUGIN_DIRECTORY}" --trust`],
-    note: 'Loads the installed plugin directory with explicit trust.',
-  },
-  {
-    id: 'hermes',
-    name: 'Hermes',
-    testedVersion: '0.20.0',
-    commands: [
-      `hermes plugins install "file://${AGENT_PLUGIN_DIRECTORY}" --enable`,
-    ],
-    note: 'Installs the local Git-backed plugin artifact and enables it.',
-  },
-  {
-    id: 'pi',
-    name: 'Pi',
-    testedVersion: '0.84.2',
-    commands: [`pi install "${AGENT_PLUGIN_DIRECTORY}" --approve`],
-    note: 'Loads the Pi adapter from the installed plugin directory.',
-  },
-];
-
 export const INSTALL = {
-  /** Primary — one portable package, with client registration kept explicit. */
-  agentPlugin: {
-    command: AGENT_PLUGIN_INSTALL_COMMAND,
-    marketplaceDirectory: AGENT_PLUGIN_MARKETPLACE,
-    pluginDirectory: AGENT_PLUGIN_DIRECTORY,
-    note:
-      'Primary path. Installs one portable Agent Plugin and a local marketplace, then prints both directories. Any Agent Plugins client can load the installed plugin directory; client registration stays explicit because the standard defines the package, not one universal install command.',
-    clientNote:
-      'The pinned examples below show tested client registration. They are compatibility evidence, not the boundary of supported Agent Plugins clients.',
-    clients: CLIENT_REGISTRATIONS,
-  },
-  /** PowerShell equivalent of the Agent Plugin installer. */
-  agentPluginPs1: {
-    command: AGENT_PLUGIN_INSTALL_COMMAND_PS1,
-    note: 'Windows path. Same portable Agent Plugin, installed via PowerShell.',
-  },
-  /** Compatibility alias retained for existing install panels. */
-  plugin: [AGENT_PLUGIN_INSTALL_COMMAND] as const,
-  pluginNote:
-    'Primary path. Installs one portable Agent Plugin and a local marketplace, then prints both directories. Point any Agent Plugins client at the printed plugin directory and use that client’s own registration command.',
-  /** Tested Claude Code compatibility — a client route, not the universal install. */
-  claudeMarketplace: {
-    testedVersion: '2.1.357',
-    commands: [
-      '/plugin marketplace add gaia-research/gaia-skill-heaven',
-      '/plugin install skill-heaven@gaia-skill-heaven',
-    ] as const,
-    note:
-      'Tested on Claude Code 2.1.357 from a clean install (see the production page). This client-owned route is available; it is not the harness-neutral Agent Plugin installer.',
-  },
-  /** Optional — the standalone source-built launcher doors. */
+  /** Optional: the standalone source-built launcher doors. */
   sh: 'curl -fsSL https://gaia-research.github.io/gaia-skill-heaven/install.sh | sh',
-  shNote:
-    'Secondary path. Installs the standalone *-zero launcher doors independently of the plugin. It never installs a harness; use it when you want to start a clean launcher from a shell.',
-  /** PowerShell equivalent of the launcher-only installer. */
-  shPs1: 'irm https://gaia-research.github.io/gaia-skill-heaven/install.ps1 | iex',
-  shPs1Note: 'Windows path. Installs the standalone *-zero launcher doors via PowerShell.',
-  uninstall: '$HOME/.local/share/gaia-skill-heaven/uninstall.sh',
   uninstallPs1: '$env:LOCALAPPDATA\\gaia-skill-heaven\\uninstall.ps1',
 } as const;
 
@@ -439,13 +345,14 @@ export const DOSES = {
   doorCost: 515,
   note: 'Two numbers, never averaged — the floor you can prove, and the floor you actually ship.',
   /**
-   * These are HISTORICAL measurements: Claude Code 2.1.216, 2026-07-24, taken
-   * before the bundled summon MCP server was admitted to the product floor
-   * (#143). The shipped floor now carries exactly one MCP server whose tool
-   * schema is not priced here. Say so wherever the numbers appear.
+   * These are HISTORICAL measurements, taken before the bundled summon MCP server
+   * was admitted to the product floor (#143). The shipped floor now carries exactly
+   * one MCP server whose tool schema is not priced here. Say so wherever the numbers
+   * appear. The version is the record's own (gaia-research claim index, C1): a page keeps it behind a tooltip.
    */
+  measuredOn: { claude: '2.1.216', date: '2026-07-24' },
   scope:
-    'Measured on Claude Code 2.1.216 (2026-07-24), before the bundled summon MCP server was admitted to the product floor. The shipped floor now adds that one server; its dose is not re-priced here.',
+    'Measured on Claude Code (2026-07-24), before the bundled summon MCP server was admitted to the product floor. The shipped floor now adds that one server; its dose is not re-priced here.',
 } as const;
 
 /* -------------------------------------------------------------------------

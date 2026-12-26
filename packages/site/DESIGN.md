@@ -1,20 +1,25 @@
 # DESIGN.md — the Skill Heaven site
 
 Written from the built world, not ahead of it. The front page has a visual
-system of its own; the document and the pages behind it share the older one:
+system of its own. The pages behind it are one family: each opens on her stage,
+shot from another side, and goes on in a document cut from the same glass.
 
-| Route | Surface | Register |
+| Route | Question it answers | Register |
 |---|---|---|
-| `/` | **The front page** — one fall through the seven readings | her painting, one quick cut, an operable cover; then six scenes down to the door, and the open sky behind it |
-| `/landing` | **The document** | scannable; numbered sections, ledger density |
-| `/instrument` | **The instrument** — the sampler | secondary; operate the line |
-| `/live` | **The production update** — what shipped, the clean-install receipt, what stays provisional | ledger; one column of proof per claim |
-| `/start` | **Install** — harness first, then that harness's exact path, what changes, update, remove | operate; one decision, then steps |
-| `/console` | **The prototype** — every status / Lens / receipt / Ultra state, rendered by the real model from FIXTURE data | specimen sheet; dense, labelled |
+| `/` | What is this? | **the front page**: one fall through the seven readings; her painting, one quick cut, an operable cover, then six scenes down to the door |
+| `/how` | How does it work? | SUMMON: a crystal over her open hand, then one recorded summon as a beam of light, the doubts, four panes |
+| `/modes` | Narrow it down, or go wide? | ZERO, CONVERGE, EXPLORE, ULTRA: the whole page stands in the world of the mode; four panes to choose from, the line, what really happened |
+| `/start` | How do I install it? | a door that stands open a crack: your agent, its steps, and the first command in one view |
+| `/commands` | What do I type? | a slash as tall as the window, her blade across it, and the commands on the glass of their modes |
+| `/tested` | How do you know? | TESTED: a crystal held up to the light; lit glass for what was checked, empty frames for what nobody has shown |
+| `/console` | Do I want the console? | her eyes: she looks back; the answer first, one labelled example |
+| `/gaia` | Who is she, and what else is there? | LUCY: a portrait, the same face in four states, two closed doors, one light with three names |
+| `/console/states` | (for reviewers) | specimen sheet: every console state, from fixtures, labelled |
 
-The old `/hero-a` and `/hero-b` review routes are gone (`main.tsx` routes
-anything unknown back to `/`), but `styles/tokens.css` is still imported at the
-entry — see the collision note at the end.
+`/landing`, `/live` and `/instrument` were pages once. They lead to the page that
+answers the same question now (`src/site/forward.ts`); the front page still opens
+the first of them by name. An unknown address gets a page of its own that says so
+and lists what there is.
 
 ## The front page (`/`) — the fall
 
@@ -187,10 +192,165 @@ The bar has no ground of its own until type runs under it.
 - frame two scenes alike, or let a bar suggest a comparison the figures do not
   make: doses share one track
 
-## The older world: the document and the pages behind it
+## The pages behind the front page
 
-Ported from the approved Claude Design comp. Two pegs own two halves of the
-palette and conflating them was the original mistake.
+`src/site/` is what they share, `src/pages/` and `src/surfaces/{Start,Console}.tsx`
+are the pages. Everything is scoped under `.sx`, and no class shares its name with one
+of the front page's (a test says so): that stylesheet stays loaded.
+
+**The idea.** She never leaves. That is *Prism Stage*, the direction the founder chose on
+2026-11-18 (`docs/design/landing-refractions/DESIGN-BRIEF.md`). Every page opens on her
+stage in a shot of its own, her blade cuts the picture into the document, and the document
+is made of the same glass. The first version of these pages was a plain bench
+under the poster; the founder sent it back on 2026-12-26: "design wise, which is the main
+thing, we lost a lot".
+
+What the words do has not changed. A page answers one question, says the answer in its
+first line, and lets a reader open more. Nothing a reader needs is behind a closed row, and
+nothing behind one is news: a closed row already shows its short answer.
+
+### The stage
+
+`Scene` (`site/Scene.tsx`): a picture from edge to edge under a bar without a ground of its
+own, what the page says first on top of it, and a slanted **cut** into the document with a
+line of split light along it. The cut always rises to the right, like the slash.
+
+- The pictures are **shot, not drawn**. `site/shots.ts` says where the camera stands, which
+  state she is in and which word is behind her; `node scripts/shoot.mjs` loads the front page's
+  own stage, lets it come to rest and keeps what is on the canvas. Two shapes, wide and tall.
+  To change a picture, change its line and shoot again. Never edit a file in `assets/shots`.
+- The word behind her is the page's verb or name, in Anton, whole and never cropped. Zero's
+  door, the slash and her eyes need none.
+- The side that carries type keeps its ground. Her face is never covered: the panes on
+  `/modes` stop before it at every width.
+- **Loose glass** hangs on the cut, nearer than she is, and drifts a little as the page
+  moves. Heaven's shards are the approved ones. Hell borrows them, turned over. Ultra has its
+  own. **Zero has none**, and no prism either.
+- On a phone she comes first, and her ground rises under the type. Where a visitor came for a
+  task (Install, Commands) the picture is short.
+
+### The light means something
+
+A session is a beam of light, and a skill is the crystal it passes through (`site/Light.tsx`).
+Split light is never decoration on its own:
+
+| Where | What the light does |
+|---|---|
+| `/how`, beside the recorded summon | white, until the skill arrives; six colours while it is there; white again after |
+| Zero | one line, left alone |
+| Heaven | six rays close in. Beside the recorded talk they don't quite meet, because the talk doesn't end |
+| Hell | one ray goes in, six come out |
+| Ultra | both. The plan's three parts share one beam, turned by the step each part names |
+| `/gaia`, the work | one beam, a prism, three names |
+
+The six hues run at half chroma in the document and brighter on her stage, as hard stripes:
+along an edge, a rule or a ray. Never a gradient behind type, and never the colour of type.
+
+### The glass
+
+Three cuts of one material, all in `site/site.css`:
+
+- a **pane** (`.pane`): struck at its top left corner, where the light goes in, and no top edge
+  is level. `data-unlit` keeps the light out: what was not checked, what is not in hand.
+- a **slab** (`.sx-more`, `.slat`): one row of a stack, slanted at its right end. The one in hand
+  takes the light.
+- a **plate** (`.sx-plate`): the one filled action, slanted at 13px, as on the front page.
+
+The world a page or a pane is in cuts its glass: plain in Zero, ordered in Heaven, broken in
+Hell (a notch in the right edge), crowned in Ultra. Frames without glass in them mean that
+nobody has shown it (`/tested`). Nothing is rounded.
+
+### The ground and the four worlds
+
+Six colours make a world, the same six as on the front page: `--ground --ink --ink-2
+--hair --veil --accent`. A test keeps the four equal in `site/site.css` and
+`front/front.css`. The document stands on washed charcoal `#1b1a1c` with bone ink
+`#eeebe6`, never on black, so it reads as print against her stage. On `/modes` the whole
+page, bar and foot included, stands in the world of the mode.
+
+`--ok` (mint) says checked and `--open` (amber) says not proven or not real, always beside
+their word. `--pit` is the ground of what a program printed, where that is not a pane.
+
+### Type
+
+Archivo, wide for headings (`wdth 114 / wght 780` for a page's one `h1`, `111 / 740`
+for `h2`), plain for text at 17px. A heading of two sentences breaks between them. A section's
+heading has the light coming in from the edge of the window up to its first letter. Mono
+is for what somebody types or a program printed, and for nothing else: no mono labels,
+no small capitals, no section numbers, no word above a heading. Anton is on her stage and in
+the foot.
+
+### What repeats
+
+- **The frame** (`Shell`): the bar in the front page's own measures, four pages and one
+  filled action. On a phone the menu is a table of contents with a line about each page,
+  Lucy's and the console's too, not a row of words.
+- **The foot** (`Foot`): every page once, a band of split light, and the name of the house set
+  over the outline of the other one. On `/modes` the mode in hand stands on top. The brief of
+  November already called the foot non-negotiable, and when these pages first came without one
+  the founder asked for it back: "I also need a stylized footer like before".
+- **A row** (`More`): question, short answer, a chevron. One open at a time per page.
+  Never a row inside a row. The chevron has no stem: the front page's stemmed arrow means
+  "fall".
+- **A command** (`Cmd`): what to type, and a button that takes it. The short name, always:
+  `/summon`, `$summon` (`site/spell.ts`). On the agents that know a pasted command only by its
+  full name, the button hands that over. What is the visitor's own to fill in is shown dimmer
+  and is not copied. If copying is not allowed, the text is selected and the page says why.
+- **A choice of two** (`Switch`), and **the choice of agent** (`HarnessPick`,
+  `Spelled`). Chosen once, it holds for the visit, in the address and in memory.
+  Nothing about it is stored.
+- **The visitor's own system** (`useSystem`): folders, variables and commands are spelled
+  the way the machine in hand spells them. The first guess can be changed where it matters.
+- **A place** (`?at=remove`): an address inside a page. It opens the row and shows it.
+- **Coming back** (`arrival.ts`): Back, Forward and a reload return to the spot, with the
+  answers open that were open. The site keeps this itself, in the tab, under a mark of each
+  history entry. A link and a typed address open at the top. The front page is asked
+  nothing: it opens where it wants to.
+- The **diamond** marks where you are: in the bar and on the line.
+
+### Motion
+
+She cuts the page once as it opens. A change of mode is a cut too: the new picture opens along
+the blade in 420ms, with the old one still underneath. The light beside the summon goes down as
+fast as the reader does, where the browser can tie the two. With less motion asked for,
+everything is simply there.
+
+### Limits
+
+- A page as opened: about three screens on a desktop, six on a phone, one thing to
+  decide first. How it works is the longest of them, and Install the shortest.
+- One fact has one page. Others link to it.
+- Demonstrations come from `src/data/runs.json`, recorded from the shipped engine by
+  `scripts/capture-runs.mjs`. Heaven and Hell are shown answering one and the same sentence, in
+  two live sessions quoted word for word (`src/pages/live.ts`): the first recording of each, not
+  the best one. The page says what was recorded and what was written.
+- Fixture data appears on `/console` and `/console/states` only, labelled where it
+  stands.
+- No page types a version (PRODUCT.md, Versions). The exact version behind "a live test"
+  is a tooltip on dotted words: hover, focus or tap shows it, Escape puts it away, and the
+  sentence is complete without it (`Exact`, `src/site/parts.tsx`).
+
+### Do not
+
+- let a style reach outside `.sx`, or name a class the front page has: a sheet that a page
+  brought along is still loaded when the visitor returns there, and the other way round
+- mirror, recolour or redraw her, or generate a picture for a page: aim the camera instead
+- print the full name of a command (`/skill-heaven:summon`). It is said once, on `/commands`,
+  where a command isn't found
+- type a command into a page: it comes from the compat table
+- light a pane that has nothing to say, or run a coloured stripe down the side of a box
+- show which version of an agent was tested, or type any version at all
+- frame the modes as "who picks the skill" (PRODUCT.md, The frame)
+- add a page for something that is a row, or a row for something that is a sentence
+- link the manga or the wiki, or write their addresses down, before their release is
+  authorised (`VITE_GAIA_MANGA_URL`, `VITE_GAIA_WIKI_URL` open them in a build)
+
+## The previous poster's palette
+
+Ported from the approved Claude Design comp, and still what `styles/system.css`
+declares at `:root`. The previous poster and the console's state sheet are drawn
+with it. Two pegs own two halves of the palette and conflating them was the original
+mistake.
 
 **The ground is washed charcoal `#1b1a1c`, never black.** A warm, desaturated
 grey-brown that behaves like printed ink on uncoated stock. It is the reason the
@@ -217,9 +377,8 @@ prism     #a58ae0 violet  primary, interactive
           #e094c8 rose    the explore lane
           #d478b0 magenta edge
 surface   #5fc2d6 zero · #6f96d8 heaven · #e094c8 hell · #d9b25c ultra
-          (these are the calm DOCUMENT hues for /landing + /instrument;
-           the animated hero motif below treats each surface as a full
-           band, not a single hue)
+          (the calm hues of the state sheet; the poster below treats each
+           surface as a full band, not a single hue)
 hell      #efece7 paper · #171618 ink · rgba(23,22,24,.16) line
 house     #38bdf8 research · #fbbf24 tree   (hairlines and links only)
 ```
@@ -244,13 +403,10 @@ above on purpose: the poster is operated, the document is read.
 
 Two rules that are easy to break:
 
-- **The spectrum appears as split light, never as a fill** — on every surface.
-  The 56px 2px rule under a section number or a selected direction plate, the
-  footer band, the section marker, and the hero's state word all carry the
-  palette as split light or a plain fill. Never a gradient background, never
-  gradient body text.
-- **Hell is the inverted palette, and it carries no UI red.** The Hell *page*
-  is the document inverted (paper + ink flip) and the Hell palette is the prism
+- **The spectrum appears as split light, never as a fill.** Never a gradient
+  background, never gradient body text.
+- **Hell is the inverted palette, and it carries no UI red.** The poster's Hell is
+  the page inverted (paper + ink flip) and the Hell palette is the prism
   inverted; its only red is the figure's single tear (canon). The impact frame
   lands because the whole page flips; the character art needs no correction
   because the Hell master is *itself* a full RGB inversion — the page flips and
@@ -260,30 +416,17 @@ Two rules that are easy to break:
 charcoal and 2.7:1 on paper it fails the 4.5:1 body floor. Both surfaces use
 `dim` for the smallest labels and reserve `faint` for rules.
 
-## Type
+## Type files
 
 Self-hosted latin subsets in `src/assets/fonts/` — never a font CDN. An external
 stylesheet host is a third-party runtime dependency that blocks first paint and
 fails closed on restricted networks, and the fallback stack is not the design.
 
-- **Anton** — the condensed heavy display. Two moments only: the hero's state
-  word and the footer wordmark. It ships **weight 400 only**, so anything that
-  inherits a bolder weight must reset it — an `h1` inheriting 700 makes the
-  browser synthesise bold, which clogs the counters and stops it reading as
-  Anton at all. `.hx__state` carries `font-weight: 400; font-synthesis-weight: none`.
-- **Archivo (variable width)** — display and UI, pushed **wide** to match the
-  peg's expanded bowls: headline `wdth 112 / wght 800`, section h2 `wdth 108`,
-  labels `wdth 106`.
-- **JetBrains Mono** — everything a developer would type or read as data:
-  commands, doses, status chips, section numbers, nav, annotations. 9–13px,
-  tracking .12–.24em.
-
-Floor: **10px mono for HUD labels, 13px body. Nothing smaller.**
-
-Two structural borrows: **registration marks** (a hairline cross, two 9px
-circles, a rotated `PLATE NO. 001`) and **outline as a second voice** — the
-footer's `SKILL HELL` as a 1.5px `-webkit-text-stroke` offset behind the solid
-`SKILL HEAVEN`. It reads far better than a low-opacity fill.
+- **Anton**, the condensed heavy display. It ships **weight 400 only**, so anything
+  that inherits a bolder weight must reset it: an `h1` inheriting 700 makes the
+  browser synthesise bold, which clogs the counters.
+- **Archivo (variable width)**, display and text.
+- **JetBrains Mono**, what a developer types or a program printed.
 
 ## The previous poster — Hero A (`?cover=gold`)
 
@@ -294,7 +437,7 @@ monumental, ending on the **one line** (N13): a single ladder
 contiguous bands. Selecting any rung frontloads the slice/glitch impact and
 repaints the page to that band's motif (see the four bands above); the CTA
 rewrites and glitches into existence on every switch. A persistent
-`Skip · Enter the door` control routes to the document. Ultra is rendered as
+`Skip · Enter the door` control leads to `/landing`, and so to How it works. Ultra is rendered as
 the seventh, crown rung — the word reads **SKILL ULTRA**, gold with a red
 edge, never "Skill Hell Ultra".
 
@@ -327,10 +470,9 @@ only a band change earns an impact frame. The flank CTA plates are feathered
 (`box-shadow` in the band ground at 90%) so they dissolve into the room
 instead of cutting rectangles through its light.
 
-### The poster's and the document's entrance
+### The poster's entrance
 
-Before the poster, and before the document when a visit starts there, a
-full-screen entrance holds the page while the live figure downloads (`src/lucy-scene/entrance/`). It is the hero's own halo: a 1.5px bone
+Before the poster, a full-screen entrance holds the page while the live figure downloads (`src/lucy-scene/entrance/`). It is the hero's own halo: a 1.5px bone
 ring whose arc closes **by bytes**, its leading edge carrying the spectrum as
 four adjacent split-light stripes (never a gradient fill). Four ticks on the
 ring are the four worlds (west zero, north heaven, east hell, south ultra) and
@@ -344,141 +486,17 @@ fades.
 Rules: the Skip plate (`SKIP · ENTER NOW → still figure`) is on screen from
 the first frame and is the first tab stop; it opens the page with the v5
 masters and no second figure ever shows. The copy never names the character.
-On a warm cache the entrance never paints. Owner's pick from the three-concept
-campaign of 2026-11-04 (`docs/evidence/loader-campaign/`, untracked).
-
-## The instrument (`/instrument`) — the sampler
-
-**Thesis: a surface you operate, not one you watch.** Kept as a secondary
-explore page so a visitor can work the surfaces and decide which to pick. It
-looks strong on desktop but lacks Hero A's animated feel, which is why it is
-no longer the front door.
-
-**The instrument renders the one line.** The rung is the only state and the
-band is *read* from it, so the four direction plates are a shortcut to where a
-band opens — never a second control. The ladder is always on screen, all seven
-rungs, with each rung carrying its band's colour on a 2px edge; `zero` and
-`ultra` are positions **on** the line, not surfaces that lack one. The impact
-frame fires on a **band crossing**, not on every step: `low → med` stays inside
-Heaven and repaints nothing, `med → high` cuts.
-
-> The earlier two-dial model (a direction, plus a *per-direction* rung) is
-> retired. It let the page hold a Heaven position and a Hell position at once,
-> which a session cannot do, and it hid the ladder on the two bands that hold a
-> single rung instead of showing where they sit.
-
-Composition: nav → registration row (a **state index**, not an eyebrow) →
-`SKILL` + the state word in Anton → command and role → blurb → the command line,
-which rewrites live off the instrument → the filled CTA plus a ghost CTA → the
-portable plugin install string. The approved character master for the active
-state anchors the right column, bottom-aligned.
-
-The instrument band closes the viewport: a thesis caption, four direction plates
-(`/skill-zero` · `/skill-heaven` · `/skill-hell` · `/skill-ultra`), and the
-`zero…max` ladder under a **skill entropy** gauge. The gauge reads out the
-current rung's **direction** and its **position along the band** — never a
-count. The earlier slot strip (five pips, "how many skills per gap") is
-retired along with the count model itself.
-
-**The two surfaces with no ladder render its absence as content** rather than
-hiding the control — Zero states that `/summon` is the floor, Ultra states that
-the controller decides. That is the clearest thing on the page about what Ultra
-*is*.
-
-**Signature interaction.** Selecting a direction fires the impact frame, and the
-explore direction inverts the whole page to paper.
-
-Layout stability is load-bearing here: the gauge column reserves one height
-across all four states and the blurb reserves its tallest line count, because
-otherwise clicking a direction plate relocates the plate you just clicked.
-
-## The document — `/landing` · Lucia Refractions (draft, PR #268)
-
-> **Draft register, pending founder review.** Design of record:
-> `docs/design/landing-refractions/DESIGN-BRIEF.md` (Study A, "Prism Stage",
-> founder ruling D-01). Everything in this section describes the draft; the
-> previous wireframe register is the fallback if the PR does not land.
-
-**Lucy is the heroine and the page is her instrument.** The document keeps its
-job (scannable, numbered, every install path and the terminal intact), but it
-is built from glass that her state cuts.
-
-- **The stage** (`surfaces/refractions/LucyStage.tsx`). At ≥1180px a fixed
-  stage on the right (40vw, 440–720px) hosts the hero's own `LucyAtmosphere`,
-  the hero's band grounds and the approved v5 master for the current state.
-  The document narrows so it ends over the stage's solid charcoal feather and
-  never prints text on Hell's paper. Below 1180px she opens the page as a
-  full-bleed plate. The stage steps aside (opacity, then hidden) when the
-  closing triptych or the footer is in view, so she is never shown twice.
-- **Lucy is alive on the desktop stage** (founder ruling D-07: "Rive supersedes
-  masters, create both and ill decide the interaction"). The hero's own
-  `LucyRiveFigure` runs inside the stage's figure box with the hero's per-state
-  treatment; while she is live no master shows. The masters remain the phone
-  plate, the reduced-motion path, the fallback when Rive cannot run, and
-  `?lucy=static`. A cut animates the figure in place (Web Animations), so the
-  rig is never remounted and owns its own transition; the scene root wraps the
-  figure, so she pauses whenever the stage steps aside.
-- **One Lucy per visit** (founder, 2026-11-18: "Lucy Rive default, but if user
-  skipped rive assets loading page (should show up once someone goes to the
-  site) then static. Similar behavior to the home page. Nothing shoud be loaded
-  twice."). The entrance shows once per page load, on whichever page the
-  visitor reaches first (`/` or `/landing`, desktop). Its outcome holds for the
-  visit (`src/lucy-scene/session.ts`): live means later pages go live without
-  it; Skip means the masters everywhere. The figure's bytes are fetched once
-  and shared between pages (`src/lucy-scene/rive/sharedFetch.ts`); a Skip stops
-  any download still in flight; while she is live no master is fetched.
-- **One state, many hands.** `data-lucy` on the root is cast by the hero
-  handoff (`?tab=`, or `?section=doors` → Zero), a sampler tab (click only,
-  never the auto-run), a rung, a direction card, and her own switch. The
-  last explicit choice wins. Casting from elsewhere moves the ladder to where
-  that band opens (`zero · low · high · ultra`), so the page never holds two
-  positions at once. The terminal's logic is untouched; the cast happens beside it.
-- **The shard grammar** (`surfaces/refractions/refractions.css`). Panels paint
-  their glass on two pseudo layers (edge, then face) instead of clipping the
-  host, because a clip would also clip the tooltips inside them. Her state
-  re-cuts every pane on the same frame: **Zero** plain (4px bevel, hairline, no
-  prism), **Heaven** ordered (struck corner, one shared rake), **Hell**
-  fractured (a notch in the right edge, the prism inverted), **Ultra** crowned
-  (the top edge peaks at 62%, gold with a red leading line). Tabs, rungs,
-  chips and the solid action are blades with one kissaki cut.
-- **Tear geometry.** In Hell and Ultra the §04 state cards and the dose readout
-  end in a tapering drip, drawn in the state's ink. The tear itself is never
-  multiplied or recoloured. The `?tear=1` leader (one red hairline from her
-  real tear) is a founder-gated preview, off by default (D-03).
-- **Light.** Split light stays on bevels and rules, never a fill. The page
-  carries one faint sheen every 12s in Heaven and Ultra; a cut fires the impact
-  frame on the stage only, plus one streak at ribbon height. No flare or glow is
-  ever attached to her eyes (owner ruling, gaia-research/lucy).
-- **Her reflection** sits in the terminal case's top-right glass: the same
-  master, never mirrored, never inverted by CSS.
-- **§05 is the three-name signature**: one beam enters a prism and leaves as
-  *Gaia Skill Tree — the record*, *Gaia Research — the laboratory*,
-  *Gaia Skill Heaven — the runtime*.
-- **Anton** gains no new moment: the stage's outline word is the hero's own
-  state word, continued as the seam, and it fades once the arrival scrolls away.
-
-| § | Name |
-|---|---|
-| — | Arrival — the seam: her stage beside the headline; compact LIVE chip; dose readout as a glass instrument |
-| 01 | Install in your harness — portable plugin first, Claude compatibility flow, standalone launcher secondary |
-| 02 | Demo — "Watch it run."; the third install copy as a one-line disclosure (D-04, ruled); the terminal in a glass case |
-| 03 | Skills live in your session — unchanged behaviour and copy; glass only |
-| 04 | Heaven or Hell? — the peak: a rung re-casts her and re-cuts the page; Ultra says "provisioned · supervised run to come" |
-| 05 | Three names, one Gaia |
-| — | Closing triptych (tall shards), then the footer, byte-identical |
-
-**§03 is still the strongest section and must not be weakened.** The argument
-lands because the reader causes the mutation and then watches `git status`
-refuse to notice. The redesign only changes its glass.
+On a warm cache the entrance never paints. Owner's pick of 2026-11-04 from three
+concepts, whose files were never committed.
 
 ## The impact frame
 
-One shared mechanic, same numbers on both surfaces:
+The previous poster's cut:
 
 - `46ms`, `steps(3, end)`, shear plus translate, **max 8px** displacement.
 - Hard invert on the same frame: `#1b1a1c → #efece7`, `#eeebe6 → #171618`.
-- **The front page and the previous poster own the full-page invert.** On the landing page it is scoped to
-  the terminal panel, because the reader is mid-document.
+- **The front page and the previous poster own the full-page invert.** Behind them a
+  change of world stays inside its window.
 - Nothing eases. Transitions are linear so the flip reads as a **cut, not a
   fade**.
 
@@ -491,10 +509,11 @@ and state icons under `identity/`.
 Canon that is not negotiable:
 
 - **Zero carries no wings.** Never composite a wing or shard asset behind it.
-- **Hell is a full RGB inversion of Heaven** — never colour-corrected back,
-  never inverted a second time by a CSS filter.
+- **Hell is a full RGB inversion of Heaven**, never colour-corrected back. The v4 and
+  v5 masters are delivered inverted and take no CSS filter; the v6 painting is delivered
+  as the negative of what is shown and takes exactly one (`invert(1)`).
 - Sets A, B and C are all owner-approved; do not collapse them to one. The
-  hero and landing default to set A.
+  previous poster defaults to set A.
 - The katana pack is the one alpha-certified family. The character masters carry
   uncertified mattes, so prefer them composited on a dark ground over hard
   cutout use.
@@ -517,30 +536,29 @@ Canon that is not negotiable:
   table — the denial implies the thing.
 - **Skill Zero subtracts; Skill Heaven converges.** Never attribute stripping,
   evicting, or subtracting to Heaven.
-- **Install hierarchy is visible and honest.** Show the portable
-  `install-agent-plugin.sh` package first, then explain that each Agent Plugins
-  client owns registration, enablement, updates, and cache behavior. Keep
-  Claude's two-line marketplace flow as tested compatibility, show
-  `install.sh` as the secondary standalone launcher route, and do not make the
-  five pinned harness examples a support boundary. There is no `npx` path and
-  no `skill-heaven.dev`.
-- No fabricated logos, pricing, testimonials, or counts. `19,661` · `20,176` ·
-  `28,379` · `−28.9%` · `+515 tok` are the real measured figures. The entropy
-  curve and the Heaven/Hell stamps are **not built** — never rendered as
-  results.
-- **Two statuses, never conflated.** Skill Heaven the *tool* is **LIVE** (a mint
-  `LIVE` chip in the chrome and footer, linking to `/live`). The *research* is
-  **PROVISIONAL** where the evidence says so (an amber `PROVISIONAL` chip on rung
-  meaning, band openings and anything gated on behavioural evidence). Do not
-  delete a PROVISIONAL marker because the tool shipped, and do not put a WIP
-  marker on something because the research is open. The ladder cards are LIVE;
-  the ladder's *meaning* is PROVISIONAL.
+- **The install page is about the visitor's own agent.** It asks which one, preselects
+  none, and prints that agent's steps from the compat table: two published lines typed
+  inside Claude Code, one command for the others that stages the package and registers
+  it, with the same steps by hand in a row below. The launchers are a separate, optional
+  install. The six named agents are what was checked, not a support boundary. There is no
+  `npx` path and no `skill-heaven.dev`.
+- No fabricated logos, pricing, testimonials, or counts. `19,661` and `20,176` tokens
+  (and `+515` between them) have ledger records. `28,379`, and the `−28.9%` that rests on
+  it, have **none** (gaia-research claim index, C3): the front page shows them as
+  historical until #451 takes them off, and one closed row on `/tested` says what they rest on.
+  No other page prints them. The entropy curve and
+  the Heaven/Hell stamps are **not built** — never rendered as results.
+- **Two statuses, never conflated.** Skill Heaven the *tool* is **LIVE**: it
+  installs, and `/tested` says what was checked. The *research* is **PROVISIONAL** where
+  the evidence says so: the word stands beside the line on `/modes`, with a link to what
+  is open. Do not delete it because the tool shipped, and do not call something
+  unfinished because the research is open.
 - **The standing-dose bars are historical** and say so beside the numbers: they were
   measured before the bundled summon MCP was admitted to the product floor, which
   the shipped floor now includes and the figures do not price.
-- **The terminal on `/landing` is an illustration**, labelled as one. It must not
-  show a summon performing something the product does not do (no "autonomous",
-  no standing "auto-summon", no pull request the tool opens).
+- **Nothing on the site plays a scripted session.** What a summon looks like is a
+  recording of the shipped engine, and the page says which part of a recording a person
+  wrote. No page shows a summon doing something the product does not do.
 
 ## The instrument — one palette across site, desktop and terminal
 
@@ -556,7 +574,7 @@ failure `#c81e1e` (one-glyph `!` only; it fails 4.5:1 as text), amber
 
 **Known drift, recorded rather than repainted:** `system.css` defines
 `--sh-zero: #8b8890` and `--sh-hell: #c89a3f`, which disagree with the document
-hues listed under "The world" above (`#5fc2d6`, `#e094c8`). The instrument does
+hues listed under "The previous poster's palette" above (`#5fc2d6`, `#e094c8`). The instrument does
 not read `--sh-*` for that reason. Reconciling the site tokens is a separate
 pass; do not "fix" it by pointing the instrument at `--sh-*`.
 
@@ -564,17 +582,3 @@ Rules the instrument keeps everywhere: colour never carries meaning alone
 (`‹‹ ››` direction, `◇/◆` umbrella/Ultra, `×` refusal, `?` unknown, `!` error);
 the reading is the last thing a narrow layout drops; fixture data always wears
 its FIXTURE chip; a selected rung is shown as selected, never as enforced.
-
-## Token collision — read before adding a surface
-
-`styles/tokens.css` (the retired prototype routes' palette, still imported by
-`main.tsx`) and `styles/system.css`
-both define seven `--sh-*` names with **different meanings**, most dangerously
-`--sh-ink`: bone body text here, a near-black card fill there. Import order
-decided the winner at `:root`, which made both production surfaces draw
-`#10121d` on `#1b1a1c` — invisible.
-
-`system.css` re-declares the contested names on the `.hx` and `.lp` roots, so
-specificity settles it instead of import order. **A new production surface must
-add its root to that block**, or retire `tokens.css` — now that the prototype
-routes are gone, retiring it is the cleaner fix and is still outstanding.

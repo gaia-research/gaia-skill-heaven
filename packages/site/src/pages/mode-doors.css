@@ -1,0 +1,14 @@
+/* four panes side by side, each cut the way its world is cut */
+.sx .doors { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: clamp(10px, 1.2vw, 20px); }
+.sx .doors a { display: grid; color: #eeebe6; }
+.sx .doors__pane { display: block; overflow: hidden; aspect-ratio: 3 / 4; margin-bottom: 15px; padding: 1.5px; }
+.sx .doors__pane img { display: block; width: 100%; height: 100%; object-fit: cover; clip-path: var(--pane); transition: scale 0.6s cubic-bezier(0.16, 1, 0.3, 1); }
+.sx .doors a:hover img { scale: 1.035; }
+.sx .doors__who { font-variation-settings: 'wdth' 106, 'wght' 660; font-size: clamp(16px, 1.45vw, 21px); line-height: 1.25; letter-spacing: -0.008em; }
+.sx .doors__name { margin-top: 3px; font-size: 15px; color: #b0aba5; }
+.sx .doors a:hover .doors__who { color: #7fd3e4; }
+@media (max-width: 900px) {
+  .sx .doors { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px 12px; }
+  .sx .doors a { align-content: start; }
+  .sx .doors__pane { margin-bottom: 10px; }
+}

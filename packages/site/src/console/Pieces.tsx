@@ -95,6 +95,14 @@ const EVIDENCE_TITLE: Readonly<Record<RowEvidence, string>> = {
   unknown: 'no source',
 }
 
+/** A note from the harness table, without the part that names a tested version: that one is for the record. A limit beside it stays. */
+export const plain = (note: string): string =>
+  note
+    .split(/(?<=[.;])\s+/)
+    .filter((part) => !/\d+\.\d+\.\d+/.test(part))
+    .map((part) => `${part[0]!.toUpperCase()}${part.slice(1).replace(/;$/, '.')}`)
+    .join(' ')
+
 export function EvidenceTag({ evidence }: { evidence: RowEvidence }) {
   return (
     <span className={`cx-ev cx-ev--${evidence}`} title={EVIDENCE_TITLE[evidence]}>

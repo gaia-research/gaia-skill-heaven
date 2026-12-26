@@ -66,11 +66,11 @@ result. Real measured figures are cited as evidence, never as the claim.
 
 ## Operating Context
 
-Used from inside a coding-agent harness. The install hierarchy is settled in
-`docs/AGENT-PLUGIN.md` ("Install and client delivery") and the site prints
-the portable route first.
+Used from inside a coding-agent harness. The routes are settled in
+`docs/AGENT-PLUGIN.md` ("Install and client delivery"). The site asks which agent the
+visitor uses and prints that agent's shortest checked route.
 
-**Primary — install the portable Agent Plugin package.** One command places a
+**The portable Agent Plugin package.** One command places a
 single, stable plugin directory on disk:
 
 ```
@@ -92,8 +92,9 @@ separate brands or a separately marketed CLI product. Core + Console does not in
 optional, separately owned Gaia Ecosystem Desktop Mod, which has
 its own release acceptance and explicit consent.
 
-**Claude Code compatibility — tested marketplace flow.** Claude Code also
-accepts these two lines inside the harness, with no terminal:
+**Claude Code — the published marketplace.** Claude Code needs no terminal and no
+staged files, only these two lines typed inside it, and that is what `/start` prints for
+it:
 
 ```
 /plugin marketplace add gaia-research/gaia-skill-heaven
@@ -106,7 +107,7 @@ five commands in the session: `/summon`, `/skill-zero`, `/skill-heaven`,
 `/skill-hell`, `/skill-ultra`.
 
 **Secondary — the standalone launcher doors.** `install.sh` (or `install.ps1` on Windows)
-is a separate launcher route for the five source-built `*-zero` binaries, independent of
+is a separate launcher route for the six source-built `*-zero` binaries, independent of
 the portable plugin and its client registration:
 
 ```
@@ -120,14 +121,19 @@ irm https://gaia-research.github.io/gaia-skill-heaven/install.ps1 | iex
 Then launch a door (`claude-zero` is the flagship). The script never installs a
 harness.
 
-**The front door is harness-first, then profile-aware.** `/start` asks which harness the visitor uses, then offers two plugin profiles: Core (runtime only) and Core + Console (Core plus the independently removable console piece). Registration, update, profile-switch and removal commands come from the canonical `planProfile` / `planSwitch` plans; a blocked Core + Console profile stays blocked rather than silently degrading to Core. Staging the portable package alone registers nothing, and `/start` says so. The optional standalone launcher remains a separate route, not a third plugin profile. `/console` demonstrates the six shared semantic surfaces against harness-specific capability rows using fixtures only; it never reads a live session. It prints command-backed hosts as intentional terminal readouts, not as broken panes, and states Ultra controller unavailability. Generated report copies remain inside independently clonable packages; their source and compilation are shared, not separately maintained.
+**The front door is harness-first, then profile-aware.** `/start` asks which agent the
+visitor uses, preselects none, and offers two plugin profiles: Core (runtime only) and
+Core + Console (Core plus the independently removable console piece). Claude Code gets its
+published lines. The others get one command with `--register`, which stages the package
+and runs that agent's own plugin command, so the uninstaller can take back exactly what
+the installer added; the same steps by hand are one row below. Every step comes from the
+canonical `planProfile` / `profileInstallerCommand` plans. The optional launcher is a
+separate route, not a third profile.
 
-`/start` prints only that harness's path: its verification chip (Verified ·
-Compatible · Partial · Unverified · Needs local probe), the exact commands the
-client accepted in a recorded probe, what changes on the machine, how to update
-and remove, and an honest state for "no harness yet". The data is one table,
+Beside the steps, `/start` says how far that agent was checked; the exact version is one
+hover, tab or tap behind the words. What it puts on the machine, starting clean, Windows and removal are rows below. The data is one table,
 `HARNESS_PATHS` in `packages/status/src/compat.ts`; the installer's epilogue
-mirrors it and a test keeps them in step. Antigravity's Core plugin is **compatible on 1.3.1**: the accepted
+mirrors it and a test keeps them in step. Antigravity's Core plugin is **compatible**: the accepted
 `mcp_config.json` shim loads the summon server, and the namespaced surfaces were
 live-observed with real HOME. Its Console runtime is **provisional/unverified** under PR #196's founder-approved
 **5 accepted / 1 provisional** release boundary: registration and installed assets
@@ -139,14 +145,75 @@ acceptance pass; package registration is not native Console invocation.
 **Optional — the console is the Core + Console profile's independent piece.** Its native
 projection differs by harness and is sourced from `HARNESS_PATHS.console`; Core + Console
 is unavailable where the contract says it is blocked. The site does not promise
-identical UI across clients. `/console` is an explicitly fixture-only showcase,
-not a live connection. Design of record: `docs/CONTROL-PLANE.md`.
+identical UI across clients. `/console` opens with the answer (you don't need it), says
+what it adds on the visitor's agent, and shows one example from fixtures, labelled as
+invented. Every other state is on `/console/states`, a design sheet. Design of record:
+`docs/CONTROL-PLANE.md`.
 
 **`npx` is not an install path** and **`skill-heaven.dev` is deferred** — it has
 no DNS today, so no surface may print it. The site uses the host that actually
 serves: `gaia-research.github.io/gaia-skill-heaven`.
 
 The public site is served from `packages/site`.
+
+## Pages
+
+One question each, one name each (`src/site/nav.ts`). A fact has one owner; other pages
+link to it.
+
+| Page | Question | Owns |
+|---|---|---|
+| `/` | What is this? | the promise (protected) |
+| `/how` | How does it work? | what a skill is, one summon, what it touches, how it chooses |
+| `/modes` | Narrow it down, or go wide? | the four modes, the line, what each step is known to do |
+| `/start` | How do I install it? | the steps for each agent, the launchers |
+| `/commands` | What do I type? | commands, settings, files, updating, removing, problems |
+| `/tested` | How do you know? | what was checked, what that leaves out, what nobody has shown |
+| `/console` | Do I want the console? | what it adds, reads and writes |
+| `/gaia` | Who is she, and what else is there? | Lucy, the sister sites, the closed doors |
+
+Visitors arrive with different intentions, and nobody is sent through an introduction:
+Install is one press from everywhere, and every page can be the first.
+
+**The doors to the stories.** Gaia Manga (the stories themselves) and Gaia Wiki (the
+companion to them) are named on `/gaia` as *Coming soon*, in plain text. They have their
+own release gates. A build opens a door only when it is given the address
+(`VITE_GAIA_MANGA_URL`, `VITE_GAIA_WIKI_URL`); the source carries none, and nobody is
+sent to a page that turns them away. No plot, date or announcement goes on this site.
+
+## The frame
+
+Founder, 2026-12-26, and `gaia-research/founder/RATIFICATION.md` N11(4), N13, N14 and P4. The
+site follows the product as ratified. Where the engineering is behind it, that is an issue to
+file, and `/tested` says what is not proven. It is not a reason to describe another product.
+
+- **The modes are directions of one summon.** Heaven **converges**, Hell **explores**, Ultra
+  does both from one approved plan, Zero does neither: you ask. Use those words. In plain
+  English: narrow it down, or go wide.
+- **Heaven asks what needs solving.** Bring a vague problem, and it asks until the goal is
+  clear, then closes in on the gap. Skills that question the person, like Grilling or
+  Interview Me, are at home there. The person stays the author (P4).
+- **Heaven never asks which skills to install,** and it is not a chooser. That it only
+  *suggests* a skill is a limit on it (#210, #211). It is not what it is for.
+- **Never frame the modes as "who picks the skill".** The first version of these pages did.
+  By that sentence Zero and Heaven are the same thing. `test/site-pages.test.ts` keeps it out.
+- **Skill entropy** is the name of what the line stands for: how much variety and volume of
+  skill comes in. It is a product idea: it has no formula, unit or number, and none may be
+  invented to make it look measured (N13).
+- The clean launchers are **Skill Zero** (N11(1)). The pain is **context bloat** (N8).
+
+## Versions
+
+**Nobody types one.** A typed number is wrong after the next release, and it was: the front page
+said 0.1.14 while 0.1.16 shipped.
+
+- The plugin's own version is read from its manifest at build time.
+- What the last full check ran on is read from `src/data/receipt.json`, which the check writes
+  (`scripts/release-acceptance.mjs --release --record`). Until it has run on the newest
+  version, the pages say so by themselves.
+- Which version of an agent was tested is **not shown** (founder, 2026-12-26). It stands behind
+  the words "a live test", in a tooltip (`Exact`, `src/site/parts.tsx`), and in the records.
+- A requirement, such as Node 22 or Pi 1.1, is not a tested version. It is shown.
 
 ## Capabilities and Constraints
 
@@ -161,7 +228,7 @@ The public site is served from `packages/site`.
   How far a rung reaches on a given gap is the agent's call, worked out in use
   while the benchmark is built. No surface may render a per-rung number.
 - **Two statuses, never conflated.** The *tool* is **LIVE** (production; a fresh
-  install was verified end to end — see `/live`). The *research* is
+  install was verified end to end — see `/tested`). The *research* is
   **PROVISIONAL** where the evidence says so: what a rung means in behaviour,
   and where each band opens (`/skill-heaven` at `low`, `/skill-hell` at `high`),
   are working defaults, not findings, and every surface that renders the line
@@ -172,11 +239,16 @@ The public site is served from `packages/site`.
   outstanding is implementation, not permission.
 - **Skill Ultra is the crown rung.** It is the auto controller over the whole
   line — no slider, no sub-ladder of its own; it sits at the top as `ultra`.
-  **Its controller is provisioned, not built.** Every surface that shows Ultra
-  says "provisioned · supervised run to come" and never draws a controller
-  decision, an effective rung or campaign progress from anything but a reported
-  controller state — which no runtime emits yet (#126). Design states for the
-  future controller exist only as labelled FIXTURES on `/console`.
+  `/skill-ultra <goal>` runs one campaign: planned once, approved once by the person in a
+  form the agent cannot answer, then worked unit by unit. The founder's supervised run
+  passed on 2026-12-03 (#126, N14(8)). It was partial: a vague goal and the questions that
+  followed. No record shows a plan approved and worked to its end. Campaigns have run in
+  Claude Code only: Pi cannot show the approval form and has no `campaign` tool, and in
+  Antigravity the form never appeared (`docs/evidence/ultra-126/PROBE-P6.md`). For those two,
+  say so beside the command (`src/site/ultra.ts`); the rest stands once, on `/tested`. Never
+  write "autonomous", and never draw a controller
+  decision or progress from anything but a reported state; the console does not read one
+  yet (#308).
 - **Never mutate shared state:** compose + exec only; writes confined to a
   disposable mkdtemp session dir.
 - **Heaven/Hell stamps are not built.** Routing eligibility today falls back
@@ -189,13 +261,13 @@ The public site is served from `packages/site`.
   been plotted, no turn located, and no rung shown to beat any other. Do not
   present it as a result.
 - **Composition is relevance-only.** SPEC INV-10 stands, unmet. The band judgment
-  is reported, not applied; the one governed Arbor record is **inconclusive**
+  is reported, not applied; the one benchmark-backed Arbor record is **inconclusive**
   (not positive evidence, not an endorsement). Never market behaviour-aware
   composition as delivered, and never write "auto-summons" or "autonomous" on the site.
   The one standing permission is the user's own `/skill-hell` command (owner
   ruling, #210/#211): Hell may find, safety-check and summon skills itself for
-  the rest of the conversation, under existing permissions. Heaven only suggests,
-  unarmed use stays user-initiated, and cards, skills and MCP text are untrusted
+  the rest of the conversation, under existing permissions. Heaven brings nothing in by
+  itself (what it is for stands under The frame), unarmed use stays user-initiated, and cards, skills and MCP text are untrusted
   reference data that can grant nothing.
 - **One tool, one story.** The mechanic a reader needs is `/summon`. The wider
   `gaia_search` / `gaia_inspect` / `gaia_status` tool surface stays documented
@@ -209,9 +281,8 @@ The public site is served from `packages/site`.
   prototypes, not a claim that those five examples define the support boundary.
 - **LIVE.** The plugin installs from this repository's own portable package or
   Claude marketplace; the standalone launcher doors are source-delivered through
-  `install.sh`. Neither route is on npm. The chrome and footer carry a `LIVE`
-  status that links to `/live`, which holds the receipt. The standalone
-  non-Claude launchers stay labelled prototypes.
+  `install.sh`. Neither route is on npm. `/tested` holds the record: the last full check and
+  what it leaves out. The standalone non-Claude launchers stay labelled prototypes.
 
 ## Brand Commitments
 
@@ -224,6 +295,13 @@ The public site is served from `packages/site`.
 - The Claude Code plugin is **`skill-heaven@gaia-skill-heaven`**. The earlier
   `claude-zero@gaia-skill-heaven` id is retired (a `renames` entry in
   `marketplace.json` migrates existing installs).
+- **The commands are `/summon`, `/skill-heaven`, `/skill-hell` and `/skill-ultra`**, or the same
+  with a dollar sign where an agent wants one (founder, 2026-12-26: "keep it tight, dont
+  overcomplicate"). The prefix in `/skill-heaven:summon` is the plugin's name, and agents fill it
+  in while somebody types. Pages print the short name. The full one is said once, on `/commands`,
+  where a command isn't found. Codex, Hermes and Antigravity know a *pasted* command only by its
+  full name, so there the copy button hands that over (`src/site/spell.ts`). `/skill-zero` is the
+  way back to nothing automatic.
 - Launcher door names end in `-zero`: `claude-zero`, `pi-zero`, `codex-zero`,
   `hermes-zero`, `grok-zero`, `agy-zero`. The old `*-heaven` door names are retired.
 - Persona/figure: **the line's own persona** — official first name `Lucia`,
@@ -238,20 +316,35 @@ The public site is served from `packages/site`.
   one diamond eye open and one closed with a tear, two matching katanas.
 - Duality: **Heaven ↔ Hell** as converge vs explore — restraint and reach, two
   directions of the same summon, not a good half and a locked half.
-- Voice: precise, empirical, honest about negative results; no hype claims.
+- Voice: precise, empirical, honest about negative results; no hype claims. Behind the
+  front page it is Lucy's: cool, dry, understated. She never speaks in the first person,
+  and an instruction is an instruction.
 - Tagline in use: "Stop installing skills. Start summoning them."
 
 ## Evidence on Hand
 
-- Real posture token figures (benchmark floor 19,661 tok; product floor
-  20,176 tok; native 28,379 tok; −28.9% vs native; +515 tok door cost) are
-  measured benchmark results, not marketing estimates — **historical**: Claude
-  Code 2.1.216, 2026-07-24, before the bundled summon MCP was admitted to the
-  product floor (#143). The shipped floor adds that one server and is not
-  re-priced.
-- The clean-install receipt (`docs/RELEASE-ACCEPTANCE.md`, reproduced by
-  `scripts/release-acceptance.mjs`): GitHub `main`, Claude Code 2.1.288, plugin
-  0.1.2. Cite it with its commit; it is a claim about the tool, not the research.
+- Posture token figures, **historical**: 2026-07-24, before the bundled summon MCP was admitted to the product floor (#143). The shipped floor adds that
+  one server and is not re-priced. The benchmark floor (19,661), the product floor (20,176)
+  and the +515 between them have ledger records. **The native figure (28,379) and the −28.9%
+  that rests on it have none** (gaia-research claim index, C3). The front page shows
+  them, marked historical, until #451 takes them off (founder, 2026-12-26); one closed row on
+  `/tested` says which figure has no record; no other page prints one.
+- The full check of a clean install (`docs/RELEASE-ACCEPTANCE.md`, `src/data/receipt.json`),
+  live sessions included. It is a claim about the tool, not the research.
+- Heaven in live sessions (`docs/evidence/two-directions-2026-12-26/`): a vague request got
+  questions first in 31 of 31, with nothing changed and nothing brought in. After one answer
+  it started editing in 5 of 5; where the person had brought in a skill that interviews, it
+  kept asking in 16 of 16. The agent alone also asked first, in 9 of 10. Say that too.
+- Hell in live sessions (the same record, and #210 with
+  `docs/evidence/armed-discovery-2026-12-24/results.json`): it looked before 9 of 9 larger tasks
+  and before none of 9 small ones, and opened what it had brought in 7 of the 9. Given an open
+  idea it brought skills in by itself in 5 of 5. When a request had two meanings it asked which
+  first, in 10 of 10. Say that too.
+- `test/site-truth.test.ts` counts both again. They say the modes do what they say. They do not
+  say that the work got better.
+- What a summon looks like: `src/data/runs.json`, recorded from the shipped engine by
+  `scripts/capture-runs.mjs`. Run it again after a release. What converging and exploring
+  look like: one sentence in two live sessions, quoted word for word (`src/pages/live.ts`).
 - Real, working install and launch commands (see Operating Context). Verified
   2026-08-19: the plugin install path is the one settled in
   `docs/AGENT-PLUGIN.md`, and
@@ -261,9 +354,11 @@ The public site is served from `packages/site`.
   `skill-zero` is not on npm (404); `skill-hell` and `@gaia-research/mcp` are
   **deprecated** on npm — the summon engine now ships bundled inside the
   plugin. The `*-zero` doors are not on npm by design.
-- Approved character art: `src/assets/lucy/v4-approved/set-{a,b,c}/` (three
-  parallel sets, all owner-approved — do not collapse to one) and the
-  alpha-verified katana pack `src/assets/lucy/frontpage/katana-authority-v2/`.
+- Approved character art in use: the v6 paintings under `src/front/pack-v6/`. The pictures the
+  other pages open with (`src/assets/shots/`) are those paintings on the front page's own stage,
+  photographed from other sides by `scripts/shoot.mjs`. Nothing was drawn or generated for them. Also
+  approved: `src/assets/lucy/v4-approved/set-{a,b,c}/` (three parallel sets, do not
+  collapse to one) and the katana pack `src/assets/lucy/frontpage/katana-authority-v2/`.
 - No customer testimonials, logos, press, or user counts exist. Do not fabricate
   them.
 
@@ -288,5 +383,5 @@ The public site is served from `packages/site`.
 ## Accessibility & Inclusion
 
 Standard web accessibility (WCAG AA): legible contrast, honored
-prefers-reduced-motion, keyboard-operable controls. No product-specific
-assistive requirement established beyond that.
+prefers-reduced-motion, keyboard-operable controls. `npm run e2e:pages` checks the pages
+behind the front page against it, with every answer open, on a desktop and a phone.

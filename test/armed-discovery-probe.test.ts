@@ -23,6 +23,16 @@ describe("armed-discovery probe classification (#210, #211)", () => {
     expect(run.tools).toEqual([]);
   });
 
+  it("counts the questions in each reply and the files each turn wrote", () => {
+    const run = classifyRun([
+      { ...done, result: "Which one do you mean? What is going wrong?" },
+      use("a", "Edit", { file_path: "/p/signup.js" }),
+      answer("a", {}),
+      { ...done, result: "Done." },
+    ]);
+    expect([run.questions, run.edits]).toEqual([[2, 0], [0, 1]]);
+  });
+
   it("separates preview, materialized and withheld results, by turn", () => {
     const run = classifyRun([
       done,
