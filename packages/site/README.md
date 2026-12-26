@@ -15,7 +15,7 @@ What it says and may not say is in [PRODUCT.md](PRODUCT.md); how it looks and wh
 | `src/pages/`, `src/surfaces/{Start,Console}.tsx` | the pages behind it, one question each |
 | `src/site/` | what those pages share: the frame, the list of pages, commands, rows, the remembered agent, where old addresses lead |
 | `src/release.ts`, `src/product.ts` | the facts the pages print |
-| `src/data/runs.json` | what the shipped engine answered, recorded |
+| `src/data/` | what tools wrote, never edited by hand: the shipped engine's answers (`runs.json`), the last full check (`receipt.json`) |
 | `src/variations/`, `src/lucy-scene/` | the previous poster, whole, behind `?cover=gold` |
 | `src/surfaces/ConsoleStates.tsx`, `src/console/` | every console state on one sheet, for reviewers |
 
@@ -29,13 +29,14 @@ npm -w @gaia-skill-heaven/site run preview  # serve the build
 
 ## After a release of the plugin
 
-The version on every page is read from `plugins/skill-heaven/plugin.json` when the site is
-built. Two things are done by hand:
+Nobody types a version. Every page reads the plugin's from `plugins/skill-heaven/plugin.json`
+when the site is built. Two commands bring the rest up to date:
 
-1. `LATEST` in `src/release.ts`: what was checked for the new version. Until it names that
-   version, `/tested` says that there is no record for it yet.
+1. `node scripts/release-acceptance.mjs --release --record`: the full check, with a signed-in
+   Claude Code. It writes `src/data/receipt.json`. Until it has run, the pages say by
+   themselves that the newest version has not been checked in full.
 2. `node packages/site/scripts/capture-runs.mjs`: records the engine's answers again. It
-   uses the network and no account. The pages print the version it was recorded with.
+   uses the network and no account.
 
 ## Checks in a browser
 

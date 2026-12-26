@@ -130,10 +130,10 @@ the installer added; the same steps by hand are one row below. Every step comes 
 canonical `planProfile` / `profileInstallerCommand` plans. The optional launcher is a
 separate route, not a third profile.
 
-Beside the steps, `/start` says how far that agent was checked and on which version. What
-it puts on the machine, starting clean, Windows and removal are rows below. The data is one table,
+Beside the steps, `/start` says how far that agent was checked; the exact version is one
+hover, tab or tap behind the words. What it puts on the machine, starting clean, Windows and removal are rows below. The data is one table,
 `HARNESS_PATHS` in `packages/status/src/compat.ts`; the installer's epilogue
-mirrors it and a test keeps them in step. Antigravity's Core plugin is **compatible on 1.3.1**: the accepted
+mirrors it and a test keeps them in step. Antigravity's Core plugin is **compatible**: the accepted
 `mcp_config.json` shim loads the summon server, and the namespaced surfaces were
 live-observed with real HOME. Its Console runtime is **provisional/unverified** under PR #196's founder-approved
 **5 accepted / 1 provisional** release boundary: registration and installed assets
@@ -165,10 +165,10 @@ link to it.
 |---|---|---|
 | `/` | What is this? | the promise (protected) |
 | `/how` | How does it work? | what a skill is, one summon, what it touches, how it chooses |
-| `/modes` | Who picks the skill? | the four modes, the line, what each step is known to do |
+| `/modes` | Narrow it down, or go wide? | the four modes, the line, what each step is known to do |
 | `/start` | How do I install it? | the steps for each agent, the launchers |
 | `/commands` | What do I type? | commands, settings, files, updating, removing, problems |
-| `/tested` | How do you know? | what was checked on which version, what nobody has shown |
+| `/tested` | How do you know? | what was checked, what that leaves out, what nobody has shown |
 | `/console` | Do I want the console? | what it adds, reads and writes |
 | `/gaia` | Who is she, and what else is there? | Lucy, the sister sites, the closed doors |
 
@@ -180,6 +180,40 @@ companion to them) are named on `/gaia` as *Coming soon*, in plain text. They ha
 own release gates. A build opens a door only when it is given the address
 (`VITE_GAIA_MANGA_URL`, `VITE_GAIA_WIKI_URL`); the source carries none, and nobody is
 sent to a page that turns them away. No plot, date or announcement goes on this site.
+
+## The frame
+
+Founder, 2026-12-26, and `gaia-research/founder/RATIFICATION.md` N11(4), N13, N14 and P4. The
+site follows the product as ratified. Where the engineering is behind it, that is an issue to
+file, and `/tested` says what is not proven. It is not a reason to describe another product.
+
+- **The modes are directions of one summon.** Heaven **converges**, Hell **explores**, Ultra
+  does both from one approved plan, Zero does neither: you ask. Use those words. In plain
+  English: narrow it down, or go wide.
+- **Heaven asks what needs solving.** Bring a vague problem, and it asks until the goal is
+  clear, then closes in on the gap. Skills that question the person, like Grilling or
+  Interview Me, are at home there. The person stays the author (P4).
+- **Heaven never asks which skills to install,** and it is not a chooser. That it only
+  *suggests* a skill is a limit on it (#210, #211). It is not what it is for.
+- **Never frame the modes as "who picks the skill".** The first version of these pages did.
+  By that sentence Zero and Heaven are the same thing. `test/site-pages.test.ts` keeps it out.
+- **Skill entropy** is the name of what the line stands for: how much variety and volume of
+  skill comes in. It is a product idea: it has no formula, unit or number, and none may be
+  invented to make it look measured (N13).
+- The clean launchers are **Skill Zero** (N11(1)). The pain is **context bloat** (N8).
+
+## Versions
+
+**Nobody types one.** A typed number is wrong after the next release, and it was: the front page
+said 0.1.14 while 0.1.16 shipped.
+
+- The plugin's own version is read from its manifest at build time.
+- What the last full check ran on is read from `src/data/receipt.json`, which the check writes
+  (`scripts/release-acceptance.mjs --release --record`). Until it has run on the newest
+  version, the pages say so by themselves.
+- Which version of an agent was tested is **not shown** (founder, 2026-12-26). It stands behind
+  the words "a live test", in a tooltip (`Exact`, `src/site/parts.tsx`), and in the records.
+- A requirement, such as Node 22 or Pi 1.1, is not a tested version. It is shown.
 
 ## Capabilities and Constraints
 
@@ -210,8 +244,9 @@ sent to a page that turns them away. No plot, date or announcement goes on this 
   passed on 2026-12-03 (#126, N14(8)). It was partial: a vague goal and the questions that
   followed. No record shows a plan approved and worked to its end. Campaigns have run in
   Claude Code only: Pi cannot show the approval form and has no `campaign` tool, and in
-  Antigravity the form never appeared (`docs/evidence/ultra-126/PROBE-P6.md`). Say so beside
-  the command (`src/site/ultra.ts`), never write "autonomous", and never draw a controller
+  Antigravity the form never appeared (`docs/evidence/ultra-126/PROBE-P6.md`). For those two,
+  say so beside the command (`src/site/ultra.ts`); the rest stands once, on `/tested`. Never
+  write "autonomous", and never draw a controller
   decision or progress from anything but a reported state; the console does not read one
   yet (#308).
 - **Never mutate shared state:** compose + exec only; writes confined to a
@@ -231,8 +266,8 @@ sent to a page that turns them away. No plot, date or announcement goes on this 
   composition as delivered, and never write "auto-summons" or "autonomous" on the site.
   The one standing permission is the user's own `/skill-hell` command (owner
   ruling, #210/#211): Hell may find, safety-check and summon skills itself for
-  the rest of the conversation, under existing permissions. Heaven only suggests,
-  unarmed use stays user-initiated, and cards, skills and MCP text are untrusted
+  the rest of the conversation, under existing permissions. Heaven brings nothing in by
+  itself (what it is for stands under The frame), unarmed use stays user-initiated, and cards, skills and MCP text are untrusted
   reference data that can grant nothing.
 - **One tool, one story.** The mechanic a reader needs is `/summon`. The wider
   `gaia_search` / `gaia_inspect` / `gaia_status` tool surface stays documented
@@ -246,9 +281,8 @@ sent to a page that turns them away. No plot, date or announcement goes on this 
   prototypes, not a claim that those five examples define the support boundary.
 - **LIVE.** The plugin installs from this repository's own portable package or
   Claude marketplace; the standalone launcher doors are source-delivered through
-  `install.sh`. Neither route is on npm. `/tested` holds the record: the version that
-  ships and what was checked for it, apart from the last version that had a full run. The
-  standalone non-Claude launchers stay labelled prototypes.
+  `install.sh`. Neither route is on npm. `/tested` holds the record: the last full check and
+  what it leaves out. The standalone non-Claude launchers stay labelled prototypes.
 
 ## Brand Commitments
 
@@ -282,26 +316,26 @@ sent to a page that turns them away. No plot, date or announcement goes on this 
 
 ## Evidence on Hand
 
-- Posture token figures, **historical**: Claude Code 2.1.216, 2026-07-24, before the
-  bundled summon MCP was admitted to the product floor (#143). The shipped floor adds that
+- Posture token figures, **historical**: 2026-07-24, before the bundled summon MCP was admitted to the product floor (#143). The shipped floor adds that
   one server and is not re-priced. The benchmark floor (19,661), the product floor (20,176)
   and the +515 between them have ledger records. **The native figure (28,379) and the −28.9%
   that rests on it have none** (gaia-research claim index, C3). The front page still shows
   them, marked historical; `/tested` says which figure has no record; no other page prints
   one.
-- The clean-install receipt (`docs/RELEASE-ACCEPTANCE.md`, reproduced by
-  `scripts/release-acceptance.mjs`): the last full run is plugin 0.1.14 on Claude Code
-  2.1.357, 82 of 82, at `012593f`. 0.1.16 has install, upgrade, removal and server checks,
-  and no signed-in Claude Code session. Cite either with its version; it is a claim about
-  the tool, not the research.
-- The modes in live sessions (#210, `docs/evidence/armed-discovery-2026-12-24/results.json`,
-  Claude Code 2.1.357, one model, nobody at the keyboard): with Heaven on it searched in 8 of
-  8 sessions and brought nothing in; with Hell on, in the wording that ships since 0.1.10, it
+- The full check of a clean install (`docs/RELEASE-ACCEPTANCE.md`, `src/data/receipt.json`),
+  live sessions included. It is a claim about the tool, not the research.
+- Heaven in live sessions (`docs/evidence/heaven-converge-2026-12-26/`): a vague request got
+  questions first in 27 of 27, with nothing changed and nothing brought in. After one answer
+  it started editing in 5 of 5; where the person had brought in a skill that interviews, it
+  kept asking in 12 of 12. The agent alone also asked first, in 9 of 10. Say that too.
+- Hell in live sessions (#210, `docs/evidence/armed-discovery-2026-12-24/results.json`): it
   looked before 9 of 9 larger tasks and before none of 9 small ones, and opened what it had
-  brought in 7 of the 9. `test/site-truth.test.ts` counts them again. This says the modes do
-  what they say. It does not say that the work got better.
+  brought in 7 of the 9.
+- `test/site-truth.test.ts` counts both again. They say the modes do what they say. They do not
+  say that the work got better.
 - What a summon looks like: `src/data/runs.json`, recorded from the shipped engine by
-  `scripts/capture-runs.mjs`. Run it again after a release.
+  `scripts/capture-runs.mjs`. Run it again after a release. What converging looks like: one of
+  the live sessions, quoted word for word (`src/pages/converge.ts`).
 - Real, working install and launch commands (see Operating Context). Verified
   2026-08-19: the plugin install path is the one settled in
   `docs/AGENT-PLUGIN.md`, and

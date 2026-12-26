@@ -8,10 +8,10 @@ ground and borrows the front page's four worlds:
 |---|---|---|
 | `/` | What is this? | **the front page**: one fall through the seven readings; her painting, one quick cut, an operable cover, then six scenes down to the door |
 | `/how` | How does it work? | scene: her, one recorded summon, the doubts |
-| `/modes` | Who picks the skill? | scene: four tabs, one window into that mode's world, the line, what really came back |
+| `/modes` | Narrow it down, or go wide? | scene: four answers to that as tabs, one window into that mode's world, the line, what really happened |
 | `/start` | How do I install it? | bench: your agent on the left, its steps on the right |
 | `/commands` | What do I type? | bench: a list to come back to |
-| `/tested` | How do you know? | bench: two versions, what nobody has shown, agent by agent |
+| `/tested` | How do you know? | bench: the full check and what it leaves out, what nobody has shown, agent by agent |
 | `/console` | Do I want the console? | bench: the answer first, one labelled example |
 | `/gaia` | Who is she, and what else is there? | scene: her, two rooms of stories, two of work |
 | `/console/states` | (for reviewers) | specimen sheet: every console state, from fixtures, labelled |
@@ -276,18 +276,21 @@ the pointer. With less motion asked for, everything is simply there.
   decide first. How it works is the longest of them, and Install the shortest.
 - One fact has one page. Others link to it.
 - Demonstrations come from `src/data/runs.json`, recorded from the shipped engine by
-  `scripts/capture-runs.mjs`. The page says what was recorded and what was written.
+  `scripts/capture-runs.mjs`, and Heaven's from a live session, quoted word for word
+  (`src/pages/converge.ts`). The page says what was recorded and what was written.
 - Fixture data appears on `/console` and `/console/states` only, labelled where it
   stands.
-- The version a visitor reads comes from the plugin's own manifest at build time
-  (`src/site/current.ts`). What was checked for it is written in `src/release.ts` and
-  shows only while it speaks about that version.
+- No page types a version (PRODUCT.md, Versions). The exact version behind "a live test"
+  is a tooltip on dotted words: hover, focus or tap shows it, Escape puts it away, and the
+  sentence is complete without it (`Exact`, `src/site/parts.tsx`).
 
 ### Do not
 
 - let a style reach outside `.sx`: a sheet that a page brought along is still loaded
   when the visitor returns to the front page
-- type a command or a harness version into a page; both come from the compat table
+- type a command into a page: it comes from the compat table
+- show which version of an agent was tested, or type any version at all
+- frame the modes as "who picks the skill" (PRODUCT.md, The frame)
 - add a page for something that is a row, or a row for something that is a sentence
 - link the manga or the wiki, or write their addresses down, before their release is
   authorised (`VITE_GAIA_MANGA_URL`, `VITE_GAIA_WIKI_URL` open them in a build)

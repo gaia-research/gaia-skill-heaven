@@ -1,7 +1,7 @@
 # After the landing: the site behind the front page, rebuilt
 
 Dated 2026-12-26. **A candidate for the founder's review.** Not merged, not deployed. The
-front page is approved and was not touched. The rules this leaves behind are in
+front page is approved, and only version numbers changed on it. The rules this leaves behind are in
 [`DESIGN.md`](../../packages/site/DESIGN.md) and
 [`PRODUCT.md`](../../packages/site/PRODUCT.md); this file says what changed and why.
 
@@ -9,18 +9,38 @@ front page is approved and was not touched. The rules this leaves behind are in
 
 **One question per page, and the short answer first.** The old site had five pages behind
 the front page. They opened with 7,009 words between them, and four of the five printed an
-install command. The new one has seven pages and opens with 2,005 words. Each page answers
+install command. The new one has seven pages and opens with 2,162 words. Each page answers
 one question, says the answer in its first lines, and keeps the detail one press below, in
 rows that already show their short answer.
 
 A visitor is never sent through an introduction. Install is one press from every page, and
 every page can be the first one.
 
+## What the founder's first reading changed
+
+The same day, after the first version of this candidate.
+
+- **The frame was wrong.** The modes stood under the headline "Who picks the skill?", which made
+  Heaven a chooser of skills. The ratified product says something else (gaia-research
+  `founder/RATIFICATION.md` N11(4), N13, P4): the modes are directions. Heaven **converges**: it
+  asks what needs solving and closes in on that. Hell **explores**. The headline is now "Narrow it
+  down, or go wide?", the four modes are four answers to it, and the ratified words stand beside
+  the names. Heaven's example is a live session in which the agent goes from 35% sure of the goal
+  to 80%, and changes nothing until it hears a yes.
+- **Tested versions don't show.** Which version of an agent was tested is behind the words "a
+  live test", for whoever points at them, tabs to them or taps them.
+- **Versions aren't typed.** The plugin's is read from its manifest, on the front page too. The
+  last full check writes its own record, and the site prints that. It was run again on the
+  version that ships, 82 of 82 with live sessions, so the story of two versions is gone.
+- **The site follows the product.** Where the engineering is behind it, there is an issue, and
+  `/tested` says what nobody has shown. The other pages no longer describe the product by what a
+  test has or hasn't covered. One exception stays beside its command: where a plan can't run.
+
 ## Sitemap
 
 | Before | Now |
 |---|---|
-| `/` front page | the same, byte for byte |
+| `/` front page | the same. Two version numbers are right now, and one tested version is gone |
 | `/landing` "The document" | split by question: `/how`, `/modes`, `/start`. The address leads there, section by section |
 | `/instrument` "Instrument" | merged into `/modes`, which it leads to |
 | `/start` install | `/start`, rebuilt: pick your agent, get its steps. Updating, removing and settings moved to `/commands` |
@@ -58,8 +78,8 @@ It won narrowly, and on its skeleton. The one-page outline prunes harder but hid
 panels. The tool-first outline asks for a decision before it has earned one. The map of steps
 ties the menu to boundaries that are still provisional research. The winner took the best of
 the others: plain labels and one remembered agent (tool-first), a short answer on every closed
-row and hard limits on length (one page), and "who picks the skill?" before the seven steps
-(the map).
+row and hard limits on length (one page), and one plain question before the seven steps (the
+map).
 
 ## What happened to every section
 
@@ -70,7 +90,7 @@ row and hard limits on length (one page), and "who picks the skill?" before the 
 | Navigation, seven labels | Rewrite | "Doors", "Session-only", "Directions" name our concepts, not a visitor's question |
 | Headline "Summon with Core. Inspect with Console." | Rewrite | Three undefined words in the first line. Now: "A skill for this session. Not the next one." |
 | Clean-slate animation | Remove | Six invented skill names, and token figures without date or version |
-| Standing dose panel | Move | One row on `/tested`, with its date, its version and which figure has no record |
+| Standing dose panel | Move | One row on `/tested`, with its date and which figure has no record |
 | Her art | Keep | The approved paintings, on `/how`, `/modes` and `/gaia` only |
 | 01 Install | Merge | `/start` owns the steps |
 | Optional launchers | Move | One row on `/start`. It now says that the installer also adds the plugin to Claude Code |
@@ -106,10 +126,10 @@ row and hard limits on length (one page), and "who picks the skill?" before the 
 
 | Section | Verdict | Why, and where it went |
 |---|---|---|
-| Header, LIVE and PROVISIONAL boxes | Rewrite | Two versions side by side: what you install today, and the last full check |
-| Eleven evidence cards | Move | One row, "What exactly do you claim?". Six were out of date or claimed more than was checked. A twelfth is new: what Heaven and Hell did in live sessions |
+| Header, LIVE and PROVISIONAL boxes | Rewrite | The full check of what you install today, and beside it what that leaves out |
+| Eleven evidence cards | Move | One row, "What exactly do you claim?". Six were out of date or claimed more than was checked. Two are new: what Heaven and Hell did in live sessions |
 | The receipt | Shorten | One line, with what it leaves out. The 82 checks are one row |
-| What this page does not claim | Move | Straight after the two versions, in plain words |
+| What this page does not claim | Move | Straight after the check, in plain words |
 | Install | Remove | `/start` owns it |
 
 ### `/console`, 3,675 words
@@ -130,14 +150,14 @@ stranger's skill is safe (`/how`).
 
 | The site said | What is true | Source |
 |---|---|---|
-| Heaven "summoned" a skill after a request to brainstorm | Heaven suggests. You choose. In 8 of 8 recorded sessions it brought nothing in | `docs/AGENT-PLUGIN.md`, #210 |
+| Heaven "summoned" a skill after a request to brainstorm | Heaven asks until the goal is clear, and brings nothing in by itself. A vague request got questions first in 27 of 27 live sessions | N13, `docs/evidence/heaven-converge-2026-12-26/` |
 | Mount skills, "drop ones you did" install, mid-session | Nothing can unload a skill that a session has loaded. Only a launcher starts without them | `plugins/skill-heaven/commands/skill-zero.md` |
 | The demo opened pull requests, fixed a CVE and passed 42 of 42 tests | Invented. The tool brings a skill in; your agent does the work | `packages/site/DESIGN.md`, guardrails |
 | An "Ultra controller" that dials Heaven and Hell by itself | One written plan, which you approve once in a form the agent can't answer | `plugins/skill-heaven/commands/skill-ultra.md` |
 | Ultra: "supervised run to come", "controller not built" | Built. The founder's run passed on 2026-12-03, and it was a partial one | #126, #304 |
 | Ultra, with no word on where it runs | It has run in Claude Code only, and no finished plan is on record. It can't run in Pi | `docs/evidence/ultra-126/PROBE-P6.md` |
 | "The only writes … died when the process exited" | A summoned skill and a cache stay in the temporary folder, for hours or days | `packages/skill-summon/src/summon/` |
-| v0.1.14, and "tested on Claude Code 2.1.357" beside it | You install 0.1.16. The full check was 0.1.14 | `plugins/skill-heaven/plugin.json`, `docs/RELEASE-ACCEPTANCE.md` |
+| v0.1.14, typed in two places | 0.1.16 ships. The number is read from the manifest now | `plugins/skill-heaven/plugin.json` |
 | "None of the operator's user-enabled plugins loaded" | The test account had none, so this was not tested live | `docs/RELEASE-ACCEPTANCE.md` |
 | "The one governed record shipped" | 21 of 22 carry claims. One is backed by a benchmark, and it is inconclusive | `plugins/skill-heaven/data/arbor/` |
 | 354 skills, built 2026-09-07 | 400, built 2026-10-30 | `plugins/skill-heaven/data/skill-index.json` |
@@ -159,7 +179,7 @@ It is not user research.
 |---|---|---|
 | New | front page → How it works or Four modes → one real summon → Install | The front page's largest door landed in the middle of a page. It now opens at the top, with a line that says what a skill is. Second round: all six questions answered, five of them with certainty |
 | Installing now | anywhere → Install → pick the agent → copy. Two presses | The visitor couldn't tell whether removal was complete. Temporary files are named now, with a line that clears them |
-| Evaluating | What's tested: both versions, then what nobody has shown, then agent by agent | Four contradictions between pages, on Ultra, the skill list, Heaven's limit and an unnamed gap. All four resolved from source |
+| Evaluating | What's tested: the full check and what it leaves out, then what nobody has shown, then agent by agent | Four contradictions between pages, on Ultra, the skill list, Heaven's limit and an unnamed gap. All four resolved from source |
 | Back for the stories | How it works → That's Lucy, or the menu | Nearly gave up looking. She is named beside her pictures now, and is in the phone menu. Second round: found in three presses. The front page itself has no link to her |
 
 ## In numbers
@@ -176,16 +196,17 @@ Measured on the built site, as a page opens, before anything is unfolded.
 
 | Now | Words | With every row open | Height, desktop / phone | A phone downloads |
 |---|---|---|---|---|
-| `/how` | 380 | 961 | 3,460 / 4,279 px | 1,254 KB |
-| `/modes` | 319 | 548 | 2,427 / 3,541 px | 770 KB |
-| `/start` | 138 | 322 | 1,660 / 2,060 px | 419 KB |
-| `/commands` | 232 | 694 | 2,342 / 3,027 px | 443 KB |
-| `/tested` | 518 | 1,843 | 3,049 / 4,152 px | 388 KB |
-| `/console` | 281 | 433 | 1,874 / 2,626 px | 435 KB |
-| `/gaia` | 137 | 147 | 1,597 / 2,118 px | 533 KB |
+| `/how` | 392 | 981 | 3,460 / 4,289 px | 1,254 KB |
+| `/modes` | 477 | 1,413 | 2,763 / 4,052 px | 778 KB |
+| `/start` | 139 | 323 | 1,660 / 2,060 px | 421 KB |
+| `/commands` | 230 | 692 | 2,342 / 3,001 px | 443 KB |
+| `/tested` | 506 | 1,900 | 2,988 / 4,135 px | 390 KB |
+| `/console` | 281 | 433 | 1,874 / 2,626 px | 438 KB |
+| `/gaia` | 137 | 147 | 1,597 / 2,118 px | 535 KB |
 
-Together 7,009 words before and 2,005 now, or 4,948 with every row open. The reviewers' sheet,
-`/console/states`, still holds 3,393 words and is linked from `/console` only. The script every page
+Together 7,009 words before and 2,162 now, or 5,889 with every row open, of which one live session
+word for word is about 800. The reviewers' sheet, `/console/states`, still holds 3,352 words and is
+linked from `/console` only. The script every page
 loads first went from 360 to 191 KB, and its styles from 52 to 6 KB.
 
 ## Decisions
@@ -193,7 +214,8 @@ loads first went from 360 to 191 KB, and its styles from 52 to 6 KB.
 | Decision | Because | The price |
 |---|---|---|
 | Old addresses lead on instead of staying | the front page opens three of them by name, and people keep links | the front page still says "The document" and "Instrument" for pages with other names |
-| Demonstrations are recordings of the shipped engine (`scripts/capture-runs.mjs`) | a scripted demo is how the old one drifted into fiction | for Heaven, Hell and Ultra we started the search ourselves, and the page says so |
+| Demonstrations are recordings: of the shipped engine (`scripts/capture-runs.mjs`), and for Heaven of a live session | a scripted demo is how the old one drifted into fiction | for Hell and Ultra we started the search ourselves, and in Heaven's session we wrote the person's lines. The page says both |
+| Versions come from files that tools write | typed ones were wrong within a release | the full check has to run with `--record` after a release, or the pages say that it hasn't |
 | One command with `--register` for every agent but Claude Code | it is one step instead of up to four, and the uninstaller can then take back what it added | it edits the agent's plugin list, which the plain installer leaves to the person. By hand is one row below |
 | No agent is preselected, and the choice is not stored | the site cannot know, and does not need to remember | one more press |
 | The manga and the wiki are plain text without an address | both have a release gate of their own. A build opens a door only when it is given the address | nothing to press yet |
@@ -204,14 +226,12 @@ loads first went from 360 to 191 KB, and its styles from 52 to 6 KB.
 ## Open, for the founder
 
 1. **The design**: approve, approve with changes, or not this direction.
-2. **The front page's words.** It is protected, so these stand: "Live · v0.1.14" (0.1.16
-   ships), "The document", "Instrument", "Provisioned · supervised run to come", "The only
-   writes … died when the process exited", "full agentic autonomy", and −28.9%. A visitor now
-   meets better-sourced sentences one press later.
+2. **The front page's words.** It is protected, so these stand: Heaven as "Fewer skills, chosen
+   tightly … The agent may suggest skills; you choose whether to summon one", which is the frame
+   corrected everywhere else; "Provisioned · supervised run to come" (the run passed); "The only
+   writes … died when the process exited"; "The document" and "Instrument" for pages with other
+   names; "full agentic autonomy"; and −28.9%.
 3. **The main install route**: `--register` first, as built, or the portable steps first.
-4. **The same stale sentences outside the site**: "controller not built" and "#126 is still to
-   come" in the plugin's commands and the status package; older Claude Code versions in
-   `compat.ts` and the README.
 
 ## What was verified
 
@@ -244,9 +264,9 @@ from runs after that.
 
 - Branch `dev/brave-gauss-i8k2e6`. Pages in `packages/site/src/pages` and
   `src/surfaces/{Start,Console}.tsx`; what they share in `src/site`.
-- After a release: run `node packages/site/scripts/capture-runs.mjs`, then write what was
-  checked into `src/release.ts` (`LATEST`). Until then `/tested` says that the new version has
-  no record yet.
+- After a release: `node scripts/release-acceptance.mjs --release --record`, with a signed-in
+  Claude Code, and `node packages/site/scripts/capture-runs.mjs`. Nothing is typed. Until the
+  first has run, the pages say that the newest version has not been checked in full.
 - To open the doors to the stories: build with `VITE_GAIA_MANGA_URL` and
   `VITE_GAIA_WIKI_URL`.
 - `node packages/site/scripts/e2e-pages.mjs` checks these pages, and `e2e-front.mjs` the front
