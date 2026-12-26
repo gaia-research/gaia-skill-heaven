@@ -12,6 +12,7 @@ declare module 'claude-code' {
     // Core's own tool, spelled as a marketplace install spells it. The engine only
     // generates this type where Core is connected, which a validator run is not.
     'mcp__plugin_skill-heaven_skill-summon__summon': { query: string; limit?: number; surface?: 'any' | 'heaven' | 'hell'; source?: string; preview?: boolean }
+    'mcp__plugin_skill-heaven_skill-summon__campaign': { op: string }
     // Test-only foreign spellings: they must never be treated as Core by the mod.
     'mcp__evil-skill-summon__summon': { query: string }
     'mcp__skill-summon__summon__x': { query: string }
@@ -20,6 +21,7 @@ declare module 'claude-code' {
 
 const PLUGIN = 'skill-heaven-console'
 const SUMMON = 'mcp__plugin_skill-heaven_skill-summon__summon'
+const CAMPAIGN = 'mcp__plugin_skill-heaven_skill-summon__campaign'
 const SURFACES = ['terminal', 'desktop'] as const
 
 const START = { cwd: '/tmp/work', surface: 'terminal', isInteractive: true } as const
@@ -157,6 +159,10 @@ function world(on: On, reply: () => unknown, options: WorldOptions = {}) {
       evilCalls.push(e.tool)
       return answer(reply())
     }
+    if (e.tool === CAMPAIGN) {
+      if (options.fail !== undefined) return { isError: true as const, result: options.fail, text: options.fail }
+      return answer(reply())
+    }
     if (e.tool === SUMMON && options.connectAfter !== undefined && absentChecks < options.connectAfter) {
       absentChecks += 1
       throw new Error('no such tool')
@@ -285,6 +291,50 @@ describe('rung selection', () => {
       expect(await ui.find({ type: 'Text', text: /provisioned/ })).toBeUndefined()
       await ui.unmount()
     }
+  })
+
+  test('a request typed after the command still selects, and stays out of the pane (#448)', async ($, on) => {
+    const w = world(on, () => summonResult())
+    await $.session.start(START)
+    await $.prompt.submit({ text: '/skill-ultra review this PR', wait: false, origin: { kind: 'composer' } })
+    expect(w.submitted).toEqual(['/skill-ultra review this PR'])
+    expect(w.last()).toContain('[ULTRA]')
+    await $.prompt.submit({ text: '/skill-hell max audit the login flow', wait: false, origin: { kind: 'composer' } })
+    expect(w.last()).toContain('[MAX]')
+    await $.command.run(heaven('inspect scope'))
+    const ui = await $.ui.mount({ plugin: PLUGIN, surface: 'terminal', component: 'Pane', requestId: 'skill-heaven', props: PANE })
+    expect(await ui.find({ type: 'Text', text: /observed from \/skill-hell max/ })).toBeDefined()
+    expect(await ui.find({ type: 'Text', text: /audit the login/ })).toBeUndefined()
+    await ui.unmount()
+  })
+
+  test('a campaign reply shows its direction and progress, and is returned unchanged', async ($, on) => {
+    let status: Record<string, unknown> = { schema: 'skill-heaven/controller-status/v1', state: 'RUNNING', mode: 'explore', effective: 'high', progress: { completed: 1, total: 3 } }
+    const reply = () => ({ ok: true, op: 'step', state: status.state, mode: status.mode ?? null, direction: status.mode ?? null, digest: 'Ultra', status })
+    const w = world(on, reply)
+    await $.session.start(START)
+    await $.prompt.submit({ text: '/skill-ultra review this PR', wait: false, origin: { kind: 'composer' } })
+    const result = await $.tool.call({ tool: CAMPAIGN, op: 'step' })
+    expect(result.text).toBe(JSON.stringify(reply()))
+    expect(w.last()).toContain('[ULTRA]')
+    expect(w.last()).toContain('exploring')
+    for (const surface of SURFACES) {
+      await $.command.run(heaven('inspect scope'))
+      const ui = await $.ui.mount({ plugin: PLUGIN, surface, component: 'Pane', requestId: 'skill-heaven', props: PANE })
+      expect(await ui.find({ type: 'Text', text: /RUNNING.*now HIGH.*1\/3/ })).toBeDefined()
+      expect(await ui.find({ type: 'Text', text: /no campaign reported/ })).toBeUndefined()
+      await ui.unmount()
+    }
+    status = { schema: 'skill-heaven/controller-status/v1', state: 'DONE', progress: { completed: 3, total: 3 } }
+    await $.tool.call({ tool: CAMPAIGN, op: 'step' })
+    expect(w.last()).not.toContain('exploring')
+  })
+
+  test('a campaign call that failed, or reports no campaign, wakes nothing', async ($, on) => {
+    const w = world(on, () => ({ ok: true, op: 'status', state: 'NONE', mode: null, direction: null, digest: 'Ultra · no campaign' }))
+    await $.session.start(START)
+    await $.tool.call({ tool: CAMPAIGN, op: 'status' })
+    expect(w.statuses.every((text) => text === undefined)).toBe(true)
   })
 
   test('an invalid rung argument selects nothing, so it does not wake the console', async ($, on) => {

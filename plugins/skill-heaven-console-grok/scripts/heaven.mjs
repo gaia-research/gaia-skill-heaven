@@ -309,14 +309,24 @@ var BAND_COMMANDS = [
   { command: "skill-ultra", rungs: ["ultra"], fallback: "ultra" }
 ];
 function selectionFromCommand(text) {
-  const match = /^\s*\/(?:[a-z0-9-]+:)?(skill-zero|skill-heaven|skill-hell|skill-ultra)(?:\s+(\S+))?\s*$/i.exec(text);
+  const match = /^\s*\/(?:[a-z0-9-]+:)?(skill-zero|skill-heaven|skill-hell|skill-ultra)(?:\s+([\s\S]*))?$/i.exec(text);
   if (!match) return null;
   const entry = BAND_COMMANDS.find((b) => b.command === match[1].toLowerCase());
-  const arg = match[2]?.toLowerCase();
-  if (!arg) return { kind: "selected", rung: entry.fallback, source: "observed-command" };
-  if (entry.command === "skill-zero") return arg === "all" ? { kind: "selected", rung: "zero", source: "observed-command" } : null;
-  if (isRung(arg) && entry.rungs.includes(arg)) return { kind: "selected", rung: arg, source: "observed-command" };
-  return null;
+  const words = (match[2] ?? "").trim().toLowerCase().split(/\s+/);
+  const first = words[0];
+  const alone = words.length === 1;
+  const selected = (rung) => ({ kind: "selected", rung, source: "observed-command" });
+  if (first === "" || entry.command === "skill-zero") return selected(entry.fallback);
+  if (entry.command === "skill-ultra") {
+    if (first === "stop" || alone && (first === "status" || isRung(first) && first !== "ultra")) return null;
+    return selected("ultra");
+  }
+  if (isRung(first) && entry.rungs.includes(first)) return selected(first);
+  return alone ? null : selected(entry.fallback);
+}
+function selectionLabel(typed) {
+  const [command = "", arg = ""] = typed.trim().split(/\s+/, 2);
+  return isRung(arg.toLowerCase()) || arg.toLowerCase() === "all" ? `${command} ${arg}` : command;
 }
 function withReading(status, reading) {
   const ultra = reading.kind === "selected" && reading.rung === "ultra";
@@ -661,8 +671,8 @@ function adapterPath(id) {
     observes: { summon: pi ? "observed" : "reported", read: pi ? "observed" : "unavailable", agents: "unavailable", rung: pi ? "observed" : "unavailable" },
     summonTools: pi ? ["summon"] : agy ? ["skill-heaven_skill-summon/summon"] : id === "codex" ? ["mcp__skill-summon__summon"] : [],
     trust: [
-      { id: "skill-heaven", profile: "core", kind: "harness runtime package", version: "0.1.16", summary: "Five entropy surfaces and the bundled summon engine.", reads: ["configured skill source"], writes: ["disposable engine session directory"], network: "Core fetches the configured skill source", disable: remove(false)[0].run },
-      { id: "skill-heaven-console", profile: "full", kind: pi ? "Pi extension package" : hermes ? "Hermes native Python plugin + Node painter" : "command/skill plugin + Node report", version: "0.1.14", summary: "Read-only projection of the shared console model; independently removable.", reads: pi ? ["exact Core summon results", "successful read events", "active session branch"] : hermes ? ["caller-supplied exact Core sessionRoot ledger"] : ["caller-supplied exact Core sessionRoot ledger", ...agy ? ["optional exact conversation transcript and confined result files"] : []], writes: [], network: pi || hermes ? "none; Lens only drafts a handoff, normal Core calls remain subject to host approval" : "none of its own; explicit model-mediated Lens requests use the existing Core tool", disable: remove(true)[0].run, notes: ["No hidden submission, automatic materialization, daemon, global configuration rewrite or independent summon server.", ...pi ? ["Active-branch paired historical reads lack execution-time tool provenance and restore as unknown; current complete-read credit requires the pinned builtin contract. Partial, missing or truncated reads cannot establish full context. Rung selection is not restored from guessed prompt text."] : ["Without an exact binding, counts are unknown. Command/skill output may pass through the model."]] }
+      { id: "skill-heaven", profile: "core", kind: "harness runtime package", version: "0.1.17", summary: "Five entropy surfaces and the bundled summon engine.", reads: ["configured skill source"], writes: ["disposable engine session directory"], network: "Core fetches the configured skill source", disable: remove(false)[0].run },
+      { id: "skill-heaven-console", profile: "full", kind: pi ? "Pi extension package" : hermes ? "Hermes native Python plugin + Node painter" : "command/skill plugin + Node report", version: "0.1.15", summary: "Read-only projection of the shared console model; independently removable.", reads: pi ? ["exact Core summon results", "successful read events", "active session branch"] : hermes ? ["caller-supplied exact Core sessionRoot ledger"] : ["caller-supplied exact Core sessionRoot ledger", ...agy ? ["optional exact conversation transcript and confined result files"] : []], writes: [], network: pi || hermes ? "none; Lens only drafts a handoff, normal Core calls remain subject to host approval" : "none of its own; explicit model-mediated Lens requests use the existing Core tool", disable: remove(true)[0].run, notes: ["No hidden submission, automatic materialization, daemon, global configuration rewrite or independent summon server.", ...pi ? ["Active-branch paired historical reads lack execution-time tool provenance and restore as unknown; current complete-read credit requires the pinned builtin contract. Partial, missing or truncated reads cannot establish full context. Rung selection is not restored from guessed prompt text."] : ["Without an exact binding, counts are unknown. Command/skill output may pass through the model."]] }
     ],
     probe: { version: agy ? "1.3.2" : id === "codex" ? "0.162.0" : hermes ? "vgit.8ac5c74 (2026.9.24)" : id === "grok" ? "1.0.50" : versions[id], summary: agy ? "PROVISIONAL \u2014 Agy 1.3.2 Core/Full registration succeeded and installed Console assets exist; installed-carrier invocation, native Core preview and exact sessionRoot binding remain unverified (#206). Repository-report execution is not installed-carrier acceptance. Five other hosts are runtime accepted under the founder-approved 5+1 boundary." : pi ? "Pi 1.1.0 native status/pane, dismissal/paging, loaded preview schema, policy denial, preview without materialization and successful body read observed. Branch restoration/rung decoding additionally have deterministic tests; remaining acceptance is tracked separately." : id === "codex" ? "Accepted \u2014 Codex 0.162.0 installed console skill/report, once-approved Core preview and populated bound report observed; gpt-6-luna medium. No body-read/use or native HUD claim." : hermes ? "Accepted \u2014 Hermes vgit.8ac5c74 native command report, Core preview and exact sessionRoot binding/inspection observed with openai-codex / gpt-6-luna minimal; fresh reset stayed unknown. No read/use or HUD claim." : "Accepted \u2014 Grok 1.0.50 actual report, Core preview and bound report observed on grok-4.7 under default permissions. Limited-time free access and model-mediated reflow, not a permanent free tier or native HUD/read/use claim.", href: `${ROOT}/plugins/skill-heaven-console-${id}/README.md` }
   };
@@ -750,7 +760,7 @@ var HARNESS_PATHS = [
           id: "skill-heaven",
           profile: "core",
           kind: "Claude Code plugin",
-          version: "0.1.16",
+          version: "0.1.17",
           summary: "The runtime: five commands and one bundled MCP server (skill-summon).",
           reads: ["the skill source you configure (network, by the summon tool)"],
           writes: ["a disposable session directory under your temp dir"],
@@ -761,14 +771,14 @@ var HARNESS_PATHS = [
           id: "skill-heaven-console",
           profile: "full",
           kind: "Claude Code plugin (Mods, preview)",
-          version: "0.1.15",
+          version: "0.1.16",
           summary: "The console: a status entry, the Lens band and the /heaven pane. Runs inside Claude Code as local code.",
           notes: [
             "/lens and /heaven print a one-line result that the model can read. It is fixed text and carries nothing a skill source supplied.",
             "Installs two SessionStart hooks. On startup or clear, the first prints one line of facts only when the session_context option is on (default off). Neither hook summons, grants permission or changes the rung.",
             "On resume or compact, a second hook adds the campaign digest to the model's context, only when this session has a live campaign. The digest shows the direction (exploring, converging or on hold) and may carry skill ids and the agent's one-line notes; it is cut at 2000 characters. A fixed note follows it: it names the direction and op step (or, before approval, op approve) as the next campaign call, and grants nothing."
           ],
-          reads: ["summon tool results", "your /skill-* commands", "Read and Agent tool calls \u2014 to observe, never to change", "on resume or compact: this session's U0b index entry, session.json and campaign trace under your temp dir (read-only, the resume|compact hook)"],
+          reads: ["summon and campaign tool results", "your /skill-* commands", "Read and Agent tool calls \u2014 to observe, never to change", "on resume or compact: this session's U0b index entry, session.json and campaign trace under your temp dir (read-only, the resume|compact hook)"],
           writes: ["nothing to disk", "session-only $.state"],
           network: "none of its own; /lens calls the bundled summon tool, which fetches the skill source",
           disable: "claude plugin uninstall skill-heaven-console@gaia-skill-heaven"
@@ -1005,20 +1015,23 @@ function initialConsoleState() {
 var isRec2 = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
 var looksLikeSummon = (v) => isRec2(v) && ("summoned" in v || "previewed" in v || "noMatch" in v);
 function structuredOf(r) {
+  return structuredLike(r, looksLikeSummon);
+}
+function structuredLike(r, looksLike) {
   if (typeof r === "string") {
     const parsed = parseJson(r);
-    if (looksLikeSummon(parsed)) return parsed;
+    if (looksLike(parsed)) return parsed;
     const embedded = firstJsonObject(r);
-    return looksLikeSummon(embedded) ? embedded : void 0;
+    return looksLike(embedded) ? embedded : void 0;
   }
   if (!isRec2(r)) return void 0;
-  if (looksLikeSummon(r)) return r;
+  if (looksLike(r)) return r;
   const result = r.result;
   if (isRec2(result)) {
-    if (looksLikeSummon(result.structuredContent)) return result.structuredContent;
-    if (looksLikeSummon(result)) return result;
+    if (looksLike(result.structuredContent)) return result.structuredContent;
+    if (looksLike(result)) return result;
   }
-  if (looksLikeSummon(r.structuredContent)) return r.structuredContent;
+  if (looksLike(r.structuredContent)) return r.structuredContent;
   const texts = [];
   if (typeof r.text === "string") texts.push(r.text);
   if (typeof result === "string" && result !== r.text) texts.push(result);
@@ -1031,9 +1044,9 @@ function structuredOf(r) {
   }
   for (const text of texts) {
     const parsed = parseJson(text);
-    if (looksLikeSummon(parsed)) return parsed;
+    if (looksLike(parsed)) return parsed;
     const embedded = firstJsonObject(text);
-    if (looksLikeSummon(embedded)) return embedded;
+    if (looksLike(embedded)) return embedded;
   }
   return void 0;
 }
@@ -1136,7 +1149,7 @@ function recordRead(state, path, reader, complete = true) {
   return changed ? { ...state, entries } : state;
 }
 function recordSelection(state, reading, typed) {
-  return { ...state, status: withReading(state.status, reading), selectedFrom: sanitizeDisplay(typed, 40), awake: true };
+  return { ...state, status: withReading(state.status, reading), selectedFrom: sanitizeDisplay(selectionLabel(typed), 40), awake: true };
 }
 function entryById(state, id) {
   return state.entries.find((e) => e.id === id);

@@ -377,6 +377,17 @@ describe("Skill Ultra controller: direction, widening and skills", () => {
     });
     expect(ultraControllerStatus(initialUltraState())).toEqual({ schema: "skill-heaven/controller-status/v1", state: "NONE" });
   });
+
+  it("controller status names the approved rung only while the campaign goes that way", () => {
+    const status = (...steps: Parameters<typeof step>[0][]) => {
+      const events = approved().map((e): UltraEvent =>
+        e.type === "plan" ? { ...e, plan: { ...e.plan, phases: e.plan.phases.map((p) => ({ ...p, rung: "high" as const })) } } : e);
+      return ultraControllerStatus(run([...events, ...steps.map((s) => step(s))]));
+    };
+    expect(status()).toMatchObject({ mode: "explore", effective: "high" });
+    expect(status({ mode: "converge" })).not.toHaveProperty("effective");
+    expect(status({ mode: "hold" })).not.toHaveProperty("effective");
+  });
 });
 
 describe("Skill Ultra plan text (R1)", () => {

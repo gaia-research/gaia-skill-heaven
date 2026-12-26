@@ -48,20 +48,40 @@ const BAND_COMMANDS: ReadonlyArray<{ command: string; rungs: readonly Rung[]; fa
 /**
  * A rung the user selected, from the text of a submitted prompt. Accepts the
  * plain and plugin-qualified forms (`/skill-hell high`,
- * `/skill-heaven:skill-hell high`). An argument the band does not hold returns
- * `null` — the renderer refuses it too, so nothing was selected.
- * `/skill-zero all` is still the `zero` rung (it changes what is cut, not where
- * the session sits).
+ * `/skill-heaven:skill-hell high`), with or without a request after them (#448).
+ * It reads the text the way the plugin's renderer does (`render-ladder.mjs`;
+ * test/rung-agreement.test.ts holds the two together):
+ *
+ * - Heaven and Hell: a first word the band holds is the rung and the rest is the
+ *   request (`/skill-hell max audit the login flow`). A longer text that starts
+ *   any other way is all request, so the band opens where it opens by default. A
+ *   single word the band does not hold is refused: `null`.
+ * - Ultra: any text is a campaign goal, except another rung's name (a redirect)
+ *   and `status` / `stop …`, which speak to a campaign and select nothing.
+ * - Zero: always `zero`. `all` changes what is cut, not where the session sits.
  */
 export function selectionFromCommand(text: string): EntropyReading | null {
-  const match = /^\s*\/(?:[a-z0-9-]+:)?(skill-zero|skill-heaven|skill-hell|skill-ultra)(?:\s+(\S+))?\s*$/i.exec(text);
+  const match = /^\s*\/(?:[a-z0-9-]+:)?(skill-zero|skill-heaven|skill-hell|skill-ultra)(?:\s+([\s\S]*))?$/i.exec(text);
   if (!match) return null;
   const entry = BAND_COMMANDS.find((b) => b.command === match[1]!.toLowerCase())!;
-  const arg = match[2]?.toLowerCase();
-  if (!arg) return { kind: "selected", rung: entry.fallback, source: "observed-command" };
-  if (entry.command === "skill-zero") return arg === "all" ? { kind: "selected", rung: "zero", source: "observed-command" } : null;
-  if (isRung(arg) && entry.rungs.includes(arg)) return { kind: "selected", rung: arg, source: "observed-command" };
-  return null;
+  const words = (match[2] ?? "").trim().toLowerCase().split(/\s+/);
+  const first = words[0]!;
+  const alone = words.length === 1;
+  const selected = (rung: Rung): EntropyReading => ({ kind: "selected", rung, source: "observed-command" });
+  if (first === "" || entry.command === "skill-zero") return selected(entry.fallback);
+  if (entry.command === "skill-ultra") {
+    if (first === "stop" || (alone && (first === "status" || (isRung(first) && first !== "ultra")))) return null;
+    return selected("ultra");
+  }
+  if (isRung(first) && entry.rungs.includes(first)) return selected(first);
+  return alone ? null : selected(entry.fallback);
+}
+
+/** The typed rung command without the request after it: what a receipt may show
+ * as the source of a selection. The request is the person's prompt and stays out. */
+export function selectionLabel(typed: string): string {
+  const [command = "", arg = ""] = typed.trim().split(/\s+/, 2);
+  return isRung(arg.toLowerCase()) || arg.toLowerCase() === "all" ? `${command} ${arg}` : command;
 }
 
 /** Apply a reading. Selecting `ultra` provisions the controller slot as
@@ -471,4 +491,18 @@ export function controllerFromCampaignStatus(value: unknown): Controller | null 
     out.transition = { from: t.from, to: t.to, reason: t.reason };
   }
   return out;
+}
+
+/**
+ * The campaign a `campaign` tool reply reports. Core puts the controller status
+ * in the reply (`status`); a Core that predates it names only `state` and
+ * `direction`, so its progress stays unknown. No campaign, or a malformed reply → `null`.
+ */
+export function controllerFromCampaignReply(reply: unknown): Controller | null {
+  if (!isRec(reply)) return null;
+  const status = reply.status !== undefined
+    ? reply.status
+    : { schema: CONTROLLER_STATUS_SCHEMA, state: reply.state, ...(reply.direction ? { mode: reply.direction } : {}) };
+  const controller = controllerFromCampaignStatus(status);
+  return controller?.kind === "reported" && controller.state !== "NONE" ? controller : null;
 }

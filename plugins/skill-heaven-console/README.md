@@ -22,7 +22,7 @@ Skill Heaven works exactly the same without it.
 
 Selecting a rung (`/skill-heaven:skill-heaven low`, `/skill-heaven:skill-hell high`, `/skill-heaven:skill-ultra`, `/skill-heaven:skill-zero`) changes the
 bracketed reading in the status entry. That reading is a preference you expressed and the console
-saw; Skill Heaven does not enforce it. `/skill-ultra` reads `[ULTRA]`. The console does not read a campaign's status yet, so the compact status entry shows only `[ULTRA]` and the skill count, and inspected Scope and shared summaries say *no campaign reported* even while one runs. The `claude-zero` statusline and the `resume|compact` hook do show a running campaign's direction.
+saw; Skill Heaven does not enforce it. `/skill-ultra` reads `[ULTRA]`. A request after the command (`/skill-hell max audit the login flow`) does not change what is read, and the request itself is not kept. While a campaign runs, the status entry adds its direction (`explore ›` or `converge ‹`), and inspected Scope shows its state, approved rung and progress. The console learns this from the replies of the `campaign` tool, so after a resume it says *no campaign reported* until the next campaign call.
 
 ## Install
 
@@ -46,7 +46,7 @@ user-scope install, but the install command itself is typed in a terminal sessio
 
 ## What it reads and writes
 
-- **Reads:** the results of the Skill Heaven summon tool, the `/skill-*` commands you submit, and
+- **Reads:** the results of the Skill Heaven summon and campaign tools, the `/skill-*` commands you submit, and
   `Read` and `Agent` tool calls — only to observe them. The `resume|compact` hook (below) also reads, under your temp dir, this session's U0b index entry, its `session.json` and its campaign trace.
 - **Hooks:** two `SessionStart` command hooks, visible in `claude plugin details` and `/hooks`:
   - `startup|clear`: runs `scripts/session-context.mjs`, which reads the `session_context` option below and prints one line when `on` (empty when `off`).
