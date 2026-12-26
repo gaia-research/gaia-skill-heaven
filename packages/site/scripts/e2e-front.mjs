@@ -706,13 +706,13 @@ const groups = {
       const cover = await says('Provisional.')
       await v.rung('ultra').click()
       await v.until({ world: 'ultra' })
-      const ultra = await says('Provisioned · supervised run to come.')
+      const ultra = await says('Provisional.')
       await v.page.evaluate(() => {
         const r = document.getElementById('explore').getBoundingClientRect()
         window.scrollTo(0, window.scrollY + r.top + r.height * 0.4 - innerHeight * 0.5)
       })
       await v.until({ at: 'explore' })
-      ok(`${w}x${h}: the line is provisional on the cover and further down, and Ultra still to come`, cover && ultra && (await says('Provisional.')), { cover, ultra })
+      ok(`${w}x${h}: the line is provisional on the cover, on Ultra and further down`, cover && ultra && (await says('Provisional.')), { cover, ultra })
       await v.close()
     }
   },

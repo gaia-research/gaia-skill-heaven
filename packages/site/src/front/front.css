@@ -209,17 +209,6 @@ html:has(.gate) { overflow: hidden; scrollbar-gutter: stable; }
 .zero__left p, .zero__right p { color: var(--ink-2); }
 .zero__git { display: grid; gap: 4px; padding-top: 16px; border-top: 1px solid var(--hair); }
 .zero__git code:last-child { color: var(--ink); }
-.dose { margin: 0; display: grid; gap: 14px; font-size: 14.5px; }
-.dose figcaption { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 14px; font-variation-settings: 'wdth' 104, 'wght' 620; }
-.dose figcaption b { font-weight: inherit; color: var(--accent); }
-.dose dl { margin: 0; display: grid; gap: 12px; }
-.dose dt { color: var(--ink-2); }
-.dose dd { margin: 4px 0 0; display: grid; grid-template-columns: minmax(0, 1fr) 11ch; align-items: center; gap: 14px; font-family: var(--sh-mono); font-variant-numeric: tabular-nums; font-variation-settings: normal; font-size: 14px; }
-/* one track for all three, so that a bar is as long as its number says */
-.dose dd i { height: 7px; background: var(--hair); }
-.dose dd u { display: block; height: 100%; background: linear-gradient(#f3f8ff, #7f95c9 45%, #dfe8ff); clip-path: polygon(0 0, calc(100% - 9px) 0, 100% 100%, 0 100%); }
-.dose dd span { white-space: nowrap; text-align: right; }
-.dose > p { font-size: 14px; line-height: 1.5; }
 
 /* ------------------------------------------------------------------- door */
 /* she kneels beside a blade of light; everything there is to say stands on the other side of it */
@@ -466,7 +455,6 @@ html:has(.gate) { overflow: hidden; scrollbar-gutter: stable; }
   .beats button { padding: 8px 0; font-size: 14.5px; }
   .proof__side { padding: 12px 16px 14px; }
   .proof__git { padding: 9px 16px; }
-  .dose, .dose dl { gap: 9px; }
   .scene--door { padding-top: 14svh; }
 }
 /* a phone on its side */

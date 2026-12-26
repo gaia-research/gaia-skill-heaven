@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import {
-  BAND_OPENS, DOORS, DOSES, HOUSES, LADDER_WIP, MECHANIC, PLATFORM_COMMANDS, RUNGS, SITE, surfaceById,
+  BAND_OPENS, DOORS, HOUSES, LADDER_WIP, MECHANIC, PLATFORM_COMMANDS, RUNGS, SITE, surfaceById,
   type Platform, type RungId, type SurfaceId,
 } from '../product'
 import { RELEASE } from '../release'
@@ -58,8 +58,6 @@ function useTall(): boolean {
   }, [])
   return tall
 }
-
-const fmt = (n: number) => n.toLocaleString('en-US')
 
 export function Front() {
   const navigate = useNavigate()
@@ -638,7 +636,7 @@ export function Front() {
           </Link>
           <nav className="bar__links" aria-label="Primary">
             <Link className="bar__live" to="/live"><i aria-hidden="true" /><span>Live · </span>v{RELEASE.pluginVersion}</Link>
-            <a className="bar__doc" href="#/landing" onClick={enter()}>The document</a>
+            <a className="bar__doc" href="#/landing" onClick={enter()}>How it works</a>
             <Link className="plate plate--small" to="/start">Install</Link>
           </nav>
         </header>
@@ -648,9 +646,9 @@ export function Front() {
           <EntropyLine rung={shown} onPick={pick} compact={scene !== 0} />
           <div className="dock__foot">
             <p className="dock__wip">
-              {bandOf(shown) === 'ultra' ? <b>Provisioned · supervised run to come.</b> : <b>Provisional.</b>}{' '}
+              <b>Provisional.</b>{' '}
               <span>{LADDER_WIP}</span>
-              <span>{bandOf(shown) === 'ultra' ? 'Rungs provisional.' : 'Evidence for the rungs is still being gathered.'}</span>
+              <span>Evidence for the rungs is still being gathered.</span>
             </p>
             {!tall && tools}
             <button type="button" className="dock__down" onClick={() => document.getElementById('summon')?.scrollIntoView({ behavior: glide() })}>
@@ -695,8 +693,8 @@ export function Front() {
             <div>
               <h2>Summon narrowly, one gap at a time.</h2>
               <p>
-                Fewer skills, chosen tightly against the gap in front of you. The agent may suggest skills; you choose
-                whether to summon one.
+                It asks what needs solving, a few questions at a time, and narrows down to the gap with you. The agent may
+                suggest a skill; it brings none in by itself.
               </p>
               <CopyLine sigil="›" text="/skill-heaven" what="heaven" copied={copied} onCopy={copy} />
             </div>
@@ -715,14 +713,14 @@ export function Front() {
             </p>
             <CopyLine sigil="›" text="/skill-hell" what="hell" copied={copied} onCopy={copy} />
             <Beats rungs={['high', 'xhigh', 'max']} at={reading} onPick={pick} />
-            <Reach>when you are exploring options, yolo-ing, letting the expert decide, or running with full agentic autonomy</Reach>
+            <Reach>when you are exploring options, yolo-ing, or letting the expert decide</Reach>
             <a className="link" href="#/landing?section=run&tab=hell" onClick={enter('run', 'hell')}>Watch it explore</a>
           </Scene>
 
           <Scene id="ultra" side="left">
             <h2>Or set nothing at all.</h2>
             <p>{surfaceById('ultra').blurb}</p>
-            <p className="tag">Provisioned · supervised run to come</p>
+            <p className="tag">Provisional</p>
             <CopyLine sigil="›" text="/skill-ultra" what="ultra" copied={copied} onCopy={copy} />
             <Reach>when you want controlled autonomy, no dial to set, and a fully equipped agent</Reach>
             <a className="link" href="#/landing?section=run&tab=ultra" onClick={enter('run', 'ultra')}>Watch the crown</a>
@@ -733,14 +731,12 @@ export function Front() {
               <div className="zero__left" data-say data-flip>
                 <h2 id="zero-h">Nothing left behind.</h2>
                 <p>
-                  The only writes happened inside a disposable session directory, which died when the process exited.
-                  Nothing stashed, nothing restored.
+                  The only writes went to a temporary folder, which is cleared later. Nothing stashed, nothing restored.
                 </p>
                 <p className="zero__git"><code><b>$</b> git status</code><code>nothing to commit, working tree clean</code></p>
               </div>
               <div className="zero__right" data-flip>
                 <p>{surfaceById('zero').blurb}</p>
-                <Dose />
               </div>
             </div>
           </section>
@@ -802,11 +798,11 @@ export function Front() {
         <footer id="end" data-scene className="foot">
           <div className="foot__say" data-say data-flip>
             <nav aria-label="Footer">
-              <Link to="/landing">The document</Link>
+              <Link to="/landing">How it works</Link>
               <Link to="/start">Install</Link>
               <Link to="/live">What shipped</Link>
               <Link to="/console">Console</Link>
-              <Link to="/instrument">Instrument</Link>
+              <Link to="/instrument">Four modes</Link>
               <a href={SITE.repoUrl} target="_blank" rel="noreferrer">GitHub</a>
               <a href={SITE.issuesUrl} target="_blank" rel="noreferrer">Issues</a>
             </nav>
@@ -921,29 +917,6 @@ function SessionProof({ onChange }: { onChange(): void }) {
   )
 }
 
-/** Two numbers, never averaged, and the date they were taken. */
-function Dose() {
-  const rows = [
-    ['native, as shipped', DOSES.native],
-    ['product floor', DOSES.productFloor],
-    ['benchmark floor', DOSES.benchmarkFloor],
-  ] as const
-  return (
-    <figure className="dose">
-      <figcaption>Standing dose, measured (historical) <b>{DOSES.deltaVsNative} vs native</b></figcaption>
-      <dl>
-        {rows.map(([name, n]) => (
-          <div key={name}>
-            <dt>{name}</dt>
-            <dd><i aria-hidden="true"><u style={{ width: `${((n / DOSES.native) * 100).toFixed(1)}%` }} /></i><span>{fmt(n)} tok</span></dd>
-          </div>
-        ))}
-      </dl>
-      <p>{DOSES.scope}</p>
-    </figure>
-  )
-}
-
 /** The film, on request only: nothing of it is fetched before it is asked for. */
 function Film({ wide, tall, seconds, onClose }: NonNullable<LucyPack['trailer']> & { onClose(): void }) {
   const box = useRef<HTMLDialogElement>(null)
@@ -964,8 +937,8 @@ function Film({ wide, tall, seconds, onClose }: NonNullable<LucyPack['trailer']>
       <p id="film-says" className="sr">
         {seconds} seconds, music, no speech. A swordswoman kneels in the dark while a command is typed: {COMMAND}. She draws
         and cuts it in two. The words on screen are: Installed skills load on every turn. Summon one instead. Hell, explore.
-        Ultra, set nothing at all, provisioned, supervised run to come. Heaven, converge. One session, nothing installed.
-        Stop installing skills, start summoning them.
+        Ultra, set nothing at all, provisional. Heaven, converge. One session, nothing installed. Stop installing skills,
+        start summoning them.
       </p>
       <button type="button" onClick={() => box.current?.close()} aria-label="Close the cinematic"><Close /></button>
     </dialog>
