@@ -140,7 +140,9 @@ as yours. Running under herdr or tmux is recorded, not refused.
 - The approved rung is in the plan and the digest (`phase 2/3 at high`), but the
   status file does not carry it, so the console's separate `now HIGH ›` field
   stays empty.
-- The founder's supervised run, which closes #126, is still to come.
+- A plan worked to its end under supervision. The founder's supervised run passed
+  and closed #126; it covered a vague goal and the questions, and no record yet
+  shows a plan carried through to the end.
 
 Built in Phase C (D-090): `summon` results and reconnaissance list the next ranked
 alternatives for the agent to recommend from; a vague start is asked about before

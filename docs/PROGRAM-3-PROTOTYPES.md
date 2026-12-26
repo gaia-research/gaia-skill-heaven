@@ -1,6 +1,9 @@
 # Program 3 — Prototypes
 
-Status: **in progress.** EPIC gaia-skill-tree#1336, Program 3.
+> **Historical prototype plan; do not work from it.** The plugin and six launchers have shipped, and Rule 0 (herdr-only runs) is lifted.
+> Current: [README](../README.md), [the ladder](LADDER-FLOW.md), [compatibility](COMPAT-MATRIX.md).
+
+EPIC gaia-skill-tree#1336, Program 3.
 
 Session goal: working prototypes the founder can actually use. Benchmarks come later.
 

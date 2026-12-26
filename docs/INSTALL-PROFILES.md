@@ -10,7 +10,7 @@ Skill Heaven is one product compatible with agentic terminal harnesses. Its two 
 
 **5 accepted / 1 provisional**, approved by the founder as a revised release boundary, not a sixth acceptance pass. Claude Code, Pi, Codex, Hermes and Grok have earned runtime acceptance. Antigravity/Agy remains installable but its Console runtime is **provisional/unverified**: Core/Full registration succeeded and installed assets exist; installed-carrier invocation, native Core preview and exact sessionRoot binding are not accepted. Package registration does not prove native Console invocation. The narrow debt is [#206](https://github.com/gaia-research/gaia-skill-heaven/issues/206); see the [acceptance matrix](evidence/core-full-196/acceptance.md).
 
-Preserve the six existing normal `full` installations. Do not uninstall or modify normal HOME configuration as cleanup.
+During that campaign the owner asked to keep `full` installed in the six harness homes on the test machine, and not to remove it as cleanup. That applied to that machine only; it is not a rule for other installs.
 
 The two choices:
 
@@ -103,7 +103,7 @@ does.
 
 **Re-runs keep options.** On Claude Code an update is `plugin marketplace update` + `plugin install`
 (puts a missing plugin back) + `plugin update`, never `uninstall`. Its local marketplace is read in place from the staged folder, so new bytes load
-with or without a new version string (probed on 2.1.318, 2.1.352 and 2.1.357).
+with or without a new version string (probed on three versions).
 
 **Uninstall and the marketplace (Claude Code, Codex).** The uninstall removes the
 `gaia-skill-heaven` entry only when it reads from this install's folder. An entry pointing elsewhere

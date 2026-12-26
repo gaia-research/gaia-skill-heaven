@@ -17,7 +17,7 @@ Long-term conceptual authority remains:
 
 **Directional Updates (2026-09-06, [issue 116 decision](https://github.com/gaia-research/gaia-skill-heaven/issues/116#issuecomment-5559466527)):**
 - **Decision 1 (Arbor & HH):** HH belongs INSIDE Arbor conceptually. Arbor houses HH node behavior, interaction graph, conditions/provenance/governed interpretation. HH is independent of Trust Magnitude computations, not a separate behavioral authority independent of Arbor. Current `gaia.arbor-profile/v1` is narrower than the intended domain; upstream will own a broader canonical Arbor runtime projection containing/referencing current claims, HH result profiles, and interaction evidence. Internals may be independently versioned. Do not silently add fields to closed v1 or fork ontology in skill-heaven. Continuous score vs discrete stamps and compaction efficacy remain research-open.
-- **Decision 2 (Source-Agnostic Runtime):** Skill Heaven is source-agnostic: Tree snapshot/API, other skill APIs, Git/local sources via adapter boundaries. Gaia catalogue membership is not required. Optional canonical Arbor enrichment requires identity/content/version + conditions match. Missing Gaia installability is UNKNOWN, not unreachable. External ratings are not Arbor or relevance evidence. Normal retrieval remains offline; API discovery/refresh hydrates cache.
+- **Decision 2 (Source-Agnostic Runtime):** Skill Heaven is source-agnostic: Tree snapshot/API, other skill APIs, Git/local sources via adapter boundaries. Gaia catalogue membership is not required. Optional canonical Arbor enrichment requires identity/content/version + conditions match. Missing Gaia installability is UNKNOWN, not unreachable. External ratings are not Arbor or relevance evidence. Normal retrieval remains offline; API discovery/refresh hydrates cache. (The offline rule was superseded on 2026-11-22, SPEC §3.3: a summon reads the live Tree first, then the last saved copy, then the bundled one, and the Tree builds the retrieval index.)
 - **Decision 3 (Parity Operator Policy):** Tree's parity operator tool explicitly must NOT run in workflows/CI. Parity PASS != materializable; expected NO_SOURCE refusal passes; comparator FAIL can coexist with successful materialization.
 
 ---
@@ -610,7 +610,7 @@ Until that is answered, Skill Heaven consumes the Arbor profile and treats HH as
 
 That is honest, and it is shippable.
 
-It is also the ceiling on §6 and §12: without it, Heaven and Hell can only differ by how many candidates they return.
+It is also the ceiling on §6 and §12: without it, Heaven and Hell can differ in who leads and how widely they look, but not in which skills behavioral evidence would favor.
 
 **This is the single decision that unblocks the most product surface.**
 

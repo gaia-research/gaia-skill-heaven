@@ -1,7 +1,7 @@
 # Core and Quirks
 
-Five doors in, the boundary is clear enough to name. This document fixes it, so that adding
-harness six is *additive* — a quirks table entry and a probe, not a redesign.
+Six doors in, the boundary is clear enough to name. This document fixes it, so that adding
+another harness is *additive* — a quirks table entry and a probe, not a redesign.
 
 **The rule:** the core owns the ladder, the postures, and the guarantees; it
 consumes the in-repo summon engine (`packages/skill-summon`, bundled into the
@@ -60,11 +60,11 @@ Hell's is `high`.
 The ladder is the primary product interface on every door:
 
 ```bash
-<door>-heaven                         # defaults to --level zero
-<door>-heaven --level zero
-<door>-heaven --level low --skill /path/to/skill
-<door>-heaven --level native          # explicitly leave the user's setup untouched
-<door>-heaven --help                  # ladder first; postures are compatibility vocabulary
+<door>-zero                           # defaults to --level zero
+<door>-zero --level zero
+<door>-zero --level low --skill /path/to/skill
+<door>-zero --level native            # explicitly leave the user's setup untouched
+<door>-zero --help                    # ladder first; postures are compatibility vocabulary
 ```
 
 Launchers own the current subtractive choices `zero|low|med`. The bundled
@@ -78,7 +78,7 @@ lead vocabulary.
 
 A bare launcher selects `zero`/`product-floor`. Execution support is
 harness- and version-specific: consult each door's probe rather than inferring a
-universal live route from the five source-built door commands. `--print` emits
+universal live route from the six source-built door commands. `--print` emits
 the plan and its caveats; no door silently falls back to `native`.
 
 ### 2. Postures
@@ -89,15 +89,17 @@ arms and never averaged — the gap between them *is* the door's cost.
 
 ### 3. Guarantees
 
-- **Ladder split** — Heaven is the boot-time subtraction surface; Hell is the
-  usable additive prototype, defaulting to `high`. This does not establish HH
-  scoring, routing eligibility, or a fixed per-rung count contract.
+- **Ladder split** — Heaven (`low · med`) is the in-session, human-led converge
+  band; the boot levels belong to the launcher. Hell is the usable additive
+  prototype, defaulting to `high`. This does not establish HH scoring, routing
+  eligibility, or a fixed per-rung count contract.
 - **P3** — never mutate shared state. Everything materializes into an `mkdtemp` session dir via
   `fsPlan` with a `$SESSION` placeholder, and is removed after.
 - **D12** — upward-only. No mid-session recomposition into a cleaner posture.
-  Claude Code 2.1.224 exposes no native mid-session skill-load command (visible
-  help probe, pane `w8:p0`, 2026-08-07), so Claude's `/skill-heaven` chooser
-  emits exact launch commands rather than faking an in-session transition.
+  Claude Code had no native mid-session skill-load command when probed (visible
+  help probe, pane `w8:p0`, 2026-08-07), so a summoned skill arrives as a card
+  and a folder on disk. `/skill-heaven` only suggests; it does not change the
+  boot posture.
 - **D8 / M0** — nothing ships ahead of a probe on a pinned harness version. Negative results are
   first-class.
 
@@ -113,10 +115,11 @@ The summon engine is an **in-repo TypeScript port**, not an independent
 package — `packages/skill-summon`, ported from the external `@gaia-research/mcp`
 prototype and shipped as a committed MCP bundle inside the Claude plugin
 (`plugins/skill-heaven/mcp/`, wired through `.mcp.json`; see
-`docs/AGENT-PLUGIN.md` for the packaging contract). Its surface is **one
-tool**: `summon` (`{ query: string, limit?: positive integer }`). There is no
-upper cap — nothing assigns a ceiling, so the engine must not invent one; a
-malformed `limit` is refused, never clamped.
+`docs/AGENT-PLUGIN.md` for the packaging contract). Its surface is **two
+tools**: `campaign` (the Skill Ultra controller) and `summon` (`query`, plus
+optional `limit`, `surface`, `source`, `preview`, `decision` and `live`). There
+is no upper cap on `limit` — nothing assigns a ceiling, so the engine must not
+invent one; a malformed `limit` is refused, never clamped.
 
 Its `summon` flow is: search → untuned candidate ordering → clone/validate →
 materialize the whole skill directory → session lock → GC → payload cache. It
@@ -184,7 +187,7 @@ Two entries in that table are load-bearing product facts, not trivia:
 - **Grok reads Claude's skill directories.** A harness's context is not necessarily its own.
   Never assume the sources are self-contained; enumerate them.
 
-### Adding harness six
+### Adding another harness
 
 1. Identify the mechanism class (see `harness-door-pattern` skill — four classes, that is the
    whole taxonomy).
@@ -194,7 +197,7 @@ Two entries in that table are load-bearing product facts, not trivia:
 4. Add the compile route and the door package by copying the nearest class-mate.
 
 If step 4 requires editing anything in core beyond adding a `case`, stop — the abstraction is
-leaking and that is worth fixing before the sixth door bakes it in.
+leaking and that is worth fixing before another door bakes it in.
 
 ---
 
@@ -208,7 +211,8 @@ universal live-execution route:
 |---|---|
 | claude | card points to the whole materialized directory; the agent reads `SKILL.md` from disk |
 | pi | card plus resource discovery + reload loads the directory as a real native skill |
-| codex / hermes / grok | tbd; likely place the directory into the scoped config home |
+| codex / grok | `codex-zero` and `grok-zero` copy the plugin into the session at `zero`; the card gives the directory's path. No native skill load is claimed |
+| hermes | `hermes-zero` cannot add summon at `zero`; in plain `hermes` with the plugin, the card gives the directory's path |
 
 The current engine accepts a caller-supplied `limit`; the usable engine
 maps `high`, `xhigh`, and `max` to progressively broader additive requests, but
@@ -219,10 +223,10 @@ eligibility, and relevance-band filtering remain unshipped.
 
 ## Open
 
-- `ultra` is ratified (N13); S-now supplies a deterministic event-driven
-  controller, while behavior-aware Arbor composition remains open. The usable
-  Hell engine does not establish a score band, HH score, or routing-eligibility
-  policy for its levels.
+- `ultra` is ratified (N13) and its campaign controller ships as the
+  `campaign` tool ([STEERING.md](STEERING.md)). Behavior-aware Arbor composition
+  remains open. The usable Hell engine does not establish a score band, HH
+  score, or routing-eligibility policy for its levels.
 - Relevance-band filtering and routing eligibility are open engine seams.
 - Delivery is the **Claude Code plugin** (`/plugin install
   skill-heaven@gaia-skill-heaven`), with `install.sh` as the optional

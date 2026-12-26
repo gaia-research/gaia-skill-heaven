@@ -139,8 +139,9 @@ not an external package. It ships as a committed MCP bundle inside the plugin
 `docs/AGENT-PLUGIN.md` for the packaging contract. There is no `npx` install
 path and no separate binary to select.
 
-The bundle exposes one tool, `summon` (`{ query: string, limit?: positive
-integer, surface?: "any" | "heaven" | "hell" }`) plus the isolated
+The bundle exposes two tools, `campaign` (the Skill Ultra controller) and
+`summon` (`query`, plus optional `limit`, `surface`, `source`, `preview`,
+`decision` and `live`), plus the isolated
 `io.modelcontextprotocol/skills` resource surface (`skills/list`, `skills/get`,
 and lazy `resources/read`). See `docs/SEP-2640-CONFORMANCE.md` for the
 pinned proposal status and deferred pieces. There is no upper cap —
@@ -193,7 +194,7 @@ plugin-bundled summon engine described above.
   remains tested on macOS; Linux remains part of issue #41.
 - **Linux:** the script is POSIX `sh`, but WP18's empirical run was macOS. Linux
   remains part of issue #41.
-- **Claude Desktop:** unprobed; issue #32 remains open.
+- **Claude Desktop:** unprobed. Issue #32 is closed.
 - **Cursor:** recipe-only by M0 evidence; there is no launcher door to install.
 - **pi extension:** ships in the source tree but has no independent install
   surface.
@@ -210,6 +211,6 @@ plugin-bundled summon engine described above.
 |---|---|
 | #34 zero-manual-update delivery | Partially addressed: one rerunnable command atomically updates doors, marketplace, and plugin. Release audit trail and rollback remain open. |
 | #41 cross-platform | macOS path proved. POSIX Linux intent is implemented but unprobed; Windows PowerShell installers shipped (`install.ps1`, `install-agent-plugin.ps1`). |
-| #32 terminal vs desktop app | Terminal install path only; desktop remains open. |
+| #32 terminal vs desktop app | Terminal install path only; desktop is unprobed. |
 | #30 split plugin namespace | Unchanged: all five commands remain in one plugin. |
 | #40 Agent Plugins | Portable package + harness-neutral artifact installer shipped; client registration remains client-owned. |
