@@ -109,6 +109,27 @@ async function soon(look) {
 }
 const focused = (page) => page.evaluate(() => { const e = document.activeElement; return e ? e.id || e.tagName : null })
 const top = (page, selector) => page.evaluate((s) => Math.round(document.querySelector(s).getBoundingClientRect().top), selector)
+/** Every computed style of everything that can be shown, closed answers too. Custom properties are left out: the
+ *  front page registers some, which changes how they are written and nothing else. What they colour is in here. */
+const worn = (page) => page.evaluate(() => [...document.querySelectorAll('.sx, .sx *')].filter((e) => {
+  for (let n = e; n; n = n.parentElement) if (getComputedStyle(n).display === 'none') return false
+  return true
+}).map((e) => {
+  const c = getComputedStyle(e)
+  return [`${e.tagName}.${e.getAttribute('class') ?? ''}`, ...[...c].filter((k) => !k.startsWith('--')).map((k) => `${k}: ${c.getPropertyValue(k)}`)]
+}))
+/** The largest difference between two screenshots, in shades of 255. */
+const shades = (page, a, b) => page.evaluate(async (pair) => {
+  const [x, y] = await Promise.all(pair.map(async (png) => {
+    const i = new Image()
+    i.src = `data:image/png;base64,${png}`
+    await i.decode()
+    const c = new OffscreenCanvas(i.width, i.height).getContext('2d')
+    c.drawImage(i, 0, 0)
+    return c.getImageData(0, 0, i.width, i.height).data
+  }))
+  return x.length === y.length ? x.reduce((most, v, k) => Math.max(most, Math.abs(v - y[k])), 0) : 255
+}, [a, b].map((png) => png.toString('base64')))
 
 const groups = {
   async 'every page'(ok) {
@@ -645,13 +666,20 @@ const groups = {
       const toured = await visit('/', { size })
       for (const route of ['/how', '/modes?m=hell', '/start?h=codex', '/tested']) {
         const shots = []
+        const styles = []
         for (const v of [direct, toured]) {
           await v.go(route)
           await v.page.evaluate(async () => { await document.fonts.ready; await Promise.all([...document.images].filter((i) => i.loading !== 'lazy').map((i) => i.decode().catch(() => 0))); scrollTo(0, 0); document.activeElement?.blur() })
           await v.page.waitForTimeout(120)
           shots.push(await v.page.screenshot())
+          styles.push(await worn(v.page))
         }
-        ok(`${route} looks the same as on a direct visit (${size.width})`, shots[0].equals(shots[1]))
+        const apart = styles[0].flatMap((row, i) => row.filter((said, k) => said !== styles[1][i]?.[k]).slice(0, 2).map((said) => `${row[0]} ${said}`))
+        ok(`${route} wears the same styles as on a direct visit (${size.width})`, styles[0].length === styles[1].length && styles[0].length > 100 && apart.length === 0, [styles.map((x) => x.length), apart.slice(0, 4)])
+        // Not to the last shade: the browser scales a turned picture a little differently from one visit to the next,
+        // up to 16 of 255 on one piece of glass, also between two visits that never saw the front page.
+        const worst = await shades(direct.page, ...shots)
+        ok(`${route} looks the same as on a direct visit (${size.width})`, worst <= 24, worst)
       }
       await direct.close()
       await toured.close()
