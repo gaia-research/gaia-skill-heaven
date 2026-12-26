@@ -208,9 +208,12 @@ sent to a page that turns them away. No plot, date or announcement goes on this 
   `/skill-ultra <goal>` runs one campaign: planned once, approved once by the person in a
   form the agent cannot answer, then worked unit by unit. The founder's supervised run
   passed on 2026-12-03 (#126, N14(8)). It was partial: a vague goal and the questions that
-  followed. Campaigns have been recorded in Claude Code only. Say both beside the claim,
-  never write "autonomous", and never draw a controller decision or progress from anything
-  but a reported state; the console does not read one yet (#308).
+  followed. No record shows a plan approved and worked to its end. Campaigns have run in
+  Claude Code only: Pi cannot show the approval form and has no `campaign` tool, and in
+  Antigravity the form never appeared (`docs/evidence/ultra-126/PROBE-P6.md`). Say so beside
+  the command (`src/site/ultra.ts`), never write "autonomous", and never draw a controller
+  decision or progress from anything but a reported state; the console does not read one
+  yet (#308).
 - **Never mutate shared state:** compose + exec only; writes confined to a
   disposable mkdtemp session dir.
 - **Heaven/Hell stamps are not built.** Routing eligibility today falls back
@@ -291,6 +294,12 @@ sent to a page that turns them away. No plot, date or announcement goes on this 
   2.1.357, 82 of 82, at `012593f`. 0.1.16 has install, upgrade, removal and server checks,
   and no signed-in Claude Code session. Cite either with its version; it is a claim about
   the tool, not the research.
+- The modes in live sessions (#210, `docs/evidence/armed-discovery-2026-12-24/results.json`,
+  Claude Code 2.1.357, one model, nobody at the keyboard): with Heaven on it searched in 8 of
+  8 sessions and brought nothing in; with Hell on, in the wording that ships since 0.1.10, it
+  looked before 9 of 9 larger tasks and before none of 9 small ones, and opened what it had
+  brought in 7 of the 9. `test/site-truth.test.ts` counts them again. This says the modes do
+  what they say. It does not say that the work got better.
 - What a summon looks like: `src/data/runs.json`, recorded from the shipped engine by
   `scripts/capture-runs.mjs`. Run it again after a release.
 - Real, working install and launch commands (see Operating Context). Verified

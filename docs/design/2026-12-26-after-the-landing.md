@@ -1,0 +1,252 @@
+# After the landing: the site behind the front page, rebuilt
+
+Dated 2026-12-26. **A candidate for the founder's review.** Not merged, not deployed. The
+front page is approved and was not touched. The rules this leaves behind are in
+[`DESIGN.md`](../../packages/site/DESIGN.md) and
+[`PRODUCT.md`](../../packages/site/PRODUCT.md); this file says what changed and why.
+
+## The recommendation
+
+**One question per page, and the short answer first.** The old site had five pages behind
+the front page. They opened with 7,009 words between them, and four of the five printed an
+install command. The new one has seven pages and opens with 2,005 words. Each page answers
+one question, says the answer in its first lines, and keeps the detail one press below, in
+rows that already show their short answer.
+
+A visitor is never sent through an introduction. Install is one press from every page, and
+every page can be the first one.
+
+## Sitemap
+
+| Before | Now |
+|---|---|
+| `/` front page | the same, byte for byte |
+| `/landing` "The document" | split by question: `/how`, `/modes`, `/start`. The address leads there, section by section |
+| `/instrument` "Instrument" | merged into `/modes`, which it leads to |
+| `/start` install | `/start`, rebuilt: pick your agent, get its steps. Updating, removing and settings moved to `/commands` |
+| `/live` status and evidence | `/tested`, which it leads to |
+| `/console` every state of the console | `/console`: do you want it? Every state is on `/console/states`, for reviewers |
+| (nothing) | `/commands`: what to type, settings, files, updating, removing, problems |
+| (nothing) | `/gaia`: Lucy, the sister sites, and two closed doors: Gaia Manga and Gaia Wiki, coming soon |
+| an unknown address went to the front page without a word | a page that says so and lists what there is |
+
+The bar has four names and one action: How it works, Four modes, Commands, What's tested,
+Install. Every address the site ever printed still arrives (`src/site/forward.ts`).
+
+## Why this structure
+
+Four outlines were written in full and compared before any page was built. The scores are the
+judgment of one reviewing agent, 1 to 5. The first clicks come from three simulated visitors
+with eight tasks each, who saw only the menu. They check labels. They are not user research.
+
+| | Short document | One page | Your harness | The line is the map |
+|---|---|---|---|---|
+| Idea | a page per question | everything on one page, in panels | name your tool once, see only its case | the seven steps are the sitemap |
+| First-time comprehension | 4 | 4 | 4 | 4 |
+| Clear navigation | 4 | 3 | 3 | 2 |
+| Time to a useful action | 4 | 5 | 3 | 3 |
+| Access for experts | 4 | 3 | 5 | 3 |
+| Pacing | 4 | 4 | 3 | 3 |
+| Content reduction | 4 | 5 | 3 | 2 |
+| Brand | 4 | 3 | 3 | 5 |
+| Maintenance | 4 | 3 | 2 | 1 |
+| Phone | 3 | 4 | 4 | 3 |
+| **Total** | **35** | 34 | 30 | 26 |
+| Right first clicks | **23 of 24** | 20 of 24 | 19 of 24 | 17 of 24 |
+
+It won narrowly, and on its skeleton. The one-page outline prunes harder but hides subjects in
+panels. The tool-first outline asks for a decision before it has earned one. The map of steps
+ties the menu to boundaries that are still provisional research. The winner took the best of
+the others: plain labels and one remembered agent (tool-first), a short answer on every closed
+row and hard limits on length (one page), and "who picks the skill?" before the seven steps
+(the map).
+
+## What happened to every section
+
+### `/landing`, 1,175 words as opened
+
+| Section | Verdict | Why, and where it went |
+|---|---|---|
+| Navigation, seven labels | Rewrite | "Doors", "Session-only", "Directions" name our concepts, not a visitor's question |
+| Headline "Summon with Core. Inspect with Console." | Rewrite | Three undefined words in the first line. Now: "A skill for this session. Not the next one." |
+| Clean-slate animation | Remove | Six invented skill names, and token figures without date or version |
+| Standing dose panel | Move | One row on `/tested`, with its date, its version and which figure has no record |
+| Her art | Keep | The approved paintings, on `/how`, `/modes` and `/gaia` only |
+| 01 Install | Merge | `/start` owns the steps |
+| Optional launchers | Move | One row on `/start`. It now says that the installer also adds the plugin to Claude Code |
+| "Load into your harness" | Remove | The third copy of the install route, with the launchers' uninstall path under the plugin |
+| Staged terminal demo, about 650 words | Rewrite | Replaced by recordings of the shipped engine. See the corrections below |
+| 03 Session-only, with a skill toggle | Shorten | "Does it change my repository?" on `/how`. The toggle dropped loaded skills mid-session, which nothing can do |
+| 04 Zero, Heaven, Hell, Ultra and the line | Merge | `/modes`, together with `/instrument` |
+| 05 Three names, one Gaia | Shorten | `/gaia`, and two links in the foot |
+| Closing art, footer | Remove, shorten | Decoration; and a status string that tied the wrong version to the test |
+
+### `/instrument`, 170 words
+
+| Section | Verdict | Why, and where it went |
+|---|---|---|
+| The seven steps, four plates | Merge | The line is on `/modes`. The four plates became its tabs, so there is one control |
+| Command, install button, system switch | Remove | It copied an installer that adds nothing to any agent |
+| Stamps "heaven-native", "hell-safe" | Move | They are not built. `/tested` says so, and nothing else names them |
+
+### `/start`, 481 words
+
+| Section | Verdict | Why, and where it went |
+|---|---|---|
+| Agent picker | Keep | Now beside its steps, always in view. No agent is preselected |
+| Core or Core + Console | Shorten | A switch, and one line: Core is all you need |
+| Steps per agent | Keep | From the installer's own table. One command stages and registers; the same by hand is one row below |
+| Change, update, uninstall | Move | `/commands`, where somebody who already has it will look |
+| What changes on your machine | Shorten | One row, corrected: temporary files, each agent's own copy, nothing in your project |
+| First command, "how widely it reaches" | Shorten | The first command. The modes have a page |
+| Gaia Ecosystem Desktop Mod | Remove | Another product, with its own release |
+| Launchers | Shorten | One row |
+
+### `/live`, 1,508 words
+
+| Section | Verdict | Why, and where it went |
+|---|---|---|
+| Header, LIVE and PROVISIONAL boxes | Rewrite | Two versions side by side: what you install today, and the last full check |
+| Eleven evidence cards | Move | One row, "What exactly do you claim?". Six were out of date or claimed more than was checked. A twelfth is new: what Heaven and Hell did in live sessions |
+| The receipt | Shorten | One line, with what it leaves out. The 82 checks are one row |
+| What this page does not claim | Move | Straight after the two versions, in plain words |
+| Install | Remove | `/start` owns it |
+
+### `/console`, 3,675 words
+
+| Section | Verdict | Why, and where it went |
+|---|---|---|
+| Introduction | Rewrite | "You don't need the console" |
+| What each agent's console can do | Keep | One line per agent and one example, labelled as invented |
+| What it reads, writes and runs | Rewrite | Four questions, answered per agent |
+| Galleries of the status line, events, panes, states, colours | Move | `/console/states`. A design sheet, not a page for visitors |
+| Compatibility table | Move | "Agent by agent" on `/tested` |
+
+Not covered anywhere before, and new: updating, every setting, where every file goes, what to
+do when a command isn't found (`/commands`); a real refusal, what a summon delivers, whether a
+stranger's skill is safe (`/how`).
+
+## What was wrong, and what it says now
+
+| The site said | What is true | Source |
+|---|---|---|
+| Heaven "summoned" a skill after a request to brainstorm | Heaven suggests. You choose. In 8 of 8 recorded sessions it brought nothing in | `docs/AGENT-PLUGIN.md`, #210 |
+| Mount skills, "drop ones you did" install, mid-session | Nothing can unload a skill that a session has loaded. Only a launcher starts without them | `plugins/skill-heaven/commands/skill-zero.md` |
+| The demo opened pull requests, fixed a CVE and passed 42 of 42 tests | Invented. The tool brings a skill in; your agent does the work | `packages/site/DESIGN.md`, guardrails |
+| An "Ultra controller" that dials Heaven and Hell by itself | One written plan, which you approve once in a form the agent can't answer | `plugins/skill-heaven/commands/skill-ultra.md` |
+| Ultra: "supervised run to come", "controller not built" | Built. The founder's run passed on 2026-12-03, and it was a partial one | #126, #304 |
+| Ultra, with no word on where it runs | It has run in Claude Code only, and no finished plan is on record. It can't run in Pi | `docs/evidence/ultra-126/PROBE-P6.md` |
+| "The only writes … died when the process exited" | A summoned skill and a cache stay in the temporary folder, for hours or days | `packages/skill-summon/src/summon/` |
+| v0.1.14, and "tested on Claude Code 2.1.357" beside it | You install 0.1.16. The full check was 0.1.14 | `plugins/skill-heaven/plugin.json`, `docs/RELEASE-ACCEPTANCE.md` |
+| "None of the operator's user-enabled plugins loaded" | The test account had none, so this was not tested live | `docs/RELEASE-ACCEPTANCE.md` |
+| "The one governed record shipped" | 21 of 22 carry claims. One is backed by a benchmark, and it is inconclusive | `plugins/skill-heaven/data/arbor/` |
+| 354 skills, built 2026-09-07 | 400, built 2026-10-30 | `plugins/skill-heaven/data/skill-index.json` |
+| The launcher installer "never touches your harness configs" | It also installs the plugin into Claude Code, if that is there | `install.sh` |
+| `/summon` as the command in Claude Code | `/skill-heaven:summon` | `plugins/skill-heaven/PROBE.md` |
+| −28.9% as a present benefit | Measured once in July, before the summon server was part of a clean start. The ordinary start it is compared with has no saved record | gaia-research claim index, C3 |
+
+Kept word for word in meaning, and beside the claim it belongs to: what each step changes is
+provisional; ranking is by relevance only; evidence is reported and not applied; stamps are not
+built; no signed-in Windows session; the console example is invented; Antigravity's console is
+provisional.
+
+## How a visit unfolds
+
+Four kinds of visitor, played twice by agents that had not seen the code. That finds faults.
+It is not user research.
+
+| Visitor | The way through | What the first round found, and what changed |
+|---|---|---|
+| New | front page → How it works or Four modes → one real summon → Install | The front page's largest door landed in the middle of a page. It now opens at the top, with a line that says what a skill is. Second round: all six questions answered, five of them with certainty |
+| Installing now | anywhere → Install → pick the agent → copy. Two presses | The visitor couldn't tell whether removal was complete. Temporary files are named now, with a line that clears them |
+| Evaluating | What's tested: both versions, then what nobody has shown, then agent by agent | Four contradictions between pages, on Ultra, the skill list, Heaven's limit and an unnamed gap. All four resolved from source |
+| Back for the stories | How it works → That's Lucy, or the menu | Nearly gave up looking. She is named beside her pictures now, and is in the phone menu. Second round: found in three presses. The front page itself has no link to her |
+
+## In numbers
+
+Measured on the built site, as a page opens, before anything is unfolded.
+
+| Before | Words | Height, desktop / phone | A phone downloads |
+|---|---|---|---|
+| `/landing` | 1,175 | 7,769 / 13,141 px | 6,680 KB |
+| `/start` | 481 | 2,612 / 3,877 | 522 |
+| `/live` | 1,508 | 5,347 / 9,578 | 2,302 |
+| `/console` | 3,675 | 14,468 / 21,439 | 522 |
+| `/instrument` | 170 | 1,034 / 1,379 | 4,386 |
+
+| Now | Words | With every row open | Height, desktop / phone | A phone downloads |
+|---|---|---|---|---|
+| `/how` | 380 | 961 | 3,460 / 4,279 px | 1,254 KB |
+| `/modes` | 319 | 548 | 2,427 / 3,541 px | 770 KB |
+| `/start` | 138 | 322 | 1,660 / 2,060 px | 419 KB |
+| `/commands` | 232 | 694 | 2,342 / 3,027 px | 443 KB |
+| `/tested` | 518 | 1,843 | 3,049 / 4,152 px | 388 KB |
+| `/console` | 281 | 433 | 1,874 / 2,626 px | 435 KB |
+| `/gaia` | 137 | 147 | 1,597 / 2,118 px | 533 KB |
+
+Together 7,009 words before and 2,005 now, or 4,948 with every row open. The reviewers' sheet,
+`/console/states`, still holds 3,393 words and is linked from `/console` only. The script every page
+loads first went from 360 to 191 KB, and its styles from 52 to 6 KB.
+
+## Decisions
+
+| Decision | Because | The price |
+|---|---|---|
+| Old addresses lead on instead of staying | the front page opens three of them by name, and people keep links | the front page still says "The document" and "Instrument" for pages with other names |
+| Demonstrations are recordings of the shipped engine (`scripts/capture-runs.mjs`) | a scripted demo is how the old one drifted into fiction | for Heaven, Hell and Ultra we started the search ourselves, and the page says so |
+| One command with `--register` for every agent but Claude Code | it is one step instead of up to four, and the uninstaller can then take back what it added | it edits the agent's plugin list, which the plain installer leaves to the person. By hand is one row below |
+| No agent is preselected, and the choice is not stored | the site cannot know, and does not need to remember | one more press |
+| The manga and the wiki are plain text without an address | both have a release gate of their own. A build opens a door only when it is given the address | nothing to press yet |
+| The site keeps positions itself | shorter pages cut off the browser's own way back | one small module to look after (`src/site/arrival.ts`) |
+| The pages workflow also runs when the plugin's version or the agent table changes | the site prints both | a few more deployments |
+| Art that only the removed pages used stays in the repository | removing approved art is not this change's to decide | dead weight in the source, none in the build |
+
+## Open, for the founder
+
+1. **The design**: approve, approve with changes, or not this direction.
+2. **The front page's words.** It is protected, so these stand: "Live · v0.1.14" (0.1.16
+   ships), "The document", "Instrument", "Provisioned · supervised run to come", "The only
+   writes … died when the process exited", "full agentic autonomy", and −28.9%. A visitor now
+   meets better-sourced sentences one press later.
+3. **The main install route**: `--register` first, as built, or the portable steps first.
+4. **The same stale sentences outside the site**: "controller not built" and "#126 is still to
+   come" in the plugin's commands and the status package; older Claude Code versions in
+   `compat.ts` and the README.
+
+## What was verified
+
+On the build of `c2efef8`, in one Linux container. The browser is headless Chromium with a
+software renderer: emulation, not a device.
+
+| Check | Result |
+|---|---|
+| The front page against `main`: 22 frames across its scenes and states, on a desktop and a phone | every frame identical, pixel for pixel. Same links, same height, no errors |
+| `packages/site/src/front/` | not one byte changed |
+| The front page after a visit to every new page | 350,750 computed styles compared, no difference |
+| The front page's own browser suite, 22 groups | 126 of 126 |
+| The previous poster's suite, at normal and high density | 70 of 70 |
+| The new pages in a browser: every page, every old address, copying, keyboard and focus, Back and Forward, each agent, Windows and macOS, less motion, nine widths from 320 to 1,920 px | 250 of 250 |
+| Accessibility rules (axe: WCAG 2.2 A and AA, best practice) on every page at 1,440 and 390 px, with every row closed and with every row open | no violations. 60 of those 250 |
+| Unit tests of the whole repository | 3,176 passed, 29 skipped, 1 failed. The same one fails on untouched `main` here: an installer test finds no `rm` in the path it builds in this container |
+| Type checks and production build | pass |
+| Design detector (Impeccable) on the changed pages | no findings |
+
+**Not checked:** a real phone, a screen reader, Safari and Firefox. No real visitor has used it.
+The line that clears temporary files was run on Linux and not on Windows.
+
+The first complete run of the front page's suite had to be thrown away. A preview server left
+over from an earlier run still answered on its ports, so it had tested the old site. The checks
+now refuse a port that is taken (`packages/site/scripts/serve.mjs`), and the numbers above are
+from runs after that.
+
+## Carrying on
+
+- Branch `dev/brave-gauss-i8k2e6`. Pages in `packages/site/src/pages` and
+  `src/surfaces/{Start,Console}.tsx`; what they share in `src/site`.
+- After a release: run `node packages/site/scripts/capture-runs.mjs`, then write what was
+  checked into `src/release.ts` (`LATEST`). Until then `/tested` says that the new version has
+  no record yet.
+- To open the doors to the stories: build with `VITE_GAIA_MANGA_URL` and
+  `VITE_GAIA_WIKI_URL`.
+- `node packages/site/scripts/e2e-pages.mjs` checks these pages, and `e2e-front.mjs` the front
+  page. `ONLY="coming and going"` runs one group.

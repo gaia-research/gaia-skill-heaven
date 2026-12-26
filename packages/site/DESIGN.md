@@ -220,30 +220,42 @@ Archivo, wide for headings (`wdth 114 / wght 780` for a page's one `h1`, `111 / 
 for `h2`), plain for text at 17px. A heading of two sentences breaks between them. Mono
 is for what somebody types or a program printed, and for nothing else: no mono labels,
 no small capitals, no section numbers, no word above a heading. Anton stays the front
-page's; behind it, it appears once, as the word in a mode's window.
+page's; behind it, it appears once, as the mode's name in its window. That word stays
+clear of the command beside it.
 
 ### Shapes
 
 One blade cut everything. The filled action (`.sx-plate`) and the chosen row on
 `/start` are slanted at 13px, a window loses its lower right corner at the same angle,
 and nothing is rounded. The **diamond** marks where you are: in the bar, on the line,
-on the chosen agent. The longer **stone** on `/how` is a skill that is in the session:
-the line between the notes and the output is lit exactly as long as the skill is there.
+on the chosen agent. The **lit line** on `/how`, between the notes and the output, is a
+skill that is in the session: it is lit exactly as long as the skill is there.
+
+A page has one axis. What somebody asks stands at the left edge; everything that answers
+starts at the same line, 5/12 across (`--axis`). `/start` and `/how` have their own two
+columns, because there the left side is chosen from or read along.
 
 ### What repeats
 
 - **The frame** (`Shell`): the bar in the front page's own measures, four pages and one
   filled action; a foot that lists everything once. On a phone the menu is a table of
-  contents with a line about each page, not a row of words.
-- **Rows** (`More`): question, short answer, arrow. One open at a time per page. Never
-  a row inside a row.
+  contents with a line about each page, Lucy's and the console's too, not a row of words.
+- **Rows** (`More`): question, short answer, a chevron. One open at a time per page.
+  Never a row inside a row. The chevron has no stem: the front page's stemmed arrow means
+  "fall".
 - **A command** (`Cmd`): what to type, and a button that takes it. What is the
   visitor's own to fill in is shown dimmer and is not copied. If copying is not
   allowed, the text is selected and the page says why.
 - **A choice of two** (`Switch`), and **the choice of agent** (`HarnessPick`,
   `Spelled`). Chosen once, it holds for the visit, in the address and in memory.
-  Nothing is stored.
+  Nothing about it is stored.
+- **The visitor's own system** (`useSystem`): folders, variables and commands are spelled
+  the way the machine in hand spells them. The first guess can be changed where it matters.
 - **A place** (`?at=remove`): an address inside a page. It opens the row and shows it.
+- **Coming back** (`arrival.ts`): Back, Forward and a reload return to the spot, with the
+  answers open that were open. The site keeps this itself, in the tab, under a mark of each
+  history entry. A link and a typed address open at the top. The front page is asked
+  nothing: it opens where it wants to.
 
 ### Pictures
 
@@ -260,8 +272,8 @@ the pointer. With less motion asked for, everything is simply there.
 
 ### Limits
 
-- A page as opened: about two and a half screens on a desktop, four on a phone, one
-  thing to decide first.
+- A page as opened: about three screens on a desktop, five on a phone, one thing to
+  decide first. How it works is the longest of them, and Install the shortest.
 - One fact has one page. Others link to it.
 - Demonstrations come from `src/data/runs.json`, recorded from the shipped engine by
   `scripts/capture-runs.mjs`. The page says what was recorded and what was written.
