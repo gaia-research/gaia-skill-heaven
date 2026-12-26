@@ -42,7 +42,7 @@ Proceed only if `server.status: running`.
 
 ## 1. Paths
 
-The checkout is at `/Users/marcotiongson/gaia-skill-heaven`. Door entrypoints:
+Door entrypoints, relative to the repo root:
 
 ```
 packages/claude-zero/bin/claude-zero.mjs

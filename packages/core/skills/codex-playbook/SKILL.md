@@ -9,13 +9,14 @@ description: Drive the Codex CLI as a benchmark target or dispatched worker. Use
 **isolation**: config, session persistence, and the writable filesystem are each independently
 suppressible from the command line, so a clean posture composes without mutating anything.
 
-Verified against **codex-cli 0.146.0**. Re-check `codex --version` before trusting any dose
+Verified on the version recorded in `packages/codex-zero/PROBE.md`. Re-check `codex --version` before trusting any dose
 measurement.
 
-> **Rule 0 — run codex in a herdr pane, never through your Bash tool.** The operator must be
-> able to see which model and reasoning effort you invoked. A probe the operator could not see is
-> not evidence. Use `pane send-text` with a trailing newline **inside** the quotes — **not**
-> `pane run`, which splits argv on whitespace and destroys quoted prompts:
+> **For benchmark arms, run codex in a herdr pane (Rule 0 is lifted; other work may use Bash).**
+> The operator must be able to see which model and reasoning effort you invoked. A benchmark
+> result the operator could not see is not evidence. Use `pane send-text` with a trailing newline
+> **inside** the quotes — **not** `pane run`, which splits argv on whitespace and destroys quoted
+> prompts:
 >
 > ```bash
 > herdr pane send-text "$PROBE_PANE" 'codex exec --model gpt-5.6-luna -c model_reasoning_effort=low "probe text"
@@ -90,7 +91,7 @@ Codex prints a `tokens used` line at the end of each run — capture it, it is f
 
 ### The per-session skills toggle
 
-Verified on codex-cli 0.145.0 (finding A2, gaia-research PR #133, 2/2 reproduced upstream):
+Verified upstream (finding A2, gaia-research PR #133, reproduced 2 of 2):
 
 ```bash
 codex exec -c 'skills.config=[{path="<abs path to SKILL.md>", enabled=false}]' "..."
@@ -175,7 +176,7 @@ codex exec resume --last "follow-up instruction"
 ## 7. codex-zero status
 
 `packages/codex-zero/` ships as of 2026-08-07, with its probe recorded in
-`packages/codex-zero/PROBE.md` on codex-cli 0.146.0.
+`packages/codex-zero/PROBE.md`.
 
 The discipline that got it there still applies to any route change: `execSupport` moves on the
 strength of **a probe you ran**, on a pinned version, recorded before the route changes — never

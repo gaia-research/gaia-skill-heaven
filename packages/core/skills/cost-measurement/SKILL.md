@@ -90,15 +90,15 @@ Nested in-harness subagents are logged separately too, under
 `.../<session-id>/subagents/agent-*.jsonl`. So a full session's spend — orchestrator plus every
 worker plus every scout — is recoverable after the fact with `--today --by-model`.
 
-This is what makes the required end-of-session spend log cheap: run one command, read the real
+This is what makes an end-of-session spend report cheap: run one command, read the real
 numbers.
 
 ---
 
 ## Session spend logging
 
-Repo policy requires logging input/output token spend by model and date on every commit push,
-reported to the operator at session close.
+When a session's spend is asked for, report input and output tokens by model and date at
+session close.
 
 ```bash
 python3 ~/skill-cost/cost.py --today --by-model

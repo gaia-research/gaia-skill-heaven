@@ -9,11 +9,12 @@ description: Drive the pi CLI as a benchmark target or dispatched worker. Use wh
 mechanisms — it can evict and readmit skills natively, so postures compose without any
 config-directory tricks.
 
-Verified against **pi 0.83.0**. Re-check `pi --version` before trusting any dose measurement;
+Verified on the version recorded in `packages/pi-zero/PROBE.md`. Re-check `pi --version` before trusting any dose measurement;
 a flag's behaviour has changed across versions before (see §5).
 
-> **Rule 0 — run pi in a herdr pane, never through your Bash tool.** The operator must be able to
-> see which model you invoked. A probe the operator could not see is not evidence. Use
+> **For benchmark arms, run pi in a herdr pane (Rule 0 is lifted; other work may use Bash).**
+> The operator must be able to see which model you invoked. A benchmark result the operator could
+> not see is not evidence. Use
 > `pane send-text` with a trailing newline **inside** the quotes — **not** `pane run`, which
 > splits argv on whitespace and destroys quoted prompts:
 >
@@ -114,9 +115,9 @@ meaningless.
 
 ## 5. Known version-sensitive behaviour
 
-`packages/core/src/compile.ts` carries a note pinned to **pi 0.80.10**: `--no-skills`
+`packages/core/src/compile.ts` carries a version-pinned note: `--no-skills`
 immediately followed by `-p` silently lost the suppression, so the launcher emits tail args
-first. Whether this still reproduces on 0.83.0 is recorded in
+first. Whether this still reproduces is recorded in
 `packages/pi-zero/PROBE.md` — read that file rather than assuming either way.
 
 The general rule: **argv ordering is load-bearing on pi**. When a probe gives an unexpected

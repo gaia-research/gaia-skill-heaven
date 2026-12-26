@@ -5,10 +5,10 @@ description: Build a Skill Heaven door for a new AI coding harness. Use when add
 
 # The Harness Door Pattern
 
-A **door** boots a harness into a chosen posture. Five have been built. The work is the same
+A **door** boots a harness into a chosen posture. Six have been built. The work is the same
 shape every time, and most of the cost is in the probe, not the code.
 
-This skill exists so door six is cheap.
+This skill exists so the next door is cheap.
 
 ---
 
@@ -110,7 +110,7 @@ load-bearing measurement.
   context-scoped. They share level names by coincidence. Reasoning is a control variable; varying
   it across arms makes the comparison meaningless.
 - **Use one cheap model throughout.** Probes are about the harness, not the model.
-- **Run every harness invocation in a herdr pane** (Rule 0) with the argv on screen.
+- **Run benchmark arms in a herdr pane** with the argv on screen (other probes may use Bash).
 - **Commit `PROBE.md` before any door code.** It is the evidence that licenses the route.
 
 ### Read the source, not the docs
@@ -132,16 +132,16 @@ Identical across `pi-zero`, `codex-zero`, `hermes-zero`, `grok-zero`. Copy the n
 existing door rather than starting fresh — pick by mechanism class, not alphabetically.
 
 ```
-packages/<name>-heaven/
+packages/<name>-zero/
   package.json          name, bin entry, launch script
-  bin/<name>-heaven.mjs  shim over skill-zero/run-cli
+  bin/<name>-zero.mjs    shim over skill-zero/run-cli
   src/launcher.ts       planLaunch()
   src/cli.ts            flag parsing, --print, exec
   PROBE.md              the evidence
 ```
 
 `src/cli.ts` supports: `--posture floor|product-floor|curated|native`,
-`--level off|low|med` (`med` maps to native; the summon-line rungs
+`--level zero|low|med` (`med` maps to native; the summon-line rungs
 `high|xhigh|max|ultra` route users to the in-session command: a redirect, never a
 gate, exit code 2. Declare the door's `LIVE_RUNGS` and let `liveRungRoute()` word
 it. Type the command into the real interface first: Claude Code needs
@@ -159,7 +159,7 @@ where codex-zero sat for weeks.
   product vocabulary**. For a new harness you are *defining* this, so define it as everything
   your probe shows actually suppresses.
 - **`product-floor`** — the nearest zero a user can actually launch at, door still reachable.
-  This is what `off` means to a user.
+  This is what `zero` means to a user.
 - **`curated`** — suppress everything, then readmit exactly the named skills.
 - **`native`** — untouched.
 

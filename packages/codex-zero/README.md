@@ -7,7 +7,7 @@ The Codex door to Skill Zero under the Skill Heaven umbrella.
 ```bash
 codex-zero                                      # interactive Codex TUI at the zero rung
 codex-zero -- "Reply with OK"                   # headless: trailing args run `codex exec`
-codex-zero --print                              # off/product-floor default
+codex-zero --print                              # zero/product-floor default
 codex-zero --level native --print               # explicit native recipe
 codex-zero --level low --skill /path/to/skill --print
 ```
@@ -17,7 +17,7 @@ The ladder is the primary interface. See
 rung description and policy status. `--posture` remains available for benchmark
 and compatibility use.
 
-Codex 0.146.0 has a verified live exec route. The launcher creates a
+Codex has a live exec route, checked in a live session. The launcher creates a
 session-scoped `CODEX_HOME`, copies only authentication material, asks the
 app-server `skills/list` endpoint for exact discovered paths, and writes exact
 path disables into the disposable session. Curated mode readmits only the named

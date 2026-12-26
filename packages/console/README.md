@@ -12,21 +12,21 @@ one Skill Heaven product, not a separate CLI or Desktop Mod.
 `packages/status/src/console-{state,host,view}.ts` is the shared semantic/evidence
 model. Adapters observe host events or explicitly bound engine receipts and paint
 that model; they do not implement another selection policy or summon server.
-Ultra remains provisioned with no working controller (#126).
+The Ultra controller ships in the plugin (`/skill-ultra`, the `campaign` tool).
 
 ## Carriers and limits
 
-| Host/version exercised | Separate artifact | Strongest implemented carrier |
+| Host | Separate artifact | Strongest implemented carrier |
 |---|---|---|
-| Claude Code 2.1.294 | `plugins/skill-heaven-console` | Native mod SDK: one compact status contribution, explicit pane and Lens band |
-| Pi 1.1.0 | `plugins/skill-heaven-console-pi` | Owned compact status; official `ctx.ui.custom` overlay; explicit Lens handoff |
-| Codex 0.161.0 | `plugins/skill-heaven-console-codex` | Explicit plugin skill, model-mediated bundled report |
-| Hermes 0.20.0 | `plugins/skill-heaven-console-hermes` | Native Python command registration; stateless Node report; printed Lens handoff |
-| Grok 1.0.46 | `plugins/skill-heaven-console-grok` | Explicit command file, model-mediated bundled report |
-| Agy 1.3.1 | `plugins/skill-heaven-console-agy` | Namespaced plugin skill, model-mediated bundled report; real HOME preserved |
+| Claude Code | `plugins/skill-heaven-console` | Native mod SDK: one compact status contribution, explicit pane and Lens band |
+| Pi | `plugins/skill-heaven-console-pi` | Owned compact status; official `ctx.ui.custom` overlay; explicit Lens handoff |
+| Codex | `plugins/skill-heaven-console-codex` | Explicit plugin skill, model-mediated bundled report |
+| Hermes | `plugins/skill-heaven-console-hermes` | Native Python command registration; stateless Node report; printed Lens handoff |
+| Grok | `plugins/skill-heaven-console-grok` | Explicit command file, model-mediated bundled report |
+| Agy | `plugins/skill-heaven-console-agy` | Namespaced plugin skill, model-mediated bundled report; real HOME preserved |
 
-The versions above are native package-management pins, not a claim that every
-runtime surface has passed. Pi's Core + Console pane requires Pi 1.1+ / pi-tui 0.84.1+.
+Native package management was checked on each host; that is not a claim that
+every runtime surface has passed. Pi's Core + Console pane requires Pi 1.1+ / pi-tui 0.84.1+.
 Command-backed hosts have **no persistent HUD**. Their terminal/tool-trace layout
 and dismissal are host-owned; do not promise Pi's overlay on them. Flow is
 unsupported where real agent IDs cannot be observed. No agents are fabricated.
@@ -107,10 +107,10 @@ The saved native lifecycle pass observed Core → Core + Console → Core → un
 recovered from the original session's saved tool output after scratch cleanup;
 the large reconnaissance campaign was not rerun. Native Pi now additionally has
 schema, permission-denial, positive preview, materialization/read, pane height,
-paging and dismissal observations. Refreshed Pi 1.1.0 additionally verified the
+paging and dismissal observations. A refreshed Pi session additionally verified the
 actual pinned builtin-read provenance/output contract, package-owned rung aliases,
-fresh-session reset and working Core after console removal. Current Codex 0.162.0
-and Grok 1.0.50 passed twelve selected package-lifecycle cells, including repeated
+fresh-session reset and working Core after console removal. Later Codex and Grok
+installs passed twelve selected package-lifecycle cells, including repeated
 same-profile update; this is not their Core + Console runtime proof. The
 [acceptance checkpoint](../../docs/evidence/core-full-196/acceptance.md) keeps
 these proof classes and pending gates explicit. Remaining live report/permission/isolation/
