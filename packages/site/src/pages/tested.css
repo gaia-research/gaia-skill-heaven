@@ -5,8 +5,7 @@
 .sx .vers { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: clamp(28px, 3.4vw, 48px); background: var(--pit); clip-path: polygon(0 0, 100% 0, 100% calc(100% - 30px), calc(100% - 13px) 100%, 0 100%); }
 .sx .vers > section { display: grid; gap: 12px; align-content: start; justify-items: start; padding: clamp(22px, 2.8vw, 40px); }
 .sx .vers > section + section { border-left: 1px solid var(--hair); }
-.sx .vers h2 { font-size: clamp(38px, 4.4vw, 62px); line-height: 1; font-variant-numeric: tabular-nums; }
-.sx .vers__what { margin-top: -4px !important; font-size: 19px; color: var(--ink-2); }
+.sx .vers__no { margin-top: -6px !important; font-size: 19px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
 .sx .vers p { max-width: 34em; }
 
 .sx .open { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 0 clamp(28px, 3.4vw, 56px); }
@@ -17,11 +16,14 @@
 .sx .open [data-of='unproven'] dt::before { content: '…'; color: var(--open); }
 .sx .open dd { margin-top: 6px !important; color: var(--ink-2); font-size: 16px; line-height: 1.52; }
 
-.sx .agents__head { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 8px clamp(20px, 3vw, 48px); align-items: end; margin-bottom: clamp(18px, 2vw, 28px); }
+.sx .agents__head { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 8px var(--gap); align-items: end; margin-bottom: clamp(18px, 2vw, 28px); }
 .sx .agents table { width: 100%; border-collapse: collapse; }
 .sx .agents :is(th, td) { padding: 13px 20px 13px 0; border-bottom: 1px solid var(--hair); text-align: left; font-weight: inherit; }
 .sx .agents thead th { border-top: 1px solid var(--hair); font-size: 15px; color: var(--ink-2); }
-.sx .agents tbody th { width: 41.6%; font-variation-settings: 'wdth' 104, 'wght' 580; }
+/* the page's axis, in the only two parts a table takes: a share of its width, and a padding */
+.sx .agents thead th:first-child { width: 41.6667%; }
+.sx .agents :is(thead th:nth-child(2), tbody td:nth-child(2)) { padding-left: calc(var(--gap) * 7 / 12); }
+.sx .agents tbody th { font-variation-settings: 'wdth' 104, 'wght' 580; }
 .sx .agents td { font-variant-numeric: tabular-nums; }
 .sx .agents small { margin-left: 12px; font-size: 14px; color: var(--ok); }
 
@@ -44,6 +46,8 @@
   .sx .open dl > div { padding: 15px 0 17px; }
   .sx .agents__head { grid-template-columns: minmax(0, 1fr); }
   .sx .agents :is(th, td) { padding-right: 14px; }
-  .sx .agents tbody th { width: auto; }
+  .sx .agents thead th:first-child { width: auto; }
+  .sx .agents tbody th { white-space: nowrap; }
+  .sx .agents :is(thead th:nth-child(2), tbody td:nth-child(2)) { padding-left: 0; }
   .sx .agents small { display: block; margin: 0; }
 }

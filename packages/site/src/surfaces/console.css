@@ -1,5 +1,5 @@
 /* The console: what you'd get on the left, an example of it on the right. */
-.sx .con { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: clamp(24px, 3vw, 48px); align-items: start; margin-top: clamp(28px, 3.4vw, 48px); }
+.sx .con { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: var(--gap); align-items: start; margin-top: clamp(28px, 3.4vw, 48px); }
 .sx .con__what { display: grid; gap: 14px; justify-items: start; }
 .sx .con__what .sx-cmd { width: 100%; }
 .sx .con__what .sx-plate { margin-top: 10px; }
@@ -10,5 +10,6 @@
 .sx .con__line > span { white-space: pre-wrap; }
 .sx .con__shot pre { margin: 0; padding: 16px 18px 20px; max-height: 430px; overflow: auto; font-size: 13.5px; line-height: 1.62; color: var(--ink-2); white-space: pre-wrap; overflow-wrap: anywhere; }
 .sx .con__shot pre code { font-size: inherit; }
+.sx .con__key { padding: 12px 18px 14px; border-top: 1px solid var(--hair); font-size: 15px; line-height: 1.5; color: var(--ink-2); }
 .sx .con__all { margin-top: 26px !important; }
 @media (max-width: 900px) { .sx .con { grid-template-columns: minmax(0, 1fr); } }

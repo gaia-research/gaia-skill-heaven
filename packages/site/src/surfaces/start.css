@@ -3,19 +3,22 @@
 .sx .pick { display: grid; border-top: 1px solid var(--hair); }
 .sx .pick label { position: relative; cursor: pointer; border-bottom: 1px solid var(--hair); }
 .sx .pick input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
-.sx .pick label > span { display: flex; align-items: center; gap: 15px; min-height: 54px; padding: 0 14px 0 4px; color: var(--ink-2); font-variation-settings: 'wdth' 104, 'wght' 560; font-size: 17.5px; transition: padding 0.22s cubic-bezier(0.16, 1, 0.3, 1); }
+.sx .pick label > span { display: flex; align-items: center; gap: 15px; min-height: 54px; padding: 0 14px 0 4px; color: var(--ink-2); font-variation-settings: 'wdth' 104, 'wght' 560; font-size: 17.5px; }
 .sx .pick i { flex: none; display: grid; place-items: center; width: 24px; height: 24px; }
 .sx .pick i > * { width: 21px; height: 21px; fill: currentColor; }
 /* the supplied raster marks follow the system scheme; this ground is always dark */
 .sx .pick picture:has(source) img { filter: brightness(0) invert(0.74) !important; }
 .sx .pick label:hover > span { color: var(--ink); }
+/* until somebody has picked, the list is what the page is asking for */
+.sx .inst:not(:has(.pick input:checked)) .pick label > span { color: var(--ink); }
 .sx .pick :is(label:hover, input:checked + span) picture:has(source) img { filter: brightness(0) invert(0.93) !important; }
-.sx .pick input:checked + span { color: var(--ink); background: var(--pit); padding-left: 18px; clip-path: polygon(0 0, 100% 0, calc(100% - 13px) 100%, 0 100%); }
-.sx .pick input:checked + span::before { content: ''; position: absolute; left: 6px; top: 50%; width: 6px; height: 6px; margin-top: -3px; rotate: 45deg; background: var(--accent); }
+.sx .pick input:checked + span { color: var(--ink); background: var(--pit); clip-path: polygon(0 0, 100% 0, calc(100% - 13px) 100%, 0 100%); }
+.sx .pick input:checked + span::before { content: ''; position: absolute; right: 26px; top: 50%; width: 6px; height: 6px; margin-top: -3px; rotate: 45deg; background: var(--accent); }
 .sx .pick input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: -3px; }
 
 .sx .inst__steps { min-height: 430px; }
-.sx .inst__wait { max-width: 38em; }
+.sx .inst__wait h2 { font-size: 23px; }
+.sx .inst__wait p { max-width: 38em; }
 .sx .inst__wait > p { margin-top: 12px; color: var(--ink-2); }
 .sx .inst__wait .sx-plate { margin-top: 24px; }
 .sx .inst__top { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 14px 32px; }
@@ -31,5 +34,10 @@
   .sx .inst { grid-template-columns: minmax(0, 1fr); gap: 26px; }
   .sx .pick { grid-template-columns: 1fr 1fr; column-gap: 14px; }
   .sx .pick label > span { min-height: 50px; gap: 11px; font-size: 16px; }
+  .sx .pick input:checked + span::before { right: 13px; }
   .sx .inst__steps { min-height: 0; }
+}
+/* no room for the mark beside the longest name; the ground and the ink still say it */
+@media (max-width: 374px) {
+  .sx .pick input:checked + span::before { content: none; }
 }

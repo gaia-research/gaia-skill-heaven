@@ -1,6 +1,6 @@
 .sx .lost { overflow-wrap: anywhere; color: var(--ink); }
 .sx .found { margin-top: clamp(24px, 3vw, 42px); border-top: 1px solid var(--hair); }
-.sx .found a { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 2px clamp(20px, 3vw, 48px); align-items: baseline; padding: 17px 0 18px; border-bottom: 1px solid var(--hair); }
+.sx .found a { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 2px var(--gap); align-items: baseline; padding: 17px 0 18px; border-bottom: 1px solid var(--hair); }
 .sx .found b { font-variation-settings: 'wdth' 106, 'wght' 640; font-size: 18.5px; }
 .sx .found span { color: var(--ink-2); }
 .sx .found a:hover b { color: var(--accent); }
