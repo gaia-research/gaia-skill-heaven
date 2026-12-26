@@ -16,18 +16,18 @@
 .sx .modes__head { gap: 14px; }
 .sx .modes__head .sx-lede { max-width: 44em; }
 .sx .modes__win { position: relative; isolation: isolate; overflow: hidden; display: grid; grid-template-rows: 1fr auto; min-height: clamp(500px, 100svh - 372px, 700px); color: var(--ink); background: var(--ground); clip-path: polygon(0 0, 100% 0, 100% calc(100% - 38px), calc(100% - 17px) 100%, 0 100%); }
-.sx .modes__sky { position: absolute; inset: 0 0 2px; z-index: -1; overflow: hidden; background: var(--ground); }
+.sx .modes__sky { position: absolute; inset: 0 0 2px; z-index: -1; overflow: hidden; container-type: inline-size; background: var(--ground); }
 .sx .modes__sky[data-world='zero'] { background: radial-gradient(46% 70% at 72% 40%, #14262e, #070b0e 64%, #050608); }
 .sx .modes__sky[data-world='heaven'] { background: radial-gradient(52% 84% at 74% 36%, #14285c, #070a18 62%, #05060b); }
 .sx .modes__sky[data-world='hell'] { background: radial-gradient(52% 84% at 70% 38%, #f6dcc6, #f4f2ee 66%); }
 .sx .modes__sky[data-world='ultra'] { background: radial-gradient(52% 84% at 74% 38%, #4a3009, #140c03 62%, #070503); }
 .sx .modes__sky.is-cut { animation: modes-cut 0.34s cubic-bezier(0.6, 0, 0.2, 1) both; }
 @keyframes modes-cut { from { clip-path: polygon(0 0, -12% 0, -26% 100%, 0 100%); } to { clip-path: polygon(0 0, 126% 0, 112% 100%, 0 100%); } }
-.sx .modes__word { position: absolute; right: 2.5%; top: 0; font-family: var(--sh-display); font-size: clamp(180px, 25vw, 400px); line-height: 1.1; text-transform: uppercase; white-space: nowrap; color: var(--ink); opacity: 0.34; }
-.sx .modes__sky[data-world='heaven'] .modes__word { font-size: clamp(130px, 17.3vw, 282px); top: 3%; }
-.sx .modes__sky[data-world='ultra'] .modes__word { font-size: clamp(150px, 21.6vw, 350px); }
-.sx .modes__sky[data-world='hell'] .modes__word { opacity: 0.9; color: #1d1a18; }
-.sx .modes__sky[data-world='ultra'] .modes__word { opacity: 0.38; }
+/* never wider than the room beside the text (.modes__say), whatever the window: --k is a word's width for a size of 1 */
+.sx .modes__word { --k: 1.79; --most: clamp(180px, 25vw, 400px); position: absolute; right: 2.5%; top: 0; font-family: var(--sh-display); font-size: min(var(--most), (97.5cqw - min(47cqw, 560px) - 40px) / var(--k)); line-height: 1.1; text-transform: uppercase; white-space: nowrap; color: var(--ink); opacity: 0.34; }
+.sx .modes__sky[data-world='heaven'] .modes__word { --k: 2.76; --most: clamp(130px, 17.3vw, 282px); top: 3%; }
+.sx .modes__sky[data-world='hell'] .modes__word { --k: 1.71; opacity: 0.9; color: #1d1a18; }
+.sx .modes__sky[data-world='ultra'] .modes__word { --k: 2.21; --most: clamp(150px, 21.6vw, 350px); opacity: 0.38; }
 .sx .modes__sky .her { position: absolute; max-width: none; height: auto; }
 .sx .modes__sky .her--zero { width: 45%; right: 5%; top: 2%; }
 .sx .modes__sky .her--heaven { width: 52%; right: -2%; top: -7%; }

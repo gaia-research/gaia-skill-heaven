@@ -518,6 +518,25 @@ const groups = {
     ok('nothing went wrong', v.errors.length === 0, v.errors)
     await v.close()
     const w = await visit('/modes', { reduced: false })
+    // the big word stands beside the text, never behind it
+    const met = []
+    for (const id of ['zero', 'heaven', 'hell', 'ultra']) {
+      await w.page.locator(`#tab-${id}`).click()
+      await soon(async () => (await w.page.locator('.modes__sky').count()) === 1 && (await w.page.locator('.modes__win').getAttribute('data-world')) === id)
+      for (const width of [905, 1024, 1185, 1280, 1440, 1600, 1920, 2560]) {
+        await w.page.setViewportSize({ width, height: 900 })
+        const room = await w.page.evaluate(() => {
+          const word = document.createRange()
+          word.selectNodeContents(document.querySelector('.modes__word'))
+          return Math.round(word.getBoundingClientRect().left - document.querySelector('.modes__say').getBoundingClientRect().right)
+        })
+        if (room < 30) met.push(`${id} at ${width}: ${room}px`)
+      }
+    }
+    ok('a mode’s name keeps clear of what is said about it, at every width', met.length === 0, met)
+    await w.page.setViewportSize(DESK)
+    await w.page.locator('#tab-heaven').click()
+    await soon(async () => (await w.page.locator('.modes__sky').count()) === 1)
     await w.page.locator('#tab-hell').click()
     ok('with motion, the old world stays under the cut', await soon(async () => (await w.page.locator('.modes__sky').count()) === 2))
     await w.page.waitForTimeout(700)
