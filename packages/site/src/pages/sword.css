@@ -1,9 +1,10 @@
 /* The one line, as on the front page: EntropyLine draws it, this gives it the same measures here
-   (front/front.css, "line"). The rung names come from the window it lies in. */
-.sx .line { position: relative; }
+   (front/front.css, "line"). The rung names come from the window it lies in. The front page's own rules
+   for it are not scoped and stay loaded for whoever came that way, so everything they set is set here. */
+.sx .line { position: relative; padding: 0; }
 .sx .line__box { position: relative; height: 64px; margin-left: 18px; container-type: inline-size; }
 .sx .line__sword { position: absolute; inset: -4px 0 4px; pointer-events: none; }
-.sx .line__sword img { position: absolute; max-width: none; opacity: 0; }
+.sx .line__sword img { position: absolute; max-width: none; opacity: 0; transition: none; }
 .sx [data-world='zero'] .line__sword [data-in~='zero'],
 .sx [data-world='heaven'] .line__sword [data-in~='heaven'],
 .sx [data-world='hell'] .line__sword [data-in~='hell'],

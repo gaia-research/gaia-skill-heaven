@@ -18,7 +18,6 @@
 .sx .open dd { margin-top: 6px !important; color: var(--ink-2); font-size: 16px; line-height: 1.52; }
 
 .sx .agents__head { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 8px clamp(20px, 3vw, 48px); align-items: end; margin-bottom: clamp(18px, 2vw, 28px); }
-.sx .agents { overflow-x: auto; }
 .sx .agents table { width: 100%; border-collapse: collapse; }
 .sx .agents :is(th, td) { padding: 13px 20px 13px 0; border-bottom: 1px solid var(--hair); text-align: left; font-weight: inherit; }
 .sx .agents thead th { border-top: 1px solid var(--hair); font-size: 15px; color: var(--ink-2); }

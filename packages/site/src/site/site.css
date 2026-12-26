@@ -153,7 +153,8 @@ html:has(.sx) { background: #1b1a1c; scrollbar-color: #4b484c #1b1a1c; }
 .sx-more__body > :is(.sx-cmd, ol, pre, table, dl) { width: 100%; }
 
 /* everything a program printed */
-.sx-print { margin: 0; padding: 16px 18px 18px; background: var(--pit); border: 1px solid var(--hair); font-size: 14px !important; line-height: 1.62; color: var(--ink-2); overflow: auto; }
+.sx-print { margin: 0; padding: 16px 18px 18px; background: var(--pit); border: 1px solid var(--hair); font-size: 14px !important; line-height: 1.62; color: var(--ink-2); white-space: pre-wrap; overflow-wrap: anywhere; }
+.sx-print[tabindex] { overflow: auto; }
 .sx-print b { font-variation-settings: normal; font-weight: 500; color: var(--ink); }
 
 /* the way on */

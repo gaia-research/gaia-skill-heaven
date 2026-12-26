@@ -62,6 +62,7 @@ function useRung(): [RungId, (rung: RungId) => void] {
     setParams((now) => {
       const q = new URLSearchParams(now)
       q.set('m', next === BAND_OPENS[RUNG_BAND[next]] ? RUNG_BAND[next] : next)
+      q.delete('at')
       return q
     }, { replace: true })
   return [rung, pick]

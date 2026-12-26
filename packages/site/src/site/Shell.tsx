@@ -64,7 +64,7 @@ export function Shell({ page, title, children }: { page?: PageId; title: string;
         if (landed) main.current?.focus({ preventScroll: true })
       }
       landed = true
-    } else if (at && here.key !== key.current && by === 'PUSH') goTo(at)
+    } else if (at && here.key !== key.current && by !== 'POP') goTo(at)
     key.current = here.key
   }, [at, by, here.key])
   useLayoutEffect(() => () => void left.set(key.current, window.scrollY), [])

@@ -43,6 +43,7 @@ export function useHarness(): HarnessChoice {
       setParams((now) => {
         const next = new URLSearchParams(now)
         next.set('h', id)
+        next.delete('at')
         return next
       }, { replace: true })
     },

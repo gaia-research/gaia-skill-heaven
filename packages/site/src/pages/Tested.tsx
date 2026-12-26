@@ -62,8 +62,8 @@ export default function Tested() {
           <h2 id="agents-h">Agent by agent</h2>
           <p className="sx-small">A live session means somebody was signed in and used it there. Automated checks have no account: they start the program and look at how the plugin fits.</p>
         </div>
-        <div className="agents" role="region" aria-labelledby="agents-h" tabIndex={0}>
-          <table>
+        <div className="agents">
+          <table aria-labelledby="agents-h">
             <thead>
               <tr><th scope="col">Agent</th><th scope="col">Last live session</th><th scope="col">Automated checks</th></tr>
             </thead>
