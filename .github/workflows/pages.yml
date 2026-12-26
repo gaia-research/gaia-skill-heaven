@@ -5,6 +5,9 @@ on:
     branches: [main]
     paths:
       - 'packages/site/**'
+      # the site prints the plugin's version and the compat table's commands
+      - 'plugins/skill-heaven/plugin.json'
+      - 'packages/status/src/**'
       - 'install.sh'
       - 'install-agent-plugin.sh'
       - 'install.ps1'
