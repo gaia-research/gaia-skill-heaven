@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import runs from "../packages/site/src/data/runs.json" with { type: "json" };
-import { BEATS, SESSION } from "../packages/site/src/pages/converge.js";
+import { HEAVEN, HELL, LOOKED, OPENED, SENTENCE, SESSIONS } from "../packages/site/src/pages/live.js";
 import { MODES, QUESTION } from "../packages/site/src/pages/modes.js";
 import { NOT_CLAIMED } from "../packages/site/src/release.js";
 import { forward, OLD } from "../packages/site/src/site/forward.js";
@@ -143,13 +143,12 @@ describe("what the pages show was recorded, not written", () => {
     }
   });
 
-  it("holds one of each: a summon, a refusal, an exploration, a plan", () => {
+  it("holds one of each: a summon, a refusal, a plan", () => {
     expect(runs.hand.card.id).toMatch(/^[\w.-]+\/[\w.-]+$/);
     expect(runs.hand.delivered.files.map((f) => f.path)).toContain("SKILL.md");
     expect(runs.hand.repo.sentence).toMatch(/working tree clean/);
     expect(runs.refuse.summoned).toBe(0);
     expect(runs.refuse.closest[0]!.score).toBeLessThan(runs.refuse.closest[0]!.floor);
-    expect(runs.explore.delivered.files.length).toBeGreaterThan(0);
     expect(runs.plan.text).toMatch(/waiting for your approval/);
   });
 
@@ -157,23 +156,45 @@ describe("what the pages show was recorded, not written", () => {
     expect(JSON.stringify(runs)).not.toMatch(/\/(?:home|root|Users|tmp)\//);
   });
 
-  // Heaven's example is a conversation, so it comes from a live session, and every quote is in it.
-  it("quotes the session word for word", () => {
+  // What a mode does is up to the agent, so Heaven and Hell are shown with live sessions: the same
+  // sentence typed in both, and every quote is in the recording.
+  it("quotes the two sessions word for word", () => {
+    const { heaven, hell } = SESSIONS;
     const plain = (text: string) => text.replaceAll("**", "").replaceAll("`", "").replace(/[“”]/g, '"').replace(/[‘’]/g, "'").replace(/\s+(?:- )?/g, " ");
-    for (const beat of BEATS) {
-      const turn = SESSION.turns[beat.turn]!;
-      for (const quote of beat.quotes) expect(plain(turn.agent), quote).toContain(plain(quote));
-      if (beat.sure) expect(plain(turn.agent)).toMatch(new RegExp(`Confidence: about ${beat.sure}`));
-      // what the person says under a question opens the next turn
-      if (beat.answer) expect(SESSION.turns[beat.turn + 1]!.person.startsWith(beat.answer), beat.answer).toBe(true);
+    // a quote that starts mid-sentence gets a capital, and nothing else changes
+    const holds = (said: string, quote: string) => [plain(quote), plain(quote).replace(/^./, (c) => c.toLowerCase())].some((q) => plain(said).includes(q));
+    expect(SENTENCE).toBe(heaven.turns[1]!.person);
+    expect(hell.turns[1]!.person).toBe(SENTENCE);
+    // the first recording of each, not the best one
+    expect([heaven.run, hell.run]).toEqual([0, 0]);
+    expect([heaven.turns[0]!.person, hell.turns[0]!.person]).toEqual(["/skill-heaven:skill-heaven low", "/skill-heaven:skill-hell high"]);
+
+    for (const beat of HEAVEN) {
+      const turn = heaven.turns[beat.turn]!;
+      for (const quote of beat.quotes) expect(holds(turn.agent, quote), quote).toBe(true);
+      if (beat.sure) expect(plain(turn.agent)).toContain(`Confidence: about ${beat.sure}`);
+      // what the person says under a quote opens the next turn
+      if (beat.answer) expect(plain(heaven.turns[beat.turn + 1]!.person)).toBe(plain(beat.answer));
     }
     // the skill the person brings in is the one the agent had pointed to, and nothing came in before that
-    expect(SESSION.turns[1]!.agent).toContain("/skill-heaven:summon addy-osmani/interview-me");
-    expect(SESSION.turns[2]!.person).toBe("/skill-heaven:summon addy-osmani/interview-me");
-    expect(JSON.stringify(SESSION)).not.toMatch(/\/(?:home|root|Users|tmp)\//);
+    expect(heaven.turns[1]!.agent).toContain("/skill-heaven:summon addy-osmani/interview-me");
+    expect(heaven.turns[1]!.searched!.flatMap((q) => q.broughtIn)).toEqual([]);
+    expect(heaven.turns[2]!.person).toBe("/skill-heaven:summon addy-osmani/interview-me");
+
+    for (const idea of HELL) {
+      expect(holds(hell.turns[1]!.agent, idea.name), idea.name).toBe(true);
+      expect(holds(hell.turns[1]!.agent, idea.is), idea.is).toBe(true);
+    }
+    // in Hell the agent wrote the search and chose what came in; the page says it opened the first
+    expect(LOOKED.surface).toBe("hell");
+    expect(LOOKED.broughtIn.length).toBeGreaterThan(1);
+    expect(OPENED).toEqual([LOOKED.broughtIn[0]]);
+
+    expect(JSON.stringify(SESSIONS)).not.toMatch(/\/(?:home|root|Users|tmp)\//);
     const modes = read("pages/Modes.tsx");
-    expect(modes).toMatch(/We made up the project and\s+wrote your lines\. The percentages are the agent’s own guesses/);
-    expect(modes).toContain("{TRANSCRIPT}</Raw>");
+    expect(modes).toMatch(/shortened\. We typed the\s+person’s side\. The rest is the agent’s\./);
+    expect(modes).toContain("The percentages are its own guesses");
+    for (const which of ["heaven", "hell"]) expect(modes).toContain(`{transcript('${which}')}</Raw>`);
   });
 
   it("says which part of the plan a person wrote", () => {
@@ -218,14 +239,14 @@ describe("the words", () => {
     expect(modes).not.toMatch(/\b(?:\d+|two|three|five|ten) skills? (?:per|at|on) (?:step|rung)/i);
     // N13: skill entropy is a product idea, not a measurement
     expect(modes).toMatch(/names what the line stands for\. It isn’t a score, and\s+no step has a number\./);
-    expect(modes).toMatch(/The line is skill entropy: how much variety and volume of skill comes in\./);
+    expect(modes).toMatch(/The line is skill entropy: how much skill comes in, and how varied it is\./);
   });
 
   it("never lets Heaven take anything away, and credits the name of Hell", () => {
     const modes = code("pages/Modes.tsx");
     expect(modes).not.toMatch(/\b(?:strips?|evicts?|subtracts?)\b/i);
     // gaia-research/docs/skill-heaven/VISION.md §1: he named the bloat of too many skills
-    expect(modes).toMatch(/Why call it Hell\?" answer="Matt Pocock’s name for too many skills\./);
+    expect(modes).toMatch(/Why call it Hell\?" answer="Matt Pocock, a developer and teacher, named Skill Hell: having far too many skills\."/);
   });
 
   it("names the stamps only where it says that they are not built", () => {
@@ -257,7 +278,7 @@ describe("the words", () => {
     }
     const modes = read("pages/Modes.tsx");
     expect(modes).toMatch(/It asks, a few questions at a time, until you both know what needs solving\./);
-    expect(modes).toMatch(/You stay the author\./);
+    expect(modes).toMatch(/The decisions stay yours\./);
   });
 
   // the server delivers for either surface unless the call says preview (packages/skill-summon/src/mcp/server.ts)

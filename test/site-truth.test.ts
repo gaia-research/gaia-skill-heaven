@@ -77,6 +77,10 @@ describe("the tool is LIVE (#174)", () => {
     expect(tested).toMatch(/\{!CHECKED && <p><b data-is="open">Not yet:<\/b> version \{RELEASE\.pluginVersion\}, the one you’d get now\./);
     expect(tested).toMatch(/CHECKED \? 'What you install today' : 'The last version we checked in full'/);
     expect(site("src/surfaces/Start.tsx")).toMatch(/!CHECKED && 'You’ll get a newer version than the one we checked\. '/);
+    // nowhere does the result of the check stand without that
+    for (const file of [...PAGES, "src/console/Panels.tsx"]) {
+      if (site(file).includes("RECEIPT.passed")) expect(site(file), `${file} prints the result and not its version`).toContain("CHECKED");
+    }
     // a gap in the full run is named, not hinted at
     expect(tested).toMatch(/Not among them:<\/b> \{RECEIPT\.notCovered\}/);
     for (const gap of ["Heaven, Hell or Ultra at work", "the console", "the other agents"]) expect(RECEIPT.notCovered).toContain(gap);
@@ -86,13 +90,13 @@ describe("the tool is LIVE (#174)", () => {
     type Cells = Record<string, { runs: { questions?: number[]; edits?: number[]; summons: { preview: boolean; materialized: number; turn: number }[]; skillReads: unknown[] }[] }>;
     const load = (dir: string) => JSON.parse(read(`docs/evidence/${dir}/results.json`)).cells as Cells;
 
-    const vague = load("heaven-converge-2026-12-26");
+    const vague = load("two-directions-2026-12-26");
     const of = (...names: string[]) => names.flatMap((name) => vague[name]!.runs);
-    const heaven = of("vague-fix-heaven", "vague-idea-heaven", "vague-answer", "vague-grill-me", "vague-interview-me", "vague-grilling");
+    const heaven = of("vague-fix-heaven", "vague-idea-heaven", "vague-answer", "vague-grill-me", "vague-interview-me", "vague-idea-interview", "vague-grilling");
     // turn 0 switches the mode on; turn 1 is the vague request
     const quiet = heaven.filter((r) => r.questions![1]! > 0 && r.edits![1] === 0 && !r.summons.some((s) => s.turn === 1 && s.materialized > 0));
     const answered = of("vague-answer");
-    const interviewed = of("vague-grill-me", "vague-interview-me", "vague-grilling");
+    const interviewed = of("vague-grill-me", "vague-interview-me", "vague-idea-interview", "vague-grilling");
     const plain = of("vague-fix-plain", "vague-idea-plain");
     const first = SHIPPED.find((item) => item.id === "heaven")!;
     expect(first.claim).toContain(`questions first in ${quiet.length} of ${heaven.length} sessions`);
@@ -114,6 +118,17 @@ describe("the tool is LIVE (#174)", () => {
     expect(needless).toHaveLength(0);
     expect(hell.claim).toContain(`before none of ${held.length} small ones`);
     expect([held.length - opened.length, hell.proof]).toEqual([2, expect.stringContaining("In two of the nine it brought a skill in and never opened it.")]);
+
+    // the same vague requests in Hell: the open idea, and the one with two meanings
+    const brought = of("vague-idea-hell").filter((r) => r.summons.some((s) => s.turn === 1 && s.materialized > 0));
+    expect(hell.claim).toContain(`brought skills in by itself in ${brought.length} of ${of("vague-idea-hell").length} sessions`);
+    const unclear = of("vague-fix-hell", "vague-answer-hell");
+    const asked = unclear.filter((r) => r.questions![1]! > 0 && r.edits![1] === 0 && !r.summons.some((s) => s.turn === 1));
+    expect(hell.claim).toContain(`it asked which first, in ${asked.length} of ${unclear.length}`);
+    const after = of("vague-answer-hell");
+    const searched = after.filter((r) => r.summons.some((s) => s.turn === 2));
+    const empty = searched.filter((r) => !r.summons.some((s) => s.turn === 2 && s.materialized > 0));
+    expect(hell.proof).toContain(`it looked in ${searched.length} of ${after.length} and found nothing close enough in ${empty.length}`);
   });
 
   it("covers every shipped capability the issue lists, each with evidence", () => {
@@ -170,7 +185,7 @@ describe("the research stays PROVISIONAL where the evidence says so (#174)", () 
   it("does not delete the PROVISIONAL markers", () => {
     expect(LADDER_WIP).toMatch(/provisional/i);
     // beside the line itself, not on another page
-    expect(site("src/pages/Modes.tsx")).toMatch(/Provisional<\/Link>: what each step changes is still being measured/);
+    expect(site("src/pages/Modes.tsx")).toMatch(/Provisional<\/Link>: nobody has measured yet what each step changes/);
     expect(site("src/pages/Modes.tsx")).toMatch(/No step has been shown to beat another/);
     expect(site("src/pages/Tested.tsx")).toContain("NOT_CLAIMED.filter");
     expect(site("src/product.ts")).toMatch(/PROVISIONAL \(the research, not the tool\)/);

@@ -1,3 +1,4 @@
+import { Fragment } from 'react'
 import { Link } from 'react-router-dom'
 import { HARNESS_PATHS } from '@gaia-skill-heaven/status'
 import { DOSES, SITE } from '../product'
@@ -103,7 +104,7 @@ export default function Tested() {
                 <div key={s.id}>
                   <dt>{s.title}</dt>
                   <dd>{s.claim}</dd>
-                  <dd>{s.proof}{s.source && <> <Out href={s.source.href}>{s.source.label}</Out></>}</dd>
+                  <dd>{s.proof}{s.sources?.map((at) => <Fragment key={at.href}> <Out href={at.href}>{at.label}</Out></Fragment>)}</dd>
                 </div>
               ))}
             </dl>

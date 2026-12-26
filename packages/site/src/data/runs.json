@@ -50,7 +50,7 @@
       "trustFields": [],
       "disclosure": "Ranked by BM25F over the live canon Tree; candidates below the calibrated floor (27.99) that also cover less than 41% of what the query could score are refused, not returned. The tree publishes no behavioural stamps, so no trust ordering is applied. Tree installability evidence is not configured; materializability is unknown and no URL-shape heuristic is used.",
       "indexGeneratedAt": "2026-12-22T00:00:00.000Z",
-      "indexAgeDays": 4.5142626041666665,
+      "indexAgeDays": 4.527243125,
       "stale": false,
       "indexOrigin": "fetched",
       "source": "https://gaiaskilltree.com",
@@ -90,127 +90,6 @@
         "id": "langgenius/e2e-cucumber-playwright",
         "about": "Write, update, or review Dify end-to-end tests under e2e/ that use Cucumber, Gherkin, and Playwright.",
         "admitted": false
-      }
-    ],
-    "repo": {
-      "status": "",
-      "sentence": "nothing to commit, working tree clean"
-    }
-  },
-  "explore": {
-    "query": "review this code for security problems",
-    "surface": "hell",
-    "card": {
-      "id": "garrytan/review",
-      "name": "Review",
-      "title": "Gstack Code Review",
-      "description": "Pre-landing code review combining structured checklist analysis with specialist subagents covering testing, security, and performance — plus adversarial review from both Claude and Codex — to catch SQL safety issues, LLM trust boundary violations, conditional side effects, and structural problems before merging.",
-      "level": "2★",
-      "sourceUrl": "https://github.com/garrytan/gstack/blob/main/review/SKILL.md"
-    },
-    "delivered": {
-      "folder": "<temp>/skill-summon-session-…/skills/garrytan__review",
-      "files": [
-        {
-          "path": "SKILL.md",
-          "bytes": 11854
-        },
-        {
-          "path": "gate-integrity.md",
-          "bytes": 10009
-        },
-        {
-          "path": "greptile-triage.md",
-          "bytes": 11985
-        },
-        {
-          "path": "second-look.md",
-          "bytes": 4793
-        },
-        {
-          "path": "sections/edge-case-audit.md",
-          "bytes": 12977
-        },
-        {
-          "path": "sections/edge-case-audit.md.tmpl",
-          "bytes": 21
-        },
-        {
-          "path": "sections/manifest.json",
-          "bytes": 823
-        },
-        {
-          "path": "sections/preamble.md",
-          "bytes": 1352
-        },
-        {
-          "path": "sections/review-army.md",
-          "bytes": 5960
-        },
-        {
-          "path": "sections/review-army.md.tmpl",
-          "bytes": 16
-        },
-        {
-          "path": "SKILL.md.tmpl",
-          "bytes": 5230
-        },
-        {
-          "path": "specialists/cross-cutting.md",
-          "bytes": 2756
-        },
-        {
-          "path": "TODOS-format.md",
-          "bytes": 1657
-        }
-      ],
-      "sha256": "87648754bb56c0679fb417e2cbb2b9d4204edf6a7e3e0ebfc612e0853e735cb2"
-    },
-    "ranking": {
-      "mode": "relevance-only",
-      "trustFields": [],
-      "disclosure": "Ranked by BM25F over the live canon Tree; candidates below the calibrated floor (27.99) that also cover less than 41% of what the query could score are refused, not returned. The tree publishes no behavioural stamps, so no trust ordering is applied. Tree installability evidence is not configured; materializability is unknown and no URL-shape heuristic is used.",
-      "indexGeneratedAt": "2026-12-22T00:00:00.000Z",
-      "indexAgeDays": 4.514274166666667,
-      "stale": false,
-      "indexOrigin": "fetched",
-      "source": "https://gaiaskilltree.com",
-      "readPath": "live-http",
-      "canonicalTree": true,
-      "sourceRevision": "sha256:fb59e45c9a70b71d1cb3cfc219de6e1761feff91c302723c3021ffb4cb69fb0c",
-      "installability": {
-        "status": "not-configured"
-      },
-      "decision": {
-        "mode": "classic",
-        "backend": "classic"
-      }
-    },
-    "alternatives": [
-      {
-        "id": "supabase/supabase-postgres-best-practices",
-        "about": "supabase named skill for supabase-postgres-best-practices",
-        "admitted": true
-      },
-      {
-        "id": "langgenius/frontend-code-review",
-        "about": "Trigger when the user requests a review of frontend files.",
-        "admitted": false
-      },
-      {
-        "id": "langgenius/backend-code-review",
-        "about": "Review backend code for quality, security, maintainability, and best practices based on established checklist rules.",
-        "admitted": true
-      },
-      {
-        "id": "obra/requesting-code-review",
-        "about": "Dispatches a code reviewer subagent with isolated context to catch issues before they cascade — producing a structured review report that g…",
-        "admitted": true
-      },
-      {
-        "id": "addy-osmani/code-review-and-quality",
-        "about": "Code review and quality enforcement workflow checking code style and patterns.",
-        "admitted": true
       }
     ],
     "repo": {

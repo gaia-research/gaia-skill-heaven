@@ -11,14 +11,14 @@ import { Cmd, Exact, More, Raw } from '../site/parts'
 import { Shell } from '../site/Shell'
 import { Spelled } from '../site/HarnessPick'
 import { ultraNote } from '../site/ultra'
-import { BEATS, SESSION, TRANSCRIPT } from './converge'
 import { HER } from './her'
+import { HEAVEN, HELL, LOOKED, OPENED, SENTENCE, SESSIONS, transcript } from './live'
 import { MODES, ORDER, QUESTION } from './modes'
 import { Plan } from './Plan'
 import './sword.css'
 import './modes.css'
 
-const { hand, explore, plan } = runs
+const { hand, plan } = runs
 const isRung = (v: string | null): v is RungId => RUNGS.some((r) => r.id === v)
 const isMode = (v: string | null): v is SurfaceId => ORDER.includes(v as SurfaceId)
 
@@ -32,20 +32,20 @@ const ABOUT: Record<SurfaceId, { says: string; reach: string; limit: ReactNode; 
   },
   heaven: {
     says: 'Bring the problem, even a vague one. It asks, a few questions at a time, until you both know what needs solving. Then it closes in on that.',
-    reach: 'you’re brainstorming, grilling an idea, or want to stay in the loop.',
-    limit: 'You stay the author. It may point to a skill that would help, such as one that interviews you, but it’s told to bring nothing in by itself.',
-    see: 'Watch it converge',
+    reach: 'you’re brainstorming, stress-testing an idea, or want to stay in the loop.',
+    limit: 'The decisions stay yours. It may point to a skill that would help, such as one that interviews you, but it’s told to bring nothing in by itself.',
+    see: 'See it narrow down',
   },
   hell: {
-    says: 'It goes looking. The agent searches around the problem, and brings in experts you didn’t know to ask for.',
-    reach: 'you’re exploring options, or don’t know yet which expert you need.',
+    says: 'It goes looking. The agent searches around the problem, and brings in skills you didn’t know to ask for.',
+    reach: 'you’re exploring options, or don’t know yet what would help.',
     limit: 'It runs until you stop it or the conversation ends. Your permissions still apply, and everything it brings in stays untrusted.',
-    see: 'Watch it explore',
+    see: 'See it go wide',
   },
   ultra: {
     says: 'Hand over a whole goal. It writes one plan that narrows down where things are unclear and goes wide where they’re open. You approve it once.',
     reach: 'the job is long, and you’d rather approve one plan than every step.',
-    limit: 'Work starts when you approve, in a form the agent can’t answer for you. After that it asks only when something would go beyond the plan.',
+    limit: 'Work starts when you approve the plan, and the agent can’t do that for you. It needs a new approval only if something would go beyond the plan. Where the plan narrows down, it still asks you questions.',
     see: 'See a plan',
   },
 }
@@ -53,12 +53,12 @@ const ABOUT: Record<SurfaceId, { says: string; reach: string; limit: ReactNode; 
 /** The seven places on the line. A direction and a position, never a number. */
 const RUNG_SAYS: Record<RungId, string> = {
   zero: 'No skill comes in by itself. Asking by hand works here, and at every other step.',
-  low: 'Converges on the gap in front of you. A vague request gets questions first.',
+  low: 'Converges on the gap: the one thing that’s missing. A vague request gets questions first.',
   med: 'Still converging, with more room to move around the same gap.',
-  high: 'Explores: searches around the gap, and uses what fits.',
+  high: 'Explores: searches around the problem, and uses what fits.',
   xhigh: 'A broader search, and a heavier session to carry it.',
-  max: 'The widest reach. We expect extra skills to stop helping about here. Nobody has measured where.',
-  ultra: 'Sets direction and reach for each part of the plan you approved.',
+  max: 'The widest reach. We expect extra skills to stop helping at some point. Nobody has found where.',
+  ultra: 'For each part of the plan you approved, it narrows down with you or goes looking.',
 }
 
 function useRung(): [RungId, (rung: RungId) => void] {
@@ -105,6 +105,7 @@ export default function Modes() {
   const command = mode === 'ultra' ? spell('/skill-ultra', harness) : mode === 'zero' ? spell('/summon', harness) : spellRung(rung, harness)
   const arg = mode === 'ultra' ? 'your goal' : mode === 'zero' ? 'what you need' : undefined
   const about = ABOUT[mode]
+  const notYet = mode === 'ultra' ? ultraNote(harness) : undefined
 
   return (
     <Shell page="modes" title="Four modes">
@@ -144,8 +145,12 @@ export default function Modes() {
             {/* the word behind her is the name; this one is for whoever can't see it */}
             <h2 className="sr-only">{MODES[mode].name}</h2>
             <p className="modes__lead">{about.says}</p>
-            <Cmd run={command} arg={arg} label={`the ${MODES[mode].name} command`} />
-            <p>{(mode === 'ultra' && ultraNote(harness)) || about.limit}</p>
+            {notYet ? <p>{notYet}</p> : (
+              <>
+                <Cmd run={command} arg={arg} label={`the ${MODES[mode].name} command`} />
+                <p>{about.limit}</p>
+              </>
+            )}
             <p><b>Reach for it</b> when {about.reach} <Link className="sx-link" to={`/modes?m=${rung}&at=run`}>{about.see}</Link></p>
           </div>
           <div className="modes__line">
@@ -153,8 +158,8 @@ export default function Modes() {
             <div className="modes__read">
               <p aria-live="polite"><b>{rung}</b> {RUNG_SAYS[rung]}</p>
               <p>
-                The line is skill entropy: how much variety and volume of skill comes in.{' '}
-                <Link className="sx-link" to={`/modes?m=${rung}&at=better`}>Provisional</Link>: what each step changes is still being measured.
+                The line is skill entropy: how much skill comes in, and how varied it is.{' '}
+                <Link className="sx-link" to={`/modes?m=${rung}&at=better`}>Provisional</Link>: nobody has measured yet what each step changes.
               </p>
             </div>
           </div>
@@ -171,14 +176,14 @@ export default function Modes() {
           <More group="modes" ask="Can I change my mind halfway?" answer="Yes. Type another command. It changes what happens next.">
             <p>
               Go from Heaven to Hell when you’ve pinned the problem down and want more eyes on it, or back again. What’s already in the
-              session stays: nothing can take a loaded skill out. A new session starts without it.
+              session stays: you can’t take a loaded skill out. A new session starts without it.
             </p>
             <Link className="sx-link" to={PAGES.commands.to}>What to type</Link>
           </More>
           <More group="modes" id="better" ask="Does a higher step give better results?" answer="Not known. No step has been shown to beat another.">
             <p>
-              The commands are finished. What each step changes in practice is still being measured, and where Heaven and
-              Hell begin on the line is a working choice. <b>Skill entropy</b> names what the line stands for. It isn’t a score, and
+              The commands are finished. Nobody has measured yet what each step changes in practice, and starting Heaven at low and
+              Hell at high is a working choice. <b>Skill entropy</b> names what the line stands for. It isn’t a score, and
               no step has a number.
             </p>
             <Link className="sx-link" to={place('tested', 'unproven')}>What isn’t proven</Link>
@@ -186,14 +191,14 @@ export default function Modes() {
           <More group="modes" ask="How many skills does each step bring?" answer="There is no set number, and no limit on asking.">
             <p>A step sets a direction, and how far to look. How many skills a gap needs is the agent’s call, or yours.</p>
           </More>
-          <More group="modes" ask="Why call it Hell?" answer="Matt Pocock’s name for too many skills. Here it’s a direction, not a dare.">
+          <More group="modes" ask="Why call it Hell?" answer="Matt Pocock, a developer and teacher, named Skill Hell: having far too many skills.">
             <p>
-              We kept the name for the side of the line that reaches widest. Heaven is the other direction of the same summon:
-              narrower, one gap at a time.
+              We kept his name for the side that goes wide on purpose. Heaven is the other direction of the same summon: narrower, one
+              problem at a time.
             </p>
           </More>
-          <More group="modes" ask="And who is she?" answer="Lucy. Four states, one for each mode.">
-            <p>She’s the face of Skill Heaven. There are stories to come, and a page about her.</p>
+          <More group="modes" ask="And who is she?" answer="Lucy, the face of Skill Heaven. She has a state for each mode.">
+            <p>There are stories to come, and a page about her.</p>
             <Link className="sx-link" to={PAGES.gaia.to}>Meet Lucy</Link>
           </More>
         </div>
@@ -217,10 +222,16 @@ function Sky({ mode, cut }: { mode: SurfaceId; cut?: boolean }) {
   )
 }
 
-/** What really comes back. Every id, sentence and file count below is read from the recorded run. */
+/** What really comes back. Every id, sentence and file count below is read from a recording: of the engine, or of a live session. */
 function Comes({ mode, harness }: { mode: SurfaceId; harness: HarnessPath | null }) {
   const summon = spell('/summon', harness)
   const when = <>Recorded from the <Exact is={`Skill Heaven ${runs.plugin}`}>real engine</Exact>.</>
+  const live = (which: keyof typeof SESSIONS) => (
+    <>
+      A real session in <Exact is={`${SESSIONS[which].harness} ${SESSIONS[which].version}`}>{SESSIONS[which].harness}</Exact>, shortened. We typed the
+      person’s side. The rest is the agent’s.
+    </>
+  )
 
   if (mode === 'zero') {
     return (
@@ -236,18 +247,14 @@ function Comes({ mode, harness }: { mode: SurfaceId; harness: HarnessPath | null
     return (
       <Exchange
         title="It asks until the goal is clear"
-        note={
-          <>
-            A live session in <Exact is={`${SESSION.harness} ${SESSION.version}`}>{SESSION.harness}</Exact>, cut short. We made up the project and
-            wrote your lines. The percentages are the agent’s own guesses, because the skill you brought in tells it to say them.
-          </>
-        }
-        after={<Raw ask="Read the whole session" label="The whole session, word for word">{TRANSCRIPT}</Raw>}
+        note={<>{live('heaven')} The percentages are its own guesses: the skill tells it to say them.</>}
+        more={<Link className="sx-link" to="/modes?m=hell&at=run">The same sentence in Skill Hell</Link>}
+        after={<Raw ask="Read all of it" label="The session from the first request, word for word">{transcript('heaven')}</Raw>}
       >
-        <Turn who="You">{SESSION.turns[1]!.person}</Turn>
-        <Turn who="It asks"><Quotes of={BEATS[0]!.quotes} /></Turn>
+        <Turn who="You">{SENTENCE}</Turn>
+        <Turn who="It asks"><Quotes of={HEAVEN[0]!.quotes} /></Turn>
         <Turn who="You bring in"><code>{summon} addy-osmani/interview-me</code><p>It had pointed to that one: a skill that asks one question at a time.</p></Turn>
-        {BEATS.slice(1).map((b) => (
+        {HEAVEN.slice(1).map((b) => (
           <Turn key={b.turn} who={<>It’s <b>{b.sure}</b> sure</>}>
             <Quotes of={b.quotes} />
             {b.answer && <p className="modes__you"><span>You</span> {b.answer}</p>}
@@ -257,13 +264,22 @@ function Comes({ mode, harness }: { mode: SurfaceId; harness: HarnessPath | null
     )
   }
   if (mode === 'hell') {
-    const held = explore.alternatives.filter((a) => !a.admitted)
     return (
-      <Exchange title="It goes looking, and brings one in" note={<>{when} Normally your agent starts the search. Here, we did.</>}>
-        <Turn who="The gap">{explore.query}</Turn>
-        <Turn who="It brings"><b>{explore.card.id}</b>{explore.card.description}</Turn>
-        <Turn who="Delivered">{explore.delivered.files.length} files, to a temporary folder. Nothing was run.</Turn>
-        {held.length > 0 && <Turn who="Held back"><Ids of={held} /> It won’t come in unless it’s asked for by name.</Turn>}
+      <Exchange
+        title="It goes looking, and comes back with more"
+        note={live('hell')}
+        more={<Link className="sx-link" to="/modes?m=heaven&at=run">The same sentence in Skill Heaven</Link>}
+        after={<Raw ask="Read all of it" label="The session from the request on, word for word">{transcript('hell')}</Raw>}
+      >
+        <Turn who="You">{SENTENCE}</Turn>
+        <Turn who="It looks for"><Quotes of={[LOOKED.query.replaceAll('\'', '’')]} /></Turn>
+        <Turn who="It brings in">
+          <Ids of={LOOKED.broughtIn} />
+          <p>You hadn’t asked for any of them. It opened {OPENED.length === 1 ? 'the first' : OPENED.length}, and worked from that.</p>
+        </Turn>
+        <Turn who="It comes back with">
+          <ul className="modes__ideas">{HELL.map((idea) => <li key={idea.name}><b>“{idea.name}</b> {idea.is}”</li>)}</ul>
+        </Turn>
         <Turn who="To stop it"><code>{spell('/skill-zero', harness)}</code></Turn>
       </Exchange>
     )
@@ -271,7 +287,7 @@ function Comes({ mode, harness }: { mode: SurfaceId; harness: HarnessPath | null
   return (
     <Exchange
       title="One plan, before any work"
-      note={<>{when} We wrote the goal and the phases. The engine found the skills and wrote the plan. Work starts when you approve it, in a form the agent can’t answer for you.</>}
+      note={<>{when} We wrote the goal and the phases. The engine found the skills and wrote the plan.</>}
       wide
     >
       <Plan text={plan.text} goal={plan.goal} />
@@ -279,7 +295,7 @@ function Comes({ mode, harness }: { mode: SurfaceId; harness: HarnessPath | null
   )
 }
 
-const Ids = ({ of }: { of: readonly { id: string }[] }) => <span className="modes__ids">{of.map((a) => a.id).join(', ')}.</span>
+const Ids = ({ of }: { of: readonly string[] }) => <span className="modes__ids">{of.map((id) => <span key={id}>{id}</span>)}</span>
 
 function Exchange({ title, note, more, after, wide, children }: { title: string; note: ReactNode; more?: ReactNode; after?: ReactNode; wide?: boolean; children: ReactNode }) {
   return (

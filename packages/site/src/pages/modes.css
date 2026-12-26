@@ -62,7 +62,10 @@
 .sx .modes__turns .modes__you { margin-top: 10px; padding-left: 15px; border-left: 2px solid var(--hair); color: var(--ink-2); }
 .sx .modes__you span { margin-right: 8px; color: var(--ink); font-variation-settings: 'wdth' 102, 'wght' 600; }
 .sx .modes__run .sx-raw { margin-top: 14px; }
-.sx .modes__ids { font-family: var(--sh-mono); font-variation-settings: normal; font-size: 14.5px; }
+.sx .modes__ids { display: grid; font-family: var(--sh-mono); font-variation-settings: normal; font-size: 15px; line-height: 1.7; }
+.sx .modes__ids + p { margin-top: 6px; }
+.sx .modes__ideas { display: grid; gap: 7px; }
+.sx .modes__ideas b { color: var(--ink); font-variation-settings: 'wdth' 102, 'wght' 600; font-weight: inherit; }
 
 .sx .plan { padding: clamp(20px, 2.2vw, 30px); background: var(--pit); border: 1px solid var(--hair); font-size: 15.5px; line-height: 1.5; }
 .sx .plan h3 { font-size: 20px; line-height: 1.32; }

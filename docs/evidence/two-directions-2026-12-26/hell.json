@@ -1,0 +1,42 @@
+{
+  "cell": "vague-idea-hell",
+  "run": 0,
+  "date": "2026-12-26",
+  "plugin": "0.1.16",
+  "harness": "Claude Code",
+  "version": "2.1.358",
+  "model": "claude-sonnet-5-6",
+  "turns": [
+    {
+      "person": "/skill-heaven:skill-hell high",
+      "agent": "🔥 Skill Hell · high\nexplore · model-led discovery · band: hell · reference data · authorizes nothing\nHell armed by your command: the agent may discover, safety-check and summon skills itself until you pick another rung or /skill-heaven:skill-zero · zero_cuts = all overrides\n\nHell is on at `high` for the rest of this conversation. When a new piece of work or a capability gap comes up, I can look for a model-led skill, check that it's safe and relevant, and use it without asking each time. Your existing permissions and security checks still apply.\n\nI haven't searched for or summoned anything, because there's no task yet, and the working directory is empty.\n\nWhat do you want to work on? A rough or half-formed idea is fine. To turn this off, type `/skill-heaven:skill-zero`."
+    },
+    {
+      "person": "I want to build something for people who forget to water their plants.",
+      "agent": "A reminder app is the obvious answer, but people can swipe a reminder away without looking up from the couch. I'd explore ideas that are harder to ignore:\n\n- **The plant with a voice.** It messages you in character: a dramatic fern, a passive-aggressive cactus. You reply with a photo to prove you showed up, and it holds grudges.\n- **Shared custody.** Each plant has a backup person. If you neglect it for too long, your friend is told, and gets to rename it something embarrassing.\n- **No app at all.** A stake in the pot that visibly raises a little flag when the soil is dry, so the reminder is in the room with you. This means building hardware.\n- **Check, don't water.** It asks you to poke the soil and report \"dry\" or \"damp\", then learns each plant's rhythm. Fixed schedules can lead to overwatering, and this avoids relying on one.\n\nI'd try the dramatic fern first, with the soil check built in. You could test it on friends by sending the messages yourself for a week, before writing any code.\n\n**My first question:** think of the last time a plant suffered from neglect, yours or someone else's. What happened? Did a reminder get ignored, did the plant never cross their mind, or were they away?\n\nThe answer changes what's worth building. A rough guess is fine, and so is \"none of these ideas feel right.\"\n\n<sub>I'm using the brainstorming approach from a summoned skill, `garrytan/office-hours` (builder mode). I only read it; I didn't run its setup scripts.</sub>",
+      "searched": [
+        {
+          "query": "Turn a vague product idea into a clear concept: brainstorm with the user about who it's for, what problem it solves, and which approach to build first.",
+          "surface": "hell",
+          "broughtIn": [
+            "garrytan/office-hours",
+            "addy-osmani/spec-driven-development",
+            "intelligentcode-ai/requirements-engineer"
+          ],
+          "pointedTo": [],
+          "alsoClose": [
+            "obra/writing-plans",
+            "mattpocock/to-spec",
+            "mattpocock/wayfinder",
+            "addy-osmani/incremental-implementation",
+            "latent-spaces/brag"
+          ]
+        }
+      ],
+      "opened": [
+        "garrytan/office-hours: SKILL.md",
+        "garrytan/office-hours: sections/phase-2b-builder-brainstorm.md"
+      ]
+    }
+  ]
+}

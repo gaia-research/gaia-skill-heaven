@@ -9,8 +9,8 @@
 // The pages print this file and add only their own explanations, so a demonstration
 // can be out of date but it cannot be made up. Run it again after a release.
 //
-// Heaven has no run here: what it does is a conversation, and an engine alone can't have
-// one. The page quotes a live session instead (docs/evidence/heaven-converge-2026-12-26).
+// Heaven and Hell have no run here: what they do is up to the agent, and an engine alone
+// can't show it. The page quotes live sessions (docs/evidence/two-directions-2026-12-26).
 import { execFileSync, spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
@@ -88,7 +88,6 @@ try {
   send({ method: 'notifications/initialized' })
 
   const hand = await summon('debug a flaky test, find the root cause', 'any')
-  const explore = await summon('review this code for security problems', 'hell')
   const n = (await tool('summon', { query: 'water my houseplants while I am away', surface: 'any' })).structuredContent
   const refuse = { query: n.query, reason: n.noMatch.reason, summoned: n.summoned.length, closest: n.noMatch.topCandidates }
 
@@ -120,12 +119,11 @@ try {
     engineSha256: createHash('sha256').update(readFileSync(BUNDLE)).digest('hex'),
     source: n.source,
     hand,
-    explore,
     refuse,
     plan: { goal, text: text.replaceAll(work, '<temp>') },
   }
   writeFileSync(OUT, `${JSON.stringify(out, null, 2)}\n`)
-  console.log(`runs.json: engine ${version}, ${out.captured}\n  by hand  ${hand.card.id} (${hand.delivered.files.length} files) · repo ${hand.repo.status === '' ? 'clean' : 'CHANGED'}\n  explore  ${explore.card.id}\n  refuse   ${refuse.reason}`)
+  console.log(`runs.json: engine ${version}, ${out.captured}\n  by hand  ${hand.card.id} (${hand.delivered.files.length} files) · repo ${hand.repo.status === '' ? 'clean' : 'CHANGED'}\n  refuse   ${refuse.reason}`)
 } finally {
   server.kill()
   rmSync(work, { recursive: true, force: true })

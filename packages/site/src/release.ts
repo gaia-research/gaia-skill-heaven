@@ -43,7 +43,7 @@ export interface Shipped {
   /** the evidence or the boundary that keeps the claim honest */
   proof: string;
   /** the record itself, where it is not the last full check */
-  source?: { label: string; href: string };
+  sources?: readonly { label: string; href: string }[];
 }
 
 export const SHIPPED: readonly Shipped[] = [
@@ -54,23 +54,28 @@ export const SHIPPED: readonly Shipped[] = [
     proof: 'In the last full check, one real summon brought one skill into a temporary folder and returned a card. Nothing was run.',
   },
   {
-    // docs/evidence/heaven-converge-2026-12-26/results.json; test/site-truth.test.ts counts it again
+    // docs/evidence/two-directions-2026-12-26/results.json; test/site-truth.test.ts counts it again
     id: 'heaven',
     title: 'Heaven narrows it down with you',
     claim:
-      'With Heaven on, a vague request got questions first in 27 of 27 sessions: nothing was changed, and no skill was brought in. After one answer, the agent started editing in 5 of 5. Where the person had brought in a skill that interviews, it kept asking and changed nothing, in 12 of 12.',
+      'With Heaven on, a vague request got questions first in 31 of 31 sessions: nothing was changed, and no skill was brought in. After one answer, the agent started editing in 5 of 5. Where the person had brought in a skill that interviews, it kept asking and changed nothing, in 16 of 16.',
     proof:
-      'Live sessions in Claude Code with one model and a small made-up project. We wrote the person’s lines. Without a mode the agent also asked first, in 9 of 10. Nobody judged whether the work came out better.',
-    source: { label: 'The sessions, counted', href: `${REPO}/tree/main/docs/evidence/heaven-converge-2026-12-26` },
+      'Live sessions in Claude Code with one model and made-up projects. We wrote the person’s lines. Without a mode the agent also asked first, in 9 of 10. Nobody judged whether the work came out better.',
+    sources: [{ label: 'The sessions, counted', href: `${REPO}/tree/main/docs/evidence/two-directions-2026-12-26` }],
   },
   {
     // docs/evidence/armed-discovery-2026-12-24/results.json: the three held- cells (9 larger tasks, 9 small ones;
-    // a skill was read in 7)
+    // a skill was read in 7); docs/evidence/two-directions-2026-12-26/results.json: the vague ones
     id: 'hell',
     title: 'Hell goes looking by itself',
-    claim: 'With Hell on, the agent looked for a skill by itself before 9 of 9 larger tasks, and before none of 9 small ones.',
-    proof: 'Live sessions in Claude Code with one model and nobody at the keyboard. In two of the nine it brought a skill in and never opened it.',
-    source: { label: 'The counts, in issue 210', href: `${REPO}/issues/210#issuecomment-8049518865` },
+    claim:
+      'With Hell on, the agent looked for a skill by itself before 9 of 9 larger tasks, and before none of 9 small ones. Given an open idea, it brought skills in by itself in 5 of 5 sessions. When a request could mean two things, it asked which first, in 10 of 10.',
+    proof:
+      'Live sessions in Claude Code with one model and nobody at the keyboard. In two of the nine it brought a skill in and never opened it. After an answer about signups, it looked in 5 of 5 and found nothing close enough in 4.',
+    sources: [
+      { label: 'The larger and small tasks', href: `${REPO}/issues/210#issuecomment-8049518865` },
+      { label: 'The vague requests', href: `${REPO}/tree/main/docs/evidence/two-directions-2026-12-26` },
+    ],
   },
   {
     id: 'retrieval',
@@ -168,7 +173,7 @@ export const NOT_CLAIMED: readonly NotClaimed[] = [
     id: 'rungs',
     kind: 'unproven',
     title: 'more skills help',
-    body: 'No step on the line has been shown to beat another, and nobody has plotted how results change as more skills come in. What each step does is provisional, and so is where Heaven and Hell begin.',
+    body: 'No step on the line has been shown to beat another, and nobody has plotted how results change as more skills come in. What each step changes is unproven, and starting Heaven at low and Hell at high is provisional.',
   },
   {
     id: 'composition',

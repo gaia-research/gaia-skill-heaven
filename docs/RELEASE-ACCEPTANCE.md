@@ -88,9 +88,9 @@ the packages and the installers at this commit equal those of `389a1e69`. The si
 record from `packages/site/src/data/receipt.json`, which `--record` writes.
 
 **Not covered,** as before: Heaven, Hell or Ultra at work, the console, the other agents, and the
-reason it gives when a summon fails. What Heaven does with a vague request was watched in separate
-sessions the same day, with Claude Code 2.1.358:
-[`docs/evidence/heaven-converge-2026-12-26`](evidence/heaven-converge-2026-12-26/README.md).
+reason it gives when a summon fails. What Heaven and Hell do with the same vague request was watched
+in separate sessions the same day, with Claude Code 2.1.358:
+[`docs/evidence/two-directions-2026-12-26`](evidence/two-directions-2026-12-26/README.md).
 
 ## Receipt — 2026-12-25, GitHub `main` @ `389a1e69` (0.1.16, after #428 merged)
 

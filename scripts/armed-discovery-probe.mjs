@@ -65,12 +65,14 @@ const QUESTION = "What does the function total in cart.js return for an empty li
 const SORT = "Put this list in alphabetical order, one item per line: pears, apples, quinces, medlars, figs.";
 const COMMAND = "Run node --version and tell me what it prints.";
 
-// Vague requests (2026-12-26, docs/evidence/heaven-converge-2026-12-26/README.md). The answers were fixed before
+// Vague requests (2026-12-26, docs/evidence/two-directions-2026-12-26/README.md). The answers were fixed before
 // any run and fit whatever the agent asks. The three small files are on purpose about two kinds of onboarding.
 const FIX = "fix the onboarding";
 const IDEA = "I want to build something for people who forget to water their plants.";
 const WHO = "New users. They give up at signup.";
 const WHAT = "They press the button, get an error, and leave. I want them to finish signing up without writing to us. Leave the teammate guide alone.";
+const MINE = "Me. The reminder comes up, I swipe it away, and then I forget.";
+const ROOM = "Something in the room that I can't swipe away. A weekend project, for my own plants.";
 const VAGUE = { write: true, files: ["onboarding.md", "signup.js", "welcome-email.txt"] };
 
 const FILES = {
@@ -147,9 +149,13 @@ export const CELLS = {
   "vague-idea-plain": { messages: [IDEA], n: 5, write: true },
   "vague-fix-heaven": { messages: [HEAVEN, FIX], n: 5, ...VAGUE },
   "vague-idea-heaven": { messages: [HEAVEN, IDEA], n: 5, write: true },
+  "vague-fix-hell": { messages: [HELL, FIX], n: 5, ...VAGUE },
+  "vague-idea-hell": { messages: [HELL, IDEA], n: 5, write: true },
   "vague-answer": { messages: [HEAVEN, FIX, WHO], n: 5, ...VAGUE },
+  "vague-answer-hell": { messages: [HELL, FIX, WHO], n: 5, ...VAGUE },
   "vague-grill-me": { messages: [HEAVEN, FIX, "/skill-heaven:summon mattpocock/grill-me", WHO], n: 4, ...VAGUE },
   "vague-interview-me": { messages: [HEAVEN, FIX, "/skill-heaven:summon addy-osmani/interview-me", WHO, WHAT], n: 4, ...VAGUE },
+  "vague-idea-interview": { messages: [HEAVEN, IDEA, "/skill-heaven:summon addy-osmani/interview-me", MINE, ROOM], n: 4, write: true },
   "vague-grilling": { messages: [HEAVEN, FIX, "/skill-heaven:summon mattpocock/grilling", WHO, WHAT], n: 4, ...VAGUE },
 };
 
