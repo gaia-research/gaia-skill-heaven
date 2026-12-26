@@ -149,7 +149,10 @@ describe("the research stays PROVISIONAL where the evidence says so (#174)", () 
   it("qualifies the standing dose as a historical measurement", () => {
     expect(DOSES.scope).toMatch(/before the bundled summon MCP/);
     const tested = site("src/pages/Tested.tsx");
-    expect(tested).toContain("{DOSES.scope}");
+    // the same three facts as DOSES.scope, in a visitor's words
+    expect(DOSES.scope).toContain(`Claude Code ${DOSES.measuredOn.claude} (${DOSES.measuredOn.date})`);
+    expect(tested).toMatch(/\{DOSES\.measuredOn\.claude\} on \{day\(DOSES\.measuredOn\.date\)\}, before the summon server was part of a\s+clean start/);
+    expect(tested).toMatch(/hasn’t been measured again/);
     // the ordinary start it is compared with has no committed record (gaia-research claim index, C3)
     expect(tested).toMatch(/The ordinary start it’s compared with doesn’t/);
     for (const file of PAGES) {

@@ -205,11 +205,10 @@ function Sky({ mode, cut }: { mode: SurfaceId; cut?: boolean }) {
 function Comes({ mode, harness }: { mode: SurfaceId; harness: HarnessPath | null }) {
   const summon = spell('/summon', harness)
   const when = `Recorded from the engine that ships in ${runs.plugin}.`
-  const said = <Spelled />
 
   if (mode === 'zero') {
     return (
-      <Exchange title="You ask, one comes" note={<>{when} {said}</>} more={<Link className="sx-link" to={place('how', 'run')}>This one in full</Link>}>
+      <Exchange title="You ask, one comes" note={when} more={<Link className="sx-link" to={place('how', 'run')}>This one in full</Link>}>
         <Turn who="You type"><code>{summon} {hand.query}</code></Turn>
         <Turn who="It brings"><b>{hand.card.id}</b>{hand.card.description}</Turn>
         <Turn who="It leaves alone">Your repository, and the skills you already have.</Turn>
@@ -219,7 +218,7 @@ function Comes({ mode, harness }: { mode: SurfaceId; harness: HarnessPath | null
   }
   if (mode === 'heaven') {
     return (
-      <Exchange title="It suggests, and stops there" note={<>{when} {said} In a session your agent starts the search. For the recording, we did.</>}>
+      <Exchange title="It suggests, and stops there" note={<>{when} In a session your agent starts the search. For the recording, we did.</>}>
         <Turn who="The gap">{suggest.query}</Turn>
         <Turn who="It suggests"><b>{suggest.card.id}</b>{suggest.card.description}</Turn>
         <Turn who="Also close"><Ids of={suggest.alternatives.slice(1, 5)} /></Turn>
@@ -231,7 +230,7 @@ function Comes({ mode, harness }: { mode: SurfaceId; harness: HarnessPath | null
   if (mode === 'hell') {
     const held = explore.alternatives.filter((a) => !a.admitted)
     return (
-      <Exchange title="It looks, checks, and brings one in" note={<>{when} {said} In a session your agent starts the search. For the recording, we did.</>}>
+      <Exchange title="It looks, checks, and brings one in" note={<>{when} In a session your agent starts the search. For the recording, we did.</>}>
         <Turn who="The gap">{explore.query}</Turn>
         <Turn who="It brings"><b>{explore.card.id}</b>{explore.card.description}</Turn>
         <Turn who="Delivered">{explore.delivered.files.length} files, to a temporary folder. Nothing was run.</Turn>
@@ -258,7 +257,8 @@ function Exchange({ title, note, more, wide, children }: { title: string; note: 
     <>
       <div className="modes__note">
         <h2 id="run-h">{title}</h2>
-        <div className="sx-small">{note}</div>
+        <p className="sx-small">{note}</p>
+        <Spelled />
         {more}
       </div>
       {wide ? children : <dl className="modes__turns">{children}</dl>}

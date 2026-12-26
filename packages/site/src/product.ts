@@ -444,6 +444,7 @@ export const DOSES = {
    * (#143). The shipped floor now carries exactly one MCP server whose tool
    * schema is not priced here. Say so wherever the numbers appear.
    */
+  measuredOn: { claude: '2.1.216', date: '2026-07-24' },
   scope:
     'Measured on Claude Code 2.1.216 (2026-07-24), before the bundled summon MCP server was admitted to the product floor. The shipped floor now adds that one server; its dose is not re-priced here.',
 } as const;

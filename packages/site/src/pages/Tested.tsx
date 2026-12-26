@@ -110,7 +110,9 @@ export default function Tested() {
           </More>
           <More group="tested" ask="What about the token figures?" answer="They’re history. Don’t plan around them.">
             <p>
-              The front page shows a clean start at {n(DOSES.productFloor)} tokens, {DOSES.deltaVsNative} against an ordinary one. {DOSES.scope}
+              The front page shows a clean start at {n(DOSES.productFloor)} tokens, {DOSES.deltaVsNative} against an ordinary one. That was
+              measured once, on {EXAMPLE.name} {DOSES.measuredOn.claude} on {day(DOSES.measuredOn.date)}, before the summon server was part of a
+              clean start. What you’d start with today hasn’t been measured again.
             </p>
             <p>
               The clean start has a saved record. The ordinary start it’s compared with doesn’t, so read the difference as
