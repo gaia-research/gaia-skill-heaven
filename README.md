@@ -2,20 +2,20 @@
 
 # Skill Heaven
 
-**Your coding agent is carrying skills it never uses. Skill Heaven decides what actually enters a session.**
+**Your coding agent is carrying skills it never uses. That is context bloat. Skill Heaven brings one in when a task needs it, for one session, with nothing installed.**
 
-Summon exactly the skills a task needs — one session, nothing installed. Or start the harness clean and add nothing at all.
+Pin a vague problem down with `/skill-heaven`, or search widely around it with `/skill-hell`. Or start the harness clean and add nothing at all.
 
-> **Status: live.** Skill Heaven is a production tool: it installs from `main`, and a fresh install was verified end to end on Claude Code 2.1.288 — see the [production update](https://gaia-research.github.io/gaia-skill-heaven/#/live) and [`docs/RELEASE-ACCEPTANCE.md`](docs/RELEASE-ACCEPTANCE.md). What each rung means *in behaviour* is still provisional (SPEC INV-10 stands, unmet; composition is relevance-only).
+> **Status: live.** Skill Heaven is a production tool: it installs from `main`, and a fresh install is checked end to end, live Claude Code sessions included. See [what's tested](https://gaia-research.github.io/gaia-skill-heaven/#/live) and the [receipts](docs/RELEASE-ACCEPTANCE.md). What each rung means *in behaviour* is still provisional (SPEC INV-10 stands, unmet; composition is relevance-only).
 
 ### What you get
 
-- **A clean start.** `claude-zero` launches Claude Code with its skill catalogue cut to the nearest achievable zero and a strict MCP allowlist that admits exactly one server — the bundled `skill-summon`. Ambient MCP servers, project skills, project hooks and your own enabled plugins stay out. (Historical standing-dose measurement: −28.9% vs native on Claude Code 2.1.216, taken *before* the summon MCP was admitted; the shipped floor adds that one server and is not re-priced.)
+- **A clean start.** `claude-zero` launches Claude Code with its skill catalogue cut to the nearest achievable zero and a strict MCP allowlist that admits exactly one server — the bundled `skill-summon`. Ambient MCP servers, project skills, project hooks and your own enabled plugins stay out. (A historical measurement, from July 2026: −28.9% vs native, taken *before* the summon MCP was admitted. The native figure behind it has no saved record, and the shipped floor is not re-priced.)
 - **Ephemeral, on-demand skills.** `/summon` brings one `SKILL.md` into a single session. Nothing is installed.
-- **Honest retrieval.** Ranking is local and deterministic over an index that ships in the plugin; a query with no fit is an explicit refusal, not a forced match.
+- **Honest retrieval.** Ranking runs on your machine and is deterministic, over the live Skill Tree list or, when that can't be reached, a saved or bundled copy. A query with no fit is an explicit refusal, not a forced match.
 - **Reference data, not authority.** Commands, cards and MCP text say what they are and cannot change the task, authorize a tool call or widen permissions.
 - **Your permission choices survive the clean room.** An explicit flag wins; a configured default mode is the one setting carried through.
-- **One portable Agent Plugin.** Verified from scratch on Claude Code 2.1.288; Codex, Pi, Hermes and Grok were probed at their pinned versions earlier. Antigravity is **partial**: its own validator loads the five commands but not the summon server (table below).
+- **One portable Agent Plugin.** Checked from scratch on Claude Code. On Codex, Pi, Hermes, Grok and Antigravity a summon worked in a live session. Skill Ultra needs an approval form that Pi and Antigravity can't show yet (table below).
 - **A quiet instrument, not a dashboard.** `◇ entropy ‹‹ [ZERO] ›› · 0 skills` — where you are on the line and how many skills actually entered the session, the same in the terminal and the desktop ([design](docs/CONTROL-PLANE.md)).
 - **One line, not a count.** `zero · low · med · high · xhigh · max · ultra` measures *skill entropy* — a rung names a direction, never a number of skills.
 
@@ -23,7 +23,7 @@ Summon exactly the skills a task needs — one session, nothing installed. Or st
 [![Research](https://img.shields.io/badge/Research-research.gaiaskilltree.com-ec4899)](https://research.gaiaskilltree.com/)
 [![Skill Heaven Preview](https://img.shields.io/badge/Skill_Heaven-gaia--research.github.io%2Fgaia--skill--heaven-a58ae0)](https://gaia-research.github.io/gaia-skill-heaven/)
 
-Works with **Claude Code · Codex · Pi · Hermes · Grok** · partial on **Antigravity**
+Works with **Claude Code · Codex · Pi · Hermes · Grok · Antigravity**
 
 ---
 
@@ -56,18 +56,19 @@ irm https://gaia-research.github.io/gaia-skill-heaven/install-agent-plugin.ps1 |
 
 The script puts the plugin at
 `$HOME/.local/share/gaia-skill-heaven-agent-plugin/marketplace/plugins/skill-heaven` (or `%LOCALAPPDATA%\gaia-skill-heaven-agent-plugin\marketplace\plugins\skill-heaven` on Windows)
-and prints that path. Point any **standards-conformant Agent Plugins client** at it. The standard intentionally leaves installation and enablement to each client, so the script delivers one stable package without guessing at or silently editing an unknown harness's configuration. Clients outside the pinned probe remain unverified.
+and prints that path. Point any **standards-conformant Agent Plugins client** at it. The standard intentionally leaves installation and enablement to each client, so the script delivers one stable package without guessing at or silently editing an unknown harness's configuration. Clients outside this table are unverified.
 
-The clients pinned in the compatibility probe use these registration commands:
+These are the registration commands that worked in our tests:
 
 | Client | Register the installed package |
 |---|---|
-| Codex 0.146.0 | `codex plugin marketplace add "$HOME/.local/share/gaia-skill-heaven-agent-plugin/marketplace"` then `codex plugin add skill-heaven@gaia-skill-heaven` |
-| Grok 1.0.5 | `grok plugin install "$HOME/.local/share/gaia-skill-heaven-agent-plugin/marketplace/plugins/skill-heaven" --trust` |
-| Hermes 0.20.0 | `hermes plugins install "file://$HOME/.local/share/gaia-skill-heaven-agent-plugin/marketplace/plugins/skill-heaven" --enable` |
-| Pi 0.84.2 | `pi install "$HOME/.local/share/gaia-skill-heaven-agent-plugin/marketplace/plugins/skill-heaven" --approve` |
+| Codex | `codex plugin marketplace add "$HOME/.local/share/gaia-skill-heaven-agent-plugin/marketplace"` then `codex plugin add skill-heaven@gaia-skill-heaven` |
+| Grok | `grok plugin install "$HOME/.local/share/gaia-skill-heaven-agent-plugin/marketplace/plugins/skill-heaven" --trust` |
+| Hermes | `hermes plugins install "file://$HOME/.local/share/gaia-skill-heaven-agent-plugin/marketplace/plugins/skill-heaven" --enable` |
+| Pi | `pi install "$HOME/.local/share/gaia-skill-heaven-agent-plugin/marketplace/plugins/skill-heaven" --approve` |
+| Antigravity | `agy plugin install "$HOME/.local/share/gaia-skill-heaven-agent-plugin/marketplace/plugins/skill-heaven"` |
 
-**The Claude Code marketplace install is verified** on 2.1.288 (fresh install, this release). Use the public marketplace directly — no local install is required:
+**In Claude Code, use the public marketplace directly.** No local install is required:
 
 ```text
 /plugin marketplace add gaia-research/gaia-skill-heaven
@@ -95,13 +96,13 @@ Some clients copy plugins into their own cache. Re-running the script updates th
 
 📖 [Agent Plugin details](docs/AGENT-PLUGIN.md) · [pinned harness probe](plugins/skill-heaven/PROBE.md)
 
-> **Just want `/summon`?** Install the full plugin anyway — that is the recommended path, and summon is the mechanic underneath every surface, so you lose nothing by taking all of them. A separate summon-only install is [tracked in #76](https://github.com/gaia-research/gaia-skill-heaven/issues/76).
+> **Just want `/summon`?** Install the full plugin anyway — that is the recommended path, and summon is the mechanic underneath every surface, so you lose nothing by taking all of them. There is no separate summon-only install.
 
 ---
 
 ### 2 · The Skill Zero launchers
 
-Five shell commands that start a harness with a clean context, independent of any plugin.
+Six shell commands that start a harness with a clean context, independent of any plugin.
 
 **macOS / Linux (POSIX):**
 ```bash
@@ -139,8 +140,8 @@ Once the plugin is installed, in any session:
 
 ```text
 /summon         pull one skill into context — this session only, nothing installed
-/skill-heaven   converge — the right few skills for the gap in front of you
-/skill-hell     explore — reach wide for capability you don't have yet
+/skill-heaven   converge — it asks what needs solving, then closes in on the gap
+/skill-hell     explore — it searches around the problem and brings in experts itself
 ```
 
 Nothing you summon is installed, and nothing is left behind when the session ends.
@@ -178,18 +179,18 @@ claude-zero           # start your harness with a clean context
 
 ## The four surfaces
 
-One mechanic — **`/summon`**, one skill into context, one session, nothing installed. The four surfaces differ only in **who does the choosing**.
+One mechanic — **`/summon`**, one skill into context, one session, nothing installed. The four surfaces are **directions** of that one summon: narrow the problem down, or go wide.
 
-| Surface | Command | Who chooses | Who it's for |
+| Surface | Command | Direction | Reach for it when |
 |---|---|---|---|
-| **Skill Zero** | `/skill-zero` | **You** — temporary skills are cut by default | Minimalists and software doctors who want a precise, bloat-free harness |
-| **Skill Heaven** | `/skill-heaven` | **You** — the agent converges on what you point at | Focused work where you stay the author of the context |
-| **Skill Hell** | `/skill-hell` | **The model** — it reaches wider than you would | Unfamiliar territory, where you don't yet know which expert you need |
-| **Skill Ultra** | `/skill-ultra` | **The model** — direction *and* depth, per gap | Engineers running a fleet of agents, each balancing Heaven against Hell |
+| **Skill Zero** | `/skill-zero` | **Neither.** Nothing comes in on its own; you ask with `/summon` | you know what you want, or want a quiet session |
+| **Skill Heaven** | `/skill-heaven` | **Converge.** It asks what needs solving, a few questions at a time, and closes in on the gap | the problem is vague, or you want to stay in the loop |
+| **Skill Hell** | `/skill-hell` | **Explore.** It searches around the problem and brings in more experts than you would have picked | you don't yet know which expert you need |
+| **Skill Ultra** | `/skill-ultra` | **Both,** gap by gap, from one plan that you approve once | the job is long, and you would rather approve one plan than every step |
 
-**Heaven is human-led. Hell is model-led.** That is the distinction the whole product turns on. Heaven narrows onto the gap; Hell widens around it, putting more experts in context than you would have picked.
+**Heaven is human-led. Hell is model-led.** Heaven does not ask you which skills to install: it asks what the problem is, and you stay the author. It may suggest a skill, such as one that interviews you, and brings nothing in by itself. Hell finds and uses skills on its own until you stop it or the conversation ends; your permissions still apply.
 
-> **Status.** The Claude Code door (`claude-zero`) and all five in-session commands are live and verified from a clean install; the other launchers are prototypes with narrower evidence. GitHub fleets route invocation safety from `SKILL.md` metadata and route candidates by relevance. Heaven/Hell stamps are not built, so routing is relevance-only; nothing here is stamp-gated.
+> **Status.** `claude-zero` and all five in-session commands are live and checked from a clean install in Claude Code. The other launchers are prototypes with narrower evidence. GitHub fleets route invocation safety from `SKILL.md` metadata and route candidates by relevance. Heaven/Hell stamps are not built, so routing is relevance-only; nothing here is stamp-gated.
 
 Skill Ultra runs one campaign: planned once, approved once by the person in the server's own form, then worked unit by unit. Each phase's rung sets its direction, converging or exploring, and every step is recorded so the campaign replays and resumes. [How the campaign runs →](docs/STEERING.md)
 
@@ -206,10 +207,10 @@ zero  ·  low   med  ·  high   xhigh   max  ·  ultra
 
 | Rung | Surface | What it means |
 |---|---|---|
-| `zero` | Zero | temporary skills cut — manual `/summon` only |
+| `zero` | Zero | nothing comes in on its own — manual `/summon` only |
 | `low` `med` | Heaven | converge — narrow onto the gap |
 | `high` `xhigh` `max` | Hell | explore — widen around the gap |
-| `ultra` | Ultra | picks direction and depth for you, gap by gap |
+| `ultra` | Ultra | sets direction and reach for each part of the plan you approved |
 
 The line measures **skill entropy** — how much skill variety and volume enters a session. Climbing it isn't switching modes; it's turning one dial. No rung carries a count and no summon is capped: how far to reach on a given gap is the agent's call.
 
@@ -266,15 +267,17 @@ prove or stamp a claim or trigger a benchmark. [Telemetry contract and flags →
 
 ## Harness support
 
-| Harness | Launcher | In-session commands |
-|---|---|---|
-| Claude Code | ✅ `claude-zero` (verified, 2.1.288) | ✅ marketplace install (verified from scratch, 2.1.288) |
-| Codex | ✅ `codex-zero` | ✅ plugin compatibility (0.146.0) |
-| Pi | ✅ `pi-zero` | ✅ Agent Plugin adapter (0.84.2) |
-| Hermes | ✅ `hermes-zero` | ✅ Agent Plugins v1 (0.20.0) |
-| Grok | ✅ `grok-zero` | ✅ plugin compatibility (1.0.5) |
-| Antigravity (agy) | ✅ `agy-zero` (launcher probed on 1.2.13) | ◐ **partial** — `agy plugin validate` (1.3.1) loads the five commands but reports no MCP server, so `/summon` has no tool; needs a logged-in probe |
-| Other conformant Agent Plugins clients | — | ◻️ load the same directory; not yet pinned here |
+| Harness | Launcher | A summon in a live session | Skill Ultra |
+|---|---|---|---|
+| Claude Code | ✅ `claude-zero` | ✅ checked from a fresh install | ✅ a campaign has run; no record of a finished one yet |
+| Codex | ✅ `codex-zero` | ✅ | ◻️ not tried |
+| Pi | ✅ `pi-zero` | ✅ | ✗ can't show the approval form yet |
+| Hermes | ✅ `hermes-zero` | ✅ | ◻️ not tried |
+| Grok | ✅ `grok-zero` | ✅ | ◻️ not tried |
+| Antigravity (agy) | ✅ `agy-zero` | ✅ | ✗ the approval form never appeared |
+| Other conformant Agent Plugins clients | — | ◻️ load the same directory; not tested here | ◻️ |
+
+Which versions were tested is in [`docs/COMPAT-MATRIX.md`](docs/COMPAT-MATRIX.md) and the probe records it links.
 
 ---
 
@@ -310,7 +313,7 @@ $HOME/.local/share/gaia-skill-heaven-agent-plugin/uninstall.sh
 & "$env:LOCALAPPDATA\gaia-skill-heaven-agent-plugin\uninstall.ps1"
 ```
 
-This does not remove copies or registrations managed by Codex, Grok, Hermes, Pi, or Claude; use that client's plugin remove command too. If you also installed the standalone launchers, remove those separately:
+This does not remove copies or registrations managed by Codex, Grok, Hermes, Pi, Antigravity, or Claude; use that client's plugin remove command too. If you also installed the standalone launchers, remove those separately:
 
 **macOS / Linux (POSIX):**
 ```bash
