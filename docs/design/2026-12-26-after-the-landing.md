@@ -215,8 +215,9 @@ loads first went from 360 to 191 KB, and its styles from 52 to 6 KB.
 
 ## What was verified
 
-On the build of `c2efef8`, in one Linux container. The browser is headless Chromium with a
-software renderer: emulation, not a device.
+On the build of `d602fec`, in one Linux container. The browser is headless Chromium with a
+software renderer: emulation, not a device. The front page's own suite and the previous
+poster's ran just before that commit, which changed one stylesheet of `/modes`.
 
 | Check | Result |
 |---|---|
@@ -225,8 +226,8 @@ software renderer: emulation, not a device.
 | The front page after a visit to every new page | 350,750 computed styles compared, no difference |
 | The front page's own browser suite, 22 groups | 126 of 126 |
 | The previous poster's suite, at normal and high density | 70 of 70 |
-| The new pages in a browser: every page, every old address, copying, keyboard and focus, Back and Forward, each agent, Windows and macOS, less motion, nine widths from 320 to 1,920 px | 250 of 250 |
-| Accessibility rules (axe: WCAG 2.2 A and AA, best practice) on every page at 1,440 and 390 px, with every row closed and with every row open | no violations. 60 of those 250 |
+| The new pages in a browser: every page, every old address, copying, keyboard and focus, Back and Forward, each agent, Windows and macOS, less motion, nine widths from 320 to 1,920 px | 251 of 251 |
+| Accessibility rules (axe: WCAG 2.2 A and AA, best practice) on every page at 1,440 and 390 px, with every row closed and with every row open | no violations. 60 of those 251 |
 | Unit tests of the whole repository | 3,176 passed, 29 skipped, 1 failed. The same one fails on untouched `main` here: an installer test finds no `rm` in the path it builds in this container |
 | Type checks and production build | pass |
 | Design detector (Impeccable) on the changed pages | no findings |
