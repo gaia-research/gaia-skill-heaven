@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useSyncExternalStore } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { HARNESS_PATHS, commandForRung, commandOnHost, harnessById, type HarnessPath, type Rung } from '@gaia-skill-heaven/status'
+import { HARNESS_PATHS, type HarnessPath } from '@gaia-skill-heaven/status'
 import type { Way } from './arrival'
 
 /**
@@ -53,9 +53,4 @@ export function useHarness(): HarnessChoice {
   return { harness: HARNESS_PATHS.find((h) => h.id === choice) ?? null, choice, choose }
 }
 
-/** Until a harness is picked, commands are spelled for the one with the fullest check, and the page says so. */
-export const EXAMPLE = harnessById('claude')
-
-/** A command the way a person types it in this harness: `/skill-heaven:summon`, `$skill-heaven:summon`, `/summon`. */
-export const spell = (command: string, harness: HarnessPath | null): string => commandOnHost(command, (harness ?? EXAMPLE).console)
-export const spellRung = (rung: Rung, harness: HarnessPath | null): string => commandForRung(rung, (harness ?? EXAMPLE).console)
+export { EXAMPLE, fullName, pasted, spell, spellRung } from './spell'

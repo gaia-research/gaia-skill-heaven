@@ -3,8 +3,11 @@ import { Link } from 'react-router-dom'
 import { Arrow, Check, Copy } from '../front/icons'
 import { say } from './announce'
 
-/** Something a person types, with a button that takes it. `arg` is theirs to fill in, so it is shown and not copied. */
-export function Cmd({ run, arg, sigil = '›', label }: { run: string; arg?: string; sigil?: string; label: string }) {
+/**
+ * Something a person types, with a button that takes it. `arg` is theirs to fill in, so it is shown and not copied.
+ * `take` is what the button hands over, where that has to be more than what is typed.
+ */
+export function Cmd({ run, take = run, arg, sigil = '›', label }: { run: string; take?: string; arg?: string; sigil?: string; label: string }) {
   // what was taken, not that something was: the command can change under the button
   const [taken, setTaken] = useState<string | null>(null)
   const text = useRef<HTMLSpanElement>(null)
@@ -15,7 +18,7 @@ export function Cmd({ run, arg, sigil = '›', label }: { run: string; arg?: str
   const copy = async () => {
     try {
       if (!navigator.clipboard) throw new Error('no clipboard')
-      await navigator.clipboard.writeText(arg ? `${run} ` : run)
+      await navigator.clipboard.writeText(arg ? `${take} ` : take)
       setTaken(run)
       say(`Copied: ${label}`)
       window.clearTimeout(timer.current)
@@ -69,6 +72,14 @@ export const Out = ({ href, children, className = 'sx-link' }: { href: string; c
     {children}
     <span className="sr-only"> (opens in a new tab)</span>
   </a>
+)
+
+/** What a section is about. `note` is what a reader should know before reading it. */
+export const Title = ({ id, note, children }: { id: string; note?: ReactNode; children: ReactNode }) => (
+  <div className="sx-title">
+    <h2 id={id}>{children}</h2>
+    {note && <p className="sx-small">{note}</p>}
+  </div>
 )
 
 /** There is more under this. Without a stem, because the front page's stemmed arrow means "fall". */
