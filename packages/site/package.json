@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "Skill Heaven marketing landing page — Hero A production default with Hero B retained. Vite + React + TS. Not a product package.",
+  "description": "The public site of Skill Heaven: the front page and the short pages behind it. Vite + React + TS. Not a product package.",
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",

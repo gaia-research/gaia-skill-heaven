@@ -1,18 +1,23 @@
-# @gaia-skill-heaven/site — landing page
+# @gaia-skill-heaven/site
 
-> Marketing landing page for Skill Heaven. It is separate from the engine
-> (`packages/core`) and the doors (`packages/claude-zero`, `packages/pi-zero`).
+The public site of Skill Heaven, served at
+[gaia-research.github.io/gaia-skill-heaven](https://gaia-research.github.io/gaia-skill-heaven/).
+It is separate from the engine (`packages/core`) and the launchers (`packages/*-zero`).
 
-The pages site ships two retained hero directions:
+What it says and may not say is in [PRODUCT.md](PRODUCT.md); how it looks and why is in
+[DESIGN.md](DESIGN.md).
 
-| Route | Name | Direction |
-|---|---|---|
-| `#/hero-a` | **Hero A** | Production default: centered monumental wordmark with the approved v01 commissioned wing and katana art. |
-| `#/hero-b` | **Hero B** | Retained alternate: asymmetric, frame-cropped guillotine composition. |
+## Where things are
 
-The root route and unknown routes redirect to Hero A. Hero art is intentionally
-fixed to v01; the former asset selector and v02/v03 commissions are no longer
-part of the site.
+| Folder | What is in it |
+|---|---|
+| `src/front/` | the front page, protected: it changes only with the founder's word |
+| `src/pages/`, `src/surfaces/{Start,Console}.tsx` | the pages behind it, one question each |
+| `src/site/` | what those pages share: the frame, the list of pages, commands, rows, the remembered agent, where old addresses lead |
+| `src/release.ts`, `src/product.ts` | the facts the pages print |
+| `src/data/runs.json` | what the shipped engine answered, recorded |
+| `src/variations/`, `src/lucy-scene/` | the previous poster, whole, behind `?cover=gold` |
+| `src/surfaces/ConsoleStates.tsx`, `src/console/` | every console state on one sheet, for reviewers |
 
 ## Run
 
@@ -22,11 +27,32 @@ npm -w @gaia-skill-heaven/site run build    # production build → dist/
 npm -w @gaia-skill-heaven/site run preview  # serve the build
 ```
 
-## Design system
+## After a release of the plugin
 
-`src/styles/tokens.css` defines the Luminance / Prismatic motif — a near-black
-canvas, luminous white type, and a refracted spectrum accent. The retained
-heroes share the same content source and measured token figures.
+The version on every page is read from `plugins/skill-heaven/plugin.json` when the site is
+built. Two things are done by hand:
+
+1. `LATEST` in `src/release.ts`: what was checked for the new version. Until it names that
+   version, `/tested` says that there is no record for it yet.
+2. `node packages/site/scripts/capture-runs.mjs`: records the engine's answers again. It
+   uses the network and no account. The pages print the version it was recorded with.
+
+## Checks in a browser
+
+Not run in CI: they need a browser. Playwright is not a dependency; set `PLAYWRIGHT_MODULE`
+or have it in a normal or global install. Build first, and run them from this folder.
+
+| Command | Checks |
+|---|---|
+| `npm run e2e:pages` | the pages behind the front page: addresses old and new, focus, the way back, the phone menu, copying, the install steps against the shipped table, the modes by keyboard, the closed doors, widths from 320 to 1920, and accessibility rules when `axe-core` is found (`AXE=path/to/axe.min.js`) |
+| `npm run e2e:front` | the front page: loading, the first cut, keyboard, touch, less motion, the door and back |
+| `npm run e2e` | the previous poster's atmosphere (below) |
+
+## Opening the doors to the stories
+
+`/gaia` names Gaia Manga and Gaia Wiki as *Coming soon*. When a release is authorised, build
+with its address in `VITE_GAIA_MANGA_URL` or `VITE_GAIA_WIKI_URL`. Do not write either
+address into the source.
 
 ## Lucy Live (Rive)
 
