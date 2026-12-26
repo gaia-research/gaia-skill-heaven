@@ -253,7 +253,8 @@ harness. Stubbed-launch evidence; not a real harness session.
 
 CI runs Linux (`ubuntu-latest`) for the version cells above. One more job each on
 `windows-latest` and `macos-latest` installs the pinned pi, codex and grok and runs the same
-checks, typed commands included. Claude Code, agy and hermes are not installed there.
+checks, typed commands included. Claude Code is installed there for the launcher check; agy and
+hermes are not.
 `platforms.yml` runs the test suite on both, and `ci.yml` also runs the Windows installer
 tests. A Linux-only record is in
 [evidence/linux-41/PROBE.md](evidence/linux-41/PROBE.md).

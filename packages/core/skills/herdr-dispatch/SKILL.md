@@ -5,7 +5,7 @@ description: Dispatch coding workers into visible Herdr panes instead of hidden 
 
 # Herdr Dispatch — visible workers
 
-Every dispatched worker runs in a pane the operator can see. **Nothing runs hidden.**
+Every worker dispatched with this skill runs in a pane the operator can see.
 This applies to nested subagents too: a worker that dispatches further work uses this
 same skill, so the whole tree stays on screen.
 
@@ -14,13 +14,10 @@ for **read-only scouting**. Anything that writes code, commits, or opens a PR go
 
 ---
 
-## Rule 0 — every harness invocation runs in a pane
+## Panes for benchmark arms (Rule 0 was lifted 2026-08-19)
 
-**Never invoke `claude`, `pi`, `codex`, `hermes`, or `grok` through your Bash tool.**
-Run them in a herdr pane so the full argv — especially `--model` — appears on screen.
-
-A probe the operator could not see is not evidence. This applies to workers as much as to
-orchestrators, and it is the single most common thing a dispatched worker gets wrong.
+Harness calls may run on your Bash tool. For a benchmark arm, where which model ran is the
+evidence, use a herdr pane so the full argv, especially `--model`, appears on screen.
 
 Create one probe pane and reuse it:
 
@@ -34,8 +31,8 @@ herdr pane read "$PROBE_PANE"
 
 Record the pane id alongside any result you rely on, so the run stays auditable.
 
-Ordinary shell work — `git`, `npm`, `node`, `curl`, file inspection — stays on the Bash tool.
-The rule is about **harness invocations**, where the model identity is the thing at stake.
+Ordinary work, including probes and review that are not benchmark arms, can stay on the Bash
+tool.
 
 ---
 
@@ -254,7 +251,7 @@ conclusions are not. Give each task the exact argv and the exact value to report
 told to "investigate X" returns prose; one told to "run this twice and report the integer after
 `Total:`" returns data.
 
-A fan-out is visible in its parent's pane, which is how Rule 0 survives a nesting level.
+A fan-out is visible in its parent's pane, so a benchmark arm stays auditable at a nesting level.
 **Never move work off-pane in order to parallelise it.**
 
 ---

@@ -246,13 +246,13 @@ session**: a summon (a refused one included), a valid rung command, `/heaven` or
 
 | Door | Integration | Class | Status |
 |---|---|---|---|
-| Claude Code + console mod | `$.ui.status(text)` | **APPEND** — adds an entry; never touches `statusLine` settings | preview · terminal probed live on 2.1.294 (beside a user `statusLine`) · desktop paint not probed |
+| Claude Code + console mod | `$.ui.status(text)` | **APPEND** — adds an entry; never touches `statusLine` settings | preview · terminal probed live (beside a user `statusLine`) · desktop paint not probed |
 | claude-zero launcher | its own session `statusLine` (door-owned session settings, nothing in `~/.claude`) | NATIVE SLOT | implemented, deterministic tests |
-| Pi | separate Full extension `ctx.ui.setStatus(key, text)` + explicitly opened `ctx.ui.custom` pane | **APPEND** · public SDK overlay | wired and live observed on 1.1.0; one compact line, bounded pane, Escape/q dismiss |
+| Pi | separate Full extension `ctx.ui.setStatus(key, text)` + explicitly opened `ctx.ui.custom` pane | **APPEND** · public SDK overlay | wired and live observed; one compact line, bounded pane, Escape/q dismiss |
 | Codex, Hermes | no public status contribution API | UNSUPPORTED — receipts in transcript only | honest degraded |
-| grok-zero launcher | `[ui.status_line]` in its own session `config.toml` (nothing in `~/.grok`); `product-floor` and `curated` only | NATIVE SLOT | real program, stand-in model: painted before and after a summon on 1.0.116 and 1.0.119, Linux ([PROBE](../packages/grok-zero/PROBE.md#status-line-137-2026-12-23)) · also painted on Windows with 1.0.116 ([PROBE](../packages/grok-zero/PROBE.md#status-line-on-windows-41-2026-12-24)), no summon there · not run on macOS or with a real model |
-| Grok without the launcher | explicit command-backed console report. Grok has one status-line slot, set only in the user's own config, so a plugin cannot add an entry and we do not write one | no persistent contribution | accepted runtime on 1.0.50: actual report, Core preview and bound report observed |
-| Antigravity | explicit namespaced console skill report | no persistent contribution | provisional/unverified runtime on 1.3.2; registration and installed assets confirmed, installed-carrier invocation/preview/binding pending (#206); real HOME/keychain preserved; no stacked HUD claim |
+| grok-zero launcher | `[ui.status_line]` in its own session `config.toml` (nothing in `~/.grok`); `product-floor` and `curated` only | NATIVE SLOT | real program, stand-in model: painted before and after a summon on Linux ([PROBE](../packages/grok-zero/PROBE.md#status-line-137-2026-12-23)) · also painted on Windows ([PROBE](../packages/grok-zero/PROBE.md#status-line-on-windows-41-2026-12-24)), no summon there · not run on macOS or with a real model |
+| Grok without the launcher | explicit command-backed console report. Grok has one status-line slot, set only in the user's own config, so a plugin cannot add an entry and we do not write one | no persistent contribution | accepted runtime: actual report, Core preview and bound report observed |
+| Antigravity | explicit namespaced console skill report | no persistent contribution | provisional/unverified runtime; registration and installed assets confirmed, installed-carrier invocation/preview/binding pending (#206); real HOME/keychain preserved; no stacked HUD claim |
 | Cursor | replaces native footer | REPLACE-ONLY, explicit opt-in | not built |
 
 Mode: `SKILL_HEAVEN_STATUS=off|compact|full` (Claude console: a config row;
@@ -327,7 +327,7 @@ can see      skill source  gaiaskilltree.com (tree) · index 2026-10-01 · fresh
 active       3 skills materialized this session  (temporary — gone when the session ends)
 inherited    boot reading ZERO (claude-zero product floor)   or   NATIVE (your harness's own skills)
 selected     rung HIGH — observed from /skill-hell high · not enforced
-allowed      /summon by hand: yes · zero cut: temporary (default)
+allowed      /summon by hand: yes, unless zero_cuts = all
 keep small   /skill-zero cuts temporary skills · claude-zero --level zero starts clean
 ```
 
@@ -351,13 +351,13 @@ summon with no agent id is attributed to *main*. Missing telemetry is said:
 **Trust.** What you installed and what it can do.
 
 ```
-skill-heaven      0.1.2 · gaia-research/gaia-skill-heaven · bundles one MCP server (skill-summon)
-console (preview) 0.1.0 · same repository · runs inside Claude Code as local code
+skill-heaven      <version> · gaia-research/gaia-skill-heaven · bundles one MCP server (skill-summon)
+console (preview) <version> · same repository · runs inside Claude Code as local code
   reads           summon tool results · your /skill-* commands · Read/Agent tool calls (to observe, never to change)
   writes          nothing to disk · session-only $.state
   network         none of its own; /lens calls the bundled summon tool, which fetches the skill source
   disable         /plugin disable skill-heaven-console — the status entry, band and pane disappear; Skill Heaven is unchanged
-harness           Claude Code <version> · verified for the plugin at 2.1.288; console needs a local probe
+harness           Claude Code <version> · verified; console needs a local probe
 ```
 
 No "safe/unsafe" badge, no trust score, no ranking by stars (#165 non-goal).
@@ -378,7 +378,7 @@ Verification chips (the only five):
 
 | Chip | Means |
 |---|---|
-| **Verified** | fresh-install receipt on a pinned version (Claude Code 2.1.288, `docs/RELEASE-ACCEPTANCE.md`) |
+| **Verified** | fresh-install receipt on a pinned version (`docs/RELEASE-ACCEPTANCE.md`) |
 | **Compatible** | a live probe passed on a pinned version; your version may differ |
 | **Partial** | some of the plugin loads; something is proven missing |
 | **Unverified** | not probed — the package is portable, the client is untested |
@@ -397,7 +397,7 @@ It is the hand-off for builders and the review surface for owners.
 | dormant (no Skill Heaven use yet this session) | none — the console paints and observes nothing until a summon, a rung command, `/heaven` or `/lens` (founder ruling, 2026-11-04) | nothing | — | — | — | — | — |
 | empty (woken, nothing summoned) | `· 0 skills` | nothing | "Nothing summoned yet. Try `/summon <need>` or `/lens <need>`." | sources shown, active: none | main · no skills | normal | — |
 | loading (`/lens` in flight) | unchanged | `◇ lens  looking…` (`noticeLines`; no spinner animation) | — | — | — | — | — |
-| no-match | unchanged | `× no match · N considered` | row, refusal reason | — | — | — | — |
+| no-match | unchanged | `× no match · 0 admitted` | row, refusal reason | — | — | — | — |
 | stale source | unchanged | `? source stale` | flag on row | "index N days old" | — | — | — |
 | unavailable source | unchanged | `? source unavailable` | row with reason | "unreachable" | — | — | — |
 | disconnected (summon MCP not connected) | `◇ entropy ‹‹ [..] ›› · ? skills` | "summon tool not connected" | banner | "summon tool: not connected" | — | MCP: not connected | — |
@@ -409,15 +409,15 @@ It is the hand-off for builders and the review surface for owners.
 | Ultra selected, campaign reported | `◆ … [ULTRA] · RUNNING · explore › · 4/12` | — | — | "selected ULTRA · campaign reported · not enforced" | — | — | — |
 | Ultra fixture | site only | — | — | — | — | — | — |
 
-## 7. Feasibility matrix (Claude Code 2.1.293 Mods, early access; runtime facts probed on 2.1.294, §10)
+## 7. Feasibility matrix (Claude Code Mods, early access; runtime facts probed live, §10)
 
 | Behaviour | Mechanism | Class |
 |---|---|---|
-| status entry without touching settings | `$.ui.status`, painted only once awake | **probed** (terminal, 2.1.294) · desktop paint not probed · dormancy unit/engine-tested, not live-probed (#227) |
+| status entry without touching settings | `$.ui.status`, painted only once awake | **probed** (terminal) · desktop paint not probed · dormancy unit/engine-tested, not live-probed (#227) |
 | observe summon results | `on('tool.call')` matching the exact summon names, `await next(e)` | **probed** — `result` is the JSON text as a string; no `structuredContent` |
 | observe body read | `on('tool.call', {tool:'Read'})` path ∈ materialized paths | **probed** — materialized → in context |
 | observe rung selection | `on('prompt.submit')` text starts with `/skill-` or `/skill-heaven:skill-` | **probed** — raw typed text, after `command.run`; `peer` origin ignored |
-| enforce the configured `zero_cuts = all` | the summon server itself: `SKILL_HEAVEN_ZERO_CUTS_SETTING`, from `${user_config.zero_cuts}` or as a literal in the launcher's `door-mcp.json` (#123, #374) | **probed** live on 2.1.318 (`docs/evidence/hooks-123/PROBE.md`) — enforcement, not a projection: no hook, no state, no context |
+| enforce the configured `zero_cuts = all` | the summon server itself: `SKILL_HEAVEN_ZERO_CUTS_SETTING`, from `${user_config.zero_cuts}` or as a literal in the launcher's `door-mcp.json` (#123, #374) | **probed** live (`docs/evidence/hooks-123/PROBE.md`) — enforcement, not a projection: no hook, no state, no context |
 | agent attribution | `agentId` on `tool.call` input; Agent/Task calls | **probed** — subagent calls and `turn.complete` carry it; Agent result carries the same id |
 | preview retrieval outside model context | `$.tool.call({ tool, preview:true })` | **probed** — no count change; `$.tool.list()` names the deferred tool once MCP connected |
 | pre-fill a command | `$.prompt.fill` | Mod API now |
@@ -431,11 +431,9 @@ It is the hand-off for builders and the review surface for owners.
 ## 8. What waits
 
 Persisted rung contract · repo loadouts · the approved rung shown in every
-projection · the founder's
-supervised Ultra run (closes #126) · Arbor-informed composition · Cursor opt-in
-status adapter · a persistent Agy status API if one becomes available ·
-separate desktop Mod release acceptance (NEEDS DESKTOP PROBE: requires a
-user-scope install) · native Windows installer run (#94, NEEDS WINDOWS PROBE).
+projection · Arbor-informed composition · Cursor opt-in status adapter · a
+persistent Agy status API if one becomes available · separate desktop Mod release
+acceptance (NEEDS DESKTOP PROBE: requires a user-scope install).
 
 ## 9. Non-goals
 

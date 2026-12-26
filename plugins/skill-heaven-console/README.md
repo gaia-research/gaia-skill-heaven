@@ -8,7 +8,7 @@ Skill Heaven works exactly the same without it.
 > **Status: preview.** It is built on Claude Code's early-access Mods API (function hooks, first
 > available in 2.1.293), which may change between releases. It has passed `claude plugin validate`
 > and the engine's own test kit on both the terminal and desktop surfaces, and a **live probe in a
-> logged-in terminal session on 2.1.294** (below). **How it paints in the desktop app has not been
+> logged-in terminal session** (below). **How it paints in the desktop app has not been
 > probed** — treat the desktop look as unconfirmed.
 
 ## What it adds
@@ -91,9 +91,9 @@ the optional cross-product Gaia Ecosystem Desktop Mod / Living Tree B.
 ```
 
 The status entry, band, pane and both SessionStart hooks disappear. Skill Heaven is unchanged. Claude Code keeps its
-own uninstall residue (the marketplace entry and `plugins/cache`); no hook or `pluginConfigs` entry remains.
+own uninstall residue (the marketplace entry and `~/.claude/plugins/cache`); no hook or `pluginConfigs` entry remains.
 
-## What a live probe established (Claude Code 2.1.294, terminal)
+## What a live probe established (Claude Code, terminal)
 
 PR #187, macOS, a logged-in session in a visible Herdr pane, both plugins loaded from the checkout
 with `--plugin-dir` and a session-only `--settings` that supplied a user `statusLine`:
@@ -118,7 +118,7 @@ with `--plugin-dir` and a session-only `--settings` that supplied a user `status
   body. A subagent's hand-back arrives as `prompt.submit` with `origin.kind: "peer"`; the console
   ignores it.
 - **Bare spellings reach another copy:** `/skill-zero` or `/skill-hell high` resolves to the plugin's
-  portable skill, which 2.1.294 refused to run and which, since #366, runs without reporting the
+  portable skill, which Claude Code refused to run and which, since #366, runs without reporting the
   stored cut. Every console pre-fill uses `/skill-heaven:<surface>`.
 - **Observe-only:** across the sessions, `~/.claude/settings.json`, `settings.local.json` and
   `installed_plugins.json` were byte-identical. `claude plugin validate` resolves the console's calls

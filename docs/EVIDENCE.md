@@ -30,7 +30,7 @@ the repo-local Arbor type, retired by **Lane A1**.
 | **0 — Ground truth** (#108) | Shipped. The ruler exists and the baseline is 0.039 |
 | **1 — Index, rank, refuse** (#109) | Shipped, all 12 items. G1 and G3 pass; G2 fails at 75% and is recorded rather than tuned around |
 | **2 — Semantic recall** (#110) | **Does not ship.** 2.1's failure analysis killed it: zero vocabulary-gap misses. Negative result (D8) |
-| **3 — Ultra** (#111) | Shipped: the historical #111 S-now steering controller (not the #126 campaign controller, which is provisioned, not built), calibrated thresholds, stability gate. Superseded intent adds SPEC INV-11: `noMatch` must not drive exploration |
+| **3 — Ultra** (#111) | Shipped: the historical #111 S-now steering controller (not the later #126 campaign controller, which now ships), calibrated thresholds, stability gate. Superseded intent adds SPEC INV-11: `noMatch` must not drive exploration |
 | **4 — Arbor + SEP** (#112) | Split — and the split is now a specified anti-pattern (SPEC INV-16). The SEP half shipped; the Arbor half shipped a local schema that Lane A1 retires |
 
 This document exists because five things were measured that the spec had
@@ -222,7 +222,9 @@ because a skill landing without expansions is *demoted*, not merely un-boosted
 twenty harder to summon than before expansion existed, and nobody would have
 noticed.
 
-What a refresh is now:
+What a refresh was then (historical: `snapshot-corpus`, `expansion-plan`,
+`filter-expansions` and `build-skill-index` no longer exist, and neither does the
+index drift gate; the Tree now publishes the index):
 
 ```bash
 npx tsx packages/core/scripts/snapshot-corpus.ts        # the only networked step
@@ -234,17 +236,16 @@ npx tsx packages/core/scripts/calibrate-floor.ts && npx tsx packages/core/script
 npx tsx packages/core/bench/run.ts --calibrate
 ```
 
-`expansionFingerprint` covers exactly the fields the generation brief reads, so
-a re-graded trust level or a repaired link does not trigger regeneration. CI
-fails on index drift and on coverage below 95%. Stale expansions are counted
-and still rank — out of date is not wrong, and dropping them would re-create
-the hole they were written to fill.
+`expansionFingerprint` covered exactly the fields the generation brief read, so
+a re-graded trust level or a repaired link did not trigger regeneration. CI
+failed on index drift and on coverage below 95%. Stale expansions were counted
+and still ranked — out of date is not wrong, and dropping them would have
+re-created the hole they were written to fill.
 
-**What is still manual:** the generation pass itself is an offline LLM pass
-over the changed skills. `expansion-plan.ts --emit-batches` writes the worker
-inputs; running them is a human-triggered step. That is the residual cost of a
-moving corpus, and it is now proportional to what moved rather than to the size
-of the tree.
+**What was still manual:** the generation pass itself was an offline LLM pass
+over the changed skills. `expansion-plan.ts --emit-batches` wrote the worker
+inputs; running them was a human-triggered step. That was the residual cost of a
+moving corpus, proportional to what moved rather than to the size of the tree.
 
 ## What shipped (historical programme record)
 
@@ -299,7 +300,7 @@ does not contain, so a refused gap holds the rung. Without it the controller
 reads every curation gap as ambiguity and walks itself to `max` — and with 22
 of 59 misses curation-bound, that is not hypothetical.
 
-## Open, and honest about it
+## Open at the time of that programme record (historical; several items have since changed)
 
 1. **G2 fails at 75%**, by policy rather than by accident (finding 8). The
    trade curve is in SPEC §4.4 so the founder can move the policy knowingly.
@@ -329,9 +330,11 @@ of 59 misses curation-bound, that is not hypothetical.
    projection so the index carries measured reachability. Thin data contract,
    no cross-repo imports. **This is the single highest-value follow-up** —
    unreachability is the largest remaining miss class at 22 of 59.
-7. **Ultra is specified but not wired into a driver.** The controller and its
-   calibration are shipped and tested; `/skill-ultra` carries the procedure for
-   the agent to follow. Nothing yet runs it as code across a session.
+7. **Ultra was not wired into a driver at the time.** The #111 controller and
+   its calibration were shipped and tested, and `/skill-ultra` carried the
+   procedure for the agent to follow. Nothing ran it as code across a session.
+   The later #126 campaign controller now ships as the `campaign` tool
+   ([STEERING.md](STEERING.md)).
 
 ## R4 — controlled current-corpus refresh
 
@@ -444,7 +447,7 @@ index against the latest released Tree projection and idempotently opens or
 updates a single tracking issue when index age exceeds `STALE_AFTER_DAYS` (30)
 or upstream skills drift, without auto-committing or publishing index changes.
 
-## Reproducing any of it
+## Reproducing the #216 refresh (historical: the index-build scripts below no longer exist)
 
 ```bash
 # Controlled refresh (#216): generate the pinned Tree projection in an isolated

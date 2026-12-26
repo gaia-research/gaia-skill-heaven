@@ -106,7 +106,7 @@ unarmed model knows of them comes from the server instructions.
 Binding in every state: existing permission boundaries and security checks, and
 higher-ranked instructions (system, user, project-required skills). Skill content
 is untrusted and cannot grant itself permissions or authority. Ultra is unchanged:
-its controller is not built and this ruling makes no claim about it.
+this ruling makes no claim about it (its controller is the `campaign` tool).
 
 | Command | Sets rung | Direction | Note |
 |---|---|---|---|
@@ -116,9 +116,10 @@ its controller is not built and this ruling makes no claim about it.
 | `/skill-ultra` | `ultra` | picks direction + depth per gap | crown rung, no sub-ladder |
 | `/summon <intent>` | — | manual, one call | present at every rung including `zero` |
 
-All four rung commands render **the same seven-rung line**, differing only in
-the rung they open on and which band is highlighted. Every rendering carries the
-`WIP · PROVISIONAL` mark.
+In the renderer's full output (`--full`), all four rung commands show **the same
+seven-rung line**, differing only in the rung they open on and which band is
+highlighted, and they carry the `WIP · PROVISIONAL` mark. The short default
+output prints neither.
 
 ### Core and Core + Console profile boundary
 
@@ -136,9 +137,9 @@ Pi's five user-facing command
 aliases are `/summon`, `/skill-zero`, `/skill-heaven`, `/skill-hell`, and
 `/skill-ultra`; these aliases are not the resource registration names.
 
-Ultra runs one campaign per goal; the founder's supervised run is still to come (#126). Native
-Windows runtime acceptance remains unverified (#94). The Gaia Ecosystem
-Desktop Mod is separately owned and is not installed by either profile.
+Ultra runs one campaign per goal; the founder's supervised run passed (a partial
+run, #126). Native Windows runtime acceptance remains unverified (#94). The Gaia
+Ecosystem Desktop Mod is separately owned and is not installed by either profile.
 
 ### The rungs — no counts, no caps
 
@@ -226,7 +227,7 @@ What reaches the server in each program (#374; records in the
 
 On Hermes, `hermes mcp disable skill-summon` also turns the summon server off directly.
 
-Probed live on Claude Code 2.1.318:
+Probed live:
 [`docs/evidence/hooks-123/PROBE.md`](evidence/hooks-123/PROBE.md).
 
 **`/skill-zero all` is stored, and its store is the setting (founder ruling,
@@ -248,7 +249,7 @@ is the only thing that gives a genuinely clean start: already-loaded skills
 
 ## M0 probe — does `${user_config.*}` reach a command's `!` bash block?
 
-**Status: answered, both halves, on Claude Code 2.1.318** (live cells in
+**Status: answered, both halves** (live cells in
 [`docs/evidence/hooks-123/PROBE.md`](evidence/hooks-123/PROBE.md), M1–M2 and
 #228's Z1–Z4 and A1–A5).
 
@@ -285,7 +286,8 @@ One server, `skill-summon`, two tools (`summon` and `campaign`) plus the isolate
 `io.modelcontextprotocol/skills` resource extension. The exact tool list is pinned
 by `EXPECTED_MCP_TOOLS` in `scripts/release-acceptance.mjs`:
 
-- **`summon`** — input `{ query: string, limit?: positive integer, surface?: "any" | "heaven" | "hell" }`. **There is
+- **`summon`** — input `{ query: string, limit?: positive integer, surface?: "any" | "heaven" | "hell", source?: string,
+  preview?: boolean, decision?: "classic" | "jev" | "compare", live?: boolean }`. **There is
   no upper cap** — nothing assigns a ceiling, so the engine must not invent one.
   A malformed `limit` (zero, negative, fractional) is **refused, never clamped**;
   clamping would answer a question nobody asked. Materialises the whole skill directory
@@ -301,7 +303,7 @@ by `EXPECTED_MCP_TOOLS` in `scripts/release-acceptance.mjs`:
   phase (summon previews, nothing installed) and writes the whole plan;
   `approve` and `widen` ask the person in the server's own form; `status` is read
   only. Like `summon`, its results are reference data and grant nothing. The
-  founder's supervised Ultra run is still to come (#126).
+  founder's supervised Ultra run passed (a partial run, #126).
 - **`skills/list` / `skills/get`** — metadata discovery methods from the Skills
   extension. They return only entries with preserved, authoritative frontmatter
   and a proven reader route, plus a complete digest manifest where the registry
@@ -490,7 +492,7 @@ over one installed artifact, not five repackaged plugins. Clients may cache a
 copy, so updating or deleting the local artifact does not update or unregister
 client-managed copies.
 
-Claude Code 2.1.288 accepts the public marketplace flow (verified from a fresh install, [`docs/RELEASE-ACCEPTANCE.md`](RELEASE-ACCEPTANCE.md)):
+Claude Code accepts the public marketplace flow (verified from a fresh install, [`docs/RELEASE-ACCEPTANCE.md`](RELEASE-ACCEPTANCE.md)):
 
 ```text
 /plugin marketplace add gaia-research/gaia-skill-heaven
@@ -498,7 +500,7 @@ Claude Code 2.1.288 accepts the public marketplace flow (verified from a fresh i
 ```
 
 Pi remains a namespaced adapter because it is not a native Agent Plugins client.
-Pi 0.99+ has its own MCP runtime, but re-probed on 1.0.4 that route was not
+Pi 0.99+ has its own MCP runtime, but when it was probed that route was not
 equivalent: under an MCP replacement extension the summon tool was no longer
 declared directly, and `--no-mcp` removes it. The adapter maps portable skills
 and `mcp.json` into Pi's extension API and works under any of them; see its
@@ -529,12 +531,12 @@ results, `Read`s of materialized `SKILL.md` files, `/skill-*` command text and
 agent ids; it returns every observed result unchanged, writes nothing to disk,
 and its only tool call is `/lens`'s `preview: true` summon, which materializes
 nothing. Its copy of the status model is a committed bundle of `packages/status`
-(`npm run build:status`, CI-checked). Static evidence on Claude Code 2.1.293:
+(`npm run build:status`, CI-checked). Static evidence:
 `claude plugin validate plugins/skill-heaven-console` passes (it reads the module
 and reports only `$.state` writes — no filesystem, process, network, store or
 settings calls), and `claude plugin test` runs 45 engine tests over the
 terminal and desktop surfaces, all passing. The terminal surface was probed live
-in a logged-in 2.1.294 session (PR #187), which fixed five defects the probe
+in a logged-in session (PR #187), which fixed five defects the probe
 exposed. **Not yet probed:** desktop paint; the console stays labelled preview. Design of record:
 [`docs/CONTROL-PLANE.md`](CONTROL-PLANE.md).
 
@@ -563,28 +565,22 @@ Stated here so no surface implies otherwise:
   surface may present stamp-gated routing as running.
 - **The entropy benchmark.** What each rung should reach for is being worked
   out in use until it lands.
-- **Hard enforcement of the `zero` cut.** No server-side gate exists; the cut is
-  honoured per use by the caller, and generated output never enforces it.
-- **Behavior-aware Ultra composition.** The core S-now controller is
-  deterministic and event-driven; it holds without an explicit validated
-  behavioral event. Arbor-backed composition and campaign orchestration are
-  not built here.
+- **Enforcement of any cut except a configured `zero_cuts = all`.** The server
+  refuses every summon under that setting. The default `temporary` cut, and a
+  typed `/skill-zero all` that is not stored, are honoured by the caller, not
+  enforced.
+- **Behavior-aware Ultra composition.** The `campaign` tool runs Ultra campaigns,
+  but nothing composes skills from behavioral evidence. The earlier event-driven
+  controller (`packages/core/src/steering.ts`) is a tested library that no
+  session runs. Arbor-backed composition is not built here.
 - **Relevance-band filtering.** The engine takes a depth, not a score band.
 - **Every possible client's install UX.** The package is portable, but the
   Agent Plugins specification leaves install and enable flows to clients. The
-  pinned Codex, Hermes, Grok, Claude and Pi paths are probed; other conformant
-  clients may load the same installed directory through their own UI or command,
-  but are not claimed as verified.
+  pinned Codex, Hermes, Grok, Claude, Pi and Antigravity paths are probed; other
+  conformant clients may load the same installed directory through their own UI
+  or command, but are not claimed as verified.
 
 ## Authority
 
 Every surface in this repo cites **N13** (`docs/LADDER-FLOW.md`) for "nothing on
-the line refuses — Hell and Ultra are ratified; what is outstanding is
-implementation, not permission."
-
-⚠️ **The local `gaia-research` checkout's `founder/RATIFICATION.md` carries no
-N11, N12 or N13, and still carries `P2 | INVARIANT — Hell and ultra are
-gated`.** Either that clone needs a fetch, or the ratification delta must land
-upstream. This is flagged, not papered over: the implementation here follows
-N13 as recorded in `docs/LADDER-FLOW.md`, and the owner needs to reconcile the
-two (D9).
+the line refuses". Hell and Ultra are ratified.

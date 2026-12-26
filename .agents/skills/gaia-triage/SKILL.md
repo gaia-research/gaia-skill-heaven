@@ -11,7 +11,7 @@ description: >
   registry-for-review/skill-batches/ and routing them toward promotion or rejection. This
   is the gatekeeping step before new skills enter the canonical registry; and (3) a
   cross-repo triage sweep — sizing, P0-P4 prioritization, umbrella/epic synthesis, and
-  assignment across every gaia-research org repo, on the one headquarters tracker.
+  assignment across every gaia-research org repo, on the tracker that holds each issue.
 ---
 
 # gaia-triage
@@ -35,17 +35,18 @@ triaged issue end-to-end to a PR is `/gaia-issue-resolver`.
 
 ## Headquarters
 
-**Every issue lives on `gaia-research/gaia-skill-tree`**, regardless of which repo the fix
-lands in. One tracker for the whole org.
+**Skill Heaven issues live on `gaia-research/gaia-skill-heaven`; Tree issues live on
+`gaia-research/gaia-skill-tree`.** Check which tracker holds the issue before you read or write
+one, and set `GAIA_HQ` to it.
 
 ```bash
-export GAIA_HQ=gaia-research/gaia-skill-tree
+export GAIA_HQ=gaia-research/gaia-skill-tree      # or gaia-research/gaia-skill-heaven
 ```
 
 Tag the target repo on the issue when the work lands elsewhere — a line at the top of the
 body, `**Target repo:** \`gaia-research/gaia-skill-heaven\``, matching the `/wayfinder`
 convention. Cross-repo references use the full `gaia-research/<repo>#<n>` form; a bare
-`#<n>` always resolves to HQ.
+`#<n>` resolves to the tracker it is written on.
 
 ---
 
@@ -111,7 +112,7 @@ an explicit call: close (resolved), update (needs narrowing), or keep (valid, st
 ### Step 1 — Pull the open issue list
 
 ```bash
-gh issue list --repo gaia-research/gaia-skill-tree --state open --limit 100
+gh issue list --repo "$GAIA_HQ" --state open --limit 100
 ```
 
 Group by theme (CLI bug, registry data, docs drift, enhancement). This shapes the
@@ -121,7 +122,8 @@ require a current-relevance check against the roadmap.
 ### Step 2 — Audit each issue against the codebase
 
 Before commenting or closing, verify the claim. Check the evidence paths in
-`references/evidence-check.md` for common file locations:
+`references/evidence-check.md` (in the gaia-skill-tree copy of this skill) for common file
+locations:
 
 | Issue type | Where to look |
 |---|---|
@@ -137,25 +139,27 @@ Before commenting or closing, verify the claim. Check the evidence paths in
 or a reproduction, or when you want to flag it for a human maintainer):
 
 ```bash
-gh issue comment <issue-number> --repo gaia-research/gaia-skill-tree \
+gh issue comment <issue-number> --repo "$GAIA_HQ" \
   --body "Triage update: <findings and recommendation>"
 ```
 
 **Close a resolved issue** (only when codebase evidence confirms it is implemented):
 
 ```bash
-gh issue close <issue-number> --repo gaia-research/gaia-skill-tree \
+gh issue close <issue-number> --repo "$GAIA_HQ" \
   --reason completed \
   --comment "Closing as implemented. Evidence: <specific file + line or command output>"
 ```
 
-**Dry-run first**: the `scripts/triage_batch.sh` script supports `--apply` and
-`--close-resolved` flags. Run without flags to preview all comments before posting:
+**Dry-run first**: the `scripts/triage_batch.sh` script (in the gaia-skill-tree copy)
+supports `--apply` and `--close-resolved` flags. Run without flags to preview all comments before
+posting:
 
 ```bash
-bash .claude/skills/gaia-triage/scripts/triage_batch.sh
+# Needs gaia-skill-tree checked out beside this repo; works on the Tree tracker unless REPO is set
+bash ../gaia-skill-tree/.claude/skills/gaia-triage/scripts/triage_batch.sh
 # Then, when ready:
-bash .claude/skills/gaia-triage/scripts/triage_batch.sh --apply --close-resolved
+bash ../gaia-skill-tree/.claude/skills/gaia-triage/scripts/triage_batch.sh --apply --close-resolved
 ```
 
 ### Decision guide

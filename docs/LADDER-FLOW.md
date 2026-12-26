@@ -116,8 +116,9 @@ readings of one quantity at once.
   Ships `/summon` by default, with **none of the choosing automated**. This is
   the bottom of the one line.
 - **`low · med` — Skill Heaven (converge).** The lower-entropy direction.
-  Converges narrowly — suggests the right few skills (`preview: true`) for
-  the user to choose, rather than materializing autonomously.
+  Converges, human-led: asks what needs resolving and narrows to the gap;
+  skills are only suggested (`preview: true`) for the user to choose, rather
+  than materialized autonomously.
   Representative rung: `low`.
 - **`high · xhigh · max` — Skill Hell (explore).** The higher-entropy
   direction. Explores widely — discovers, safety-checks, and may summon
@@ -267,8 +268,8 @@ the rest of the conversation, or until the user picks another rung or the cut):
 - **The cut** (`zero_cuts = all`, `/skill-zero`) overrides all of it.
 - **Ultra** — campaign controller provisioned (`campaign` tool: `plan` →
   operator `approve` → `step` across per-phase converge/explore rungs; without
-  a goal, reference only). Supervised founder validation and stamp-gated
-  routing remain open.
+  a goal, reference only). The founder's supervised run passed and #126 is
+  closed. Stamp-gated routing remains open.
 
 Each arrival prints a card — identity, whatever trust fields *the tree
 published* (or an explicit "relevance-only" disclosure when it published
@@ -281,12 +282,12 @@ Two properties make this work:
   `scripts/`, fixtures. That is what makes a summoned skill genuinely usable
   rather than quoted.
 - **The card is what makes it known.** Claude builds its skill listing at
-  boot and has no mid-session load path (probed, Claude Code 2.1.224). A
+  boot and has no mid-session load path (probed). A
   directory written at minute 40 is on disk but invisible to the model. The
   card is the listing entry — and it is far cheaper than pasting the entire
   body, which is what the first prototype did.
 
-`skill-hell summon <intent>` stays available for users who want to name the
+`/summon <intent>` stays available for users who want to name the
 skill themselves. That is the advanced path, not the default one.
 
 ## Session roots stay warm

@@ -12,9 +12,10 @@ or reads unrelated transcripts. Normal host approval applies to human submission
 No persistent statusline/pane or agent telemetry is claimed. Without an exact
 current-conversation session binding, counts are unknown and reads unavailable.
 
-Saved native **0.20.0 (2026.8.3)** profile management passed Core→Core + Console→Core→remove.
+Saved native profile management passed Core→Core + Console→Core→remove.
 Compilation and shared fixture conformance are not a full live runtime receipt.
-Remaining command/report, permission/isolation/cache-refresh cells stay explicit.
+The native command report, a Core preview and exact session binding were later
+observed in a live session; permission, isolation and cache-refresh cells stay open.
 Disable then remove selected package; Core survives console-only removal.
 
 See [canonical controls and limits](../../packages/console/README.md).

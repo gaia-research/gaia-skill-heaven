@@ -7,10 +7,12 @@ had measured it. This directory is what replaces a guess with a number.
 ## Run it
 
 ```bash
-npx tsx packages/core/bench/run.ts              # score every system
-npx tsx packages/core/bench/run.ts --calibrate  # + sweep the absolute floor
-npx tsx packages/core/bench/run.ts --system bm25f
+npx tsx packages/core/bench/run.ts --out results/runs/YYYY-MM-DD              # score every system
+npx tsx packages/core/bench/run.ts --out results/runs/YYYY-MM-DD --calibrate  # + sweep the absolute floor
+npx tsx packages/core/bench/run.ts --out results/runs/YYYY-MM-DD --system bm25f
 ```
+
+`--out` is relative to this folder. Without it a run overwrites the files in `results/`.
 
 ## Historical vs current measurements
 
@@ -46,11 +48,8 @@ The HH Index is a separate behavioral-evidence artifact; the internal
 | `gold-short.jsonl` | 46 short (<= 10 words) answerable labels, most a short form of a `gold.jsonl` entry (#296). Feed the length-band report and the coverage calibration only |
 | `unanswerable-short.jsonl` | 23 short unanswerable labels, the same split. Calibrate `ADMISSION_COVERAGE` (`--calibrate`, policy in `src/retrieval/floor.ts`) |
 | `coverage-calibration.ts` | The coverage fit and its 4-fold held-out check, shared by `run.ts --calibrate` and the tests |
-| `corpus/named-projection.json` | The committed corpus snapshot everything reads. A controlled refresh uses `scripts/snapshot-corpus.ts --source-file ... --source-revision ...`; the default URL path is the only networked step |
+| `fixtures/pinned-skill-index.json` | The pinned index the bench reads; the calibrated floor is in `src/retrieval/floor.ts` |
 | `run.ts` | The runner: MRR, recall@5, refusal rates, paired bootstrap, floor sweep |
-| `corpus/floor.json` | The calibrated absolute floor and what separation it achieved (`scripts/calibrate-floor.ts`) |
-| `corpus/expansions.json` | Generated retrieval expansions that survived the round-trip filter |
-| `corpus/expansions.rejected.json` | The ones that did not, with the rank they reached and what outranked them |
 | `results/*.jsonl` | Per-query scores, one line per query per system |
 | `results/ledger.json` | The committed run record (SPEC §7.5) |
 

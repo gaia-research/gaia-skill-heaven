@@ -92,8 +92,10 @@ time.
   registry branches can change between reads. Public resource metadata carries
   MIME types and assistant-facing annotations; the content itself stays
   unannotated.
-- Successful `summon` results include MCP `resource_link` blocks for each
-  materialized `SKILL.md`, with source URL and content digest in the disclosure.
+- Successful `summon` results include an MCP `resource_link` block for each
+  materialized `SKILL.md` that has authoritative frontmatter and a proven reader
+  route. A skill without them gets no link. Source URL and content digest are in
+  the disclosure.
 
 ## Deferred or intentionally absent
 

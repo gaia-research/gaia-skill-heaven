@@ -6,7 +6,7 @@ description: >
   someone says: "resolve this issue", "take #N end-to-end", "work the P0 queue", "fix and
   ship this issue", "run the resolver", "close out this issue properly", or
   /gaia-issue-resolver. Works any gaia-research org repo — gaia-skill-tree, gaia-research,
-  gaia-skill-heaven — while the issue itself lives on the headquarters tracker,
+  gaia-skill-heaven — with the issue on that repo's own tracker or on
   gaia-research/gaia-skill-tree. Assumes the issue is already triaged and carries a
   P0–P4 label; if it does not, run /gaia-triage first.
 ---
@@ -60,15 +60,15 @@ does not decide what is worth resolving.
 ### Phase 1 — Intake & scope
 
 ```bash
-export GAIA_HQ=gaia-research/gaia-skill-tree
+export GAIA_HQ=gaia-research/gaia-skill-tree   # set to the repo that holds the issue
 gh issue list --repo "$GAIA_HQ" --label P0 --state open        # or --assignee @me
 gh issue view <n> --repo "$GAIA_HQ" --comments
 ```
 
-Read the **whole** thread, not the title. Note which repo the fix lands in — the issue is
-in HQ, the code may not be (see `/wayfinder` §1 for the target-repo convention). Confirm
-the issue is still real before spending a session on it; a stale issue is a `/gaia-triage`
-close, not a resolution.
+Read the **whole** thread, not the title. Note which repo the fix lands in — the code may
+not be in the repo whose tracker holds the issue (see `/wayfinder` §1 for the target-repo
+convention). Confirm the issue is still real before spending a session on it; a stale issue is a
+`/gaia-triage` close, not a resolution.
 
 ### Phase 2 — Baseline audit (read-only)
 

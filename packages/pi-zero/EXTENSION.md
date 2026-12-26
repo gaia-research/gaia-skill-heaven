@@ -1,5 +1,10 @@
 # pi-zero extension design (#31)
 
+> **Design record.** Summon by intent is no longer wired into this extension;
+> `/skill-hell <intent>` only reports that. What follows describes the original
+> design. For live summon in Pi, use the Skill Heaven plugin
+> ([README](README.md)).
+
 Evidence below is from the installed `@earendil-works/pi-coding-agent` 0.83.0 API,
 its type declarations, and its shipped extension examples. It is version-specific:
 re-check these findings when pi is upgraded.

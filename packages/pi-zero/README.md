@@ -34,7 +34,8 @@ disposable session directory.
 ### `/skill-zero`
 
 Owns only `zero · low · med`. Without a launcher manifest it gives an exact
-`pi-zero` command and says it changed nothing. Heaven is a boot-time choice.
+`pi-zero` command and says it changed nothing. The launch level is a boot-time
+choice.
 
 ### `/skill-hell`
 
@@ -56,15 +57,6 @@ and its discovery parameters as reference data) still work, since neither needs
 an engine. Neither stores routing state or claims a lane stays on. See the header comment in
 [`extension/pi-zero.ts`](extension/pi-zero.ts).
 
-Arrivals are cards, not pasted bodies — this contract is unchanged from
-before, and still applies once a harness (pi-zero today, `pi-heaven` going
-forward) actually performs a summon. The extension persists each materialized
-directory, returns its `SKILL.md` through `resources_discover`, and calls
-`ctx.reload()`, preserving sibling references and scripts. A card-only probe on
-pi with `openai-codex/gpt-5.6-luna:low` in visible pane `w8:p14` showed
-`wp16-card-probe` in the native skill list after reload, read a sibling
-reference, and returned exactly `CARD_ONLY_OK:7319`.
-
 ## Safety and evidence
 
 No user or project pi state is edited (P3).
@@ -77,5 +69,5 @@ points to the launcher without claiming a change; `/skill-hell`'s chooser and
 rung reference remain available because neither depends on posture handoff or an
 engine.
 
-See [EXTENSION.md](EXTENSION.md) for the pi 0.83.0 API findings and #31 design
+See [EXTENSION.md](EXTENSION.md) for the pi extension API findings and #31 design
 reasoning, and [PROBE.md](PROBE.md) for the posture-route evidence.

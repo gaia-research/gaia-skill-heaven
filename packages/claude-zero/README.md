@@ -1,6 +1,6 @@
 # claude-zero
 
-> **LIVE — verified from a clean install on Claude Code 2.1.288** ([`docs/RELEASE-ACCEPTANCE.md`](../../docs/RELEASE-ACCEPTANCE.md)). What each rung means in behaviour is still provisional.
+> **LIVE — checked from a clean install in a live Claude Code session** ([`docs/RELEASE-ACCEPTANCE.md`](../../docs/RELEASE-ACCEPTANCE.md)). What each rung means in behaviour is still provisional.
 
 The Claude Code door to Skill Zero under the Skill Heaven umbrella. `/skill-hell`
 (and the other four in-session commands) are supplied by the `skill-heaven`
@@ -10,7 +10,7 @@ Claude plugin at `plugins/skill-heaven` and typed with its prefix
 
 ## Install
 
-The repository's one-command installer delivers this launcher, all four sibling
+The repository's one-command installer delivers this launcher, all five sibling
 doors, and the Claude plugin (its summon engine bundled inside):
 
 **macOS / Linux (POSIX):**
@@ -58,8 +58,8 @@ and reduces **built-ins only**; MCP tools (the summon tool) are unchanged, and a
 takes built-in and `mcp__` names. `--allowedTools` is deliberately not used: it is a
 permission allow-rule, not a restriction. The selection appears in `--print`
 (`toolPolicy`, notes), the launch manifest, a pre-launch stderr line, and the statusline
-(`tools reduced (minimal)`). Evidence: `docs/evidence/tools-147/PROBE.md` (claude 2.1.318,
-real sessions).
+(`tools reduced (minimal)`). Evidence: `docs/evidence/tools-147/PROBE.md`
+(real sessions).
 
 ### Permission handling (#144)
 
@@ -108,7 +108,7 @@ configured modes that disagree, a config path that is not a directory — is a
 **launch error**, not a silent fallback into a different permission mode. An explicit `--permission-mode` is the way past it. The
 settings lookup honours `CLAUDE_CONFIG_DIR` when set, otherwise `~/.claude`, and is
 read-only either way. Behaviour is version-pinned: modes and precedence were probed
-on claude 2.1.288 (see [`PROBE.md`](PROBE.md)) and must be re-verified on upgrade.
+in a live session (see [`PROBE.md`](PROBE.md)) and must be re-verified on upgrade.
 
 The ladder is the primary interface. See
 [Core and Quirks](../../docs/CORE-AND-QUIRKS.md#1-the-ladder) for the single
@@ -125,10 +125,10 @@ file it *reads* is the Claude settings file, and only for a default permission m
 ## The summon MCP server: admitted, not ambient (#143)
 
 `product-floor` keeps `--strict-mcp-config`, and that flag is an ALLOWLIST: it
-suppresses plugin-declared MCP as thoroughly as ambient MCP. Measured on Claude
-Code 2.1.288, the pre-fix door route started **no** server — `/summon` resolved
-as a command whose tool did not exist. The fix does not relax isolation; it
-admits the door's **own** server explicitly:
+suppresses plugin-declared MCP as thoroughly as ambient MCP. Measured in a live
+Claude Code session, the pre-fix door route started **no** server — `/summon`
+resolved as a command whose tool did not exist. The fix does not relax isolation;
+it admits the door's **own** server explicitly:
 
 - the door resolves the plugin's bundled `skill-summon` declaration into one
   literal stdio server — an absolute bundle path and a concrete source, with no
@@ -136,9 +136,9 @@ admits the door's **own** server explicitly:
   external `--mcp-config` file);
 - core writes that single-server config to `$SESSION/door-mcp.json` and points
   the one existing `--mcp-config` at it, **with `--strict-mcp-config` still on**;
-- result: exactly one MCP server (`skill-summon`) and exactly one
-  `mcp__skill-summon__summon` tool, while ambient user/project MCP servers stay
-  suppressed. See [`PROBE.md`](PROBE.md) for the pinned-version receipt.
+- result: exactly one MCP server (`skill-summon`) with its two tools, `summon`
+  and `campaign`, while ambient user/project MCP servers stay suppressed. See
+  [`PROBE.md`](PROBE.md) for the pinned-version receipt.
 
 Source precedence is explicit and narrow: the `SKILL_SOURCE` environment
 override first, then the mounted plugin's own
@@ -157,12 +157,10 @@ An admitted MCP server is a control surface, not a skill: the profile manifest's
 `skillCount` and standing dose stay zero at `zero`, and standing vs invocation
 doses are still reported separately.
 
-## `/skill-zero`: the boot-time half
+## `/skill-zero`: the zero cut
 
-`/skill-zero` shows only `zero · low · med`; `med` is native and unlocked.
-Downward choices remain visibly locked by D12 and include exact relaunch
-commands. Without a launcher manifest it gives the exact `claude-zero`
-command and explicitly says it changed nothing.
+`/skill-zero` reports the zero cut (`temporary` or `all`); it changes nothing in
+the running session.
 
 ## `/skill-hell`: the explore band
 
@@ -181,10 +179,10 @@ publishes no score bands, HH scoring, or routing-eligibility contract.
 Arrivals are cards, not pasted bodies: identity, tree-published trust fields,
 paired install timing/cache state, file count, path, and inspect link. Claude
 cannot register a native skill after boot, so the card is its listing entry and
-the agent reads the materialized directory from disk. A card-only probe on
-Claude Code 2.1.224 in visible pane `w8:p13` read `SKILL.md` plus a sibling
-reference and returned exactly `CARD_ONLY_OK:7319`; the body is therefore no
-longer pasted.
+the agent reads the materialized directory from disk. A card-only probe in
+a live Claude Code session in visible pane `w8:p13` read `SKILL.md` plus a
+sibling reference and returned exactly `CARD_ONLY_OK:7319`; the body is therefore
+no longer pasted.
 
 ## Reference data, not authority (#85)
 
@@ -218,18 +216,18 @@ Concretely, in the shipped surface:
   merits, subject to the user's request and existing permissions, and never
   executable just because it was returned.
 
-Static copy coverage lives in `test/authority-regression.test.ts` and
-`test/plugin-command.test.ts`; the ladder, disclosure, and cut semantics stay in
-`test/ladder.test.ts`.
+Static copy coverage lives in the repository's root `test/` folder, in
+`authority-regression.test.ts` and `plugin-command.test.ts`; the ladder,
+disclosure, and cut semantics stay in `ladder.test.ts` there.
 
 The renderers are zero-dependency `.mjs`, because a marketplace-installed
 plugin has no adjacent `node_modules`. Ladder policy is generated from core into
-`plugin/data/ladder.json` and freshness-tested.
+`plugins/skill-heaven/data/ladder.json` and freshness-tested.
 
 ## Standing-dose disclosure
 
-The statusline and chooser read the launcher manifest. Native census coverage is
-user + project skills and explicitly excludes bundled/plugin skills. Session
+The statusline and the ladder commands read the launcher manifest. Native census
+coverage is user + project skills and explicitly excludes bundled/plugin skills. Session
 scope explicitly discloses the bundled `doctor` residual. Standing and
 invocation doses remain separate.
 
@@ -255,10 +253,11 @@ arrival. Plain text is used when `NO_COLOR` is set. When the terminal width
 
 ## Boundaries
 
-- Heaven: `zero|low|med`, boot-time launcher choices.
+- Skill Heaven: `low|med`, converge, `/skill-heaven:skill-heaven`. The
+  launcher's boot levels are `zero|low|med`.
 - Hell: `high|xhigh|max`, `high` is the default. `ultra` is the crown rung,
   reached with `/skill-heaven:skill-ultra`. Nothing on the line refuses (N13).
-- The plugin's MCP exposes exactly one tool, `summon`.
+- The plugin's MCP exposes two tools, `summon` and `campaign`.
 - Hell/Heaven scoring, routing eligibility, and content-hash admission or
   verification are not shipped. What ships is the *reference* to them: parameters
   and metadata, evaluated per use.

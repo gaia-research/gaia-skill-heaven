@@ -14,21 +14,21 @@ Ordinary tool results never open a pane or register a widget.
 `/heaven dismiss` clears the notice. Only an explicitly requested band is drawn,
 and its contents read current state rather than retaining a stale draft.
 
-Pi 1.1.0 native observations: active loaded summon schema has optional boolean
+Native Pi observations: active loaded summon schema has optional boolean
 preview; policy-hook denial blocked a preview; approved preview yielded one
 candidate and zero materializations; real materialization/body read followed.
 A 20-row terminal showed a six-row default pane and pageable inspected details;
 Escape/q restored the editor. Complete-read credit requires the pinned builtin's
 current public provenance; historical reads lack execution-time provenance and
 restore as unknown. Slices/truncation, shadowed tools and exact namespaced rung
-matching have deterministic tests. A refreshed 1.1.0 native session credited the
+matching have deterministic tests. A refreshed native session credited the
 complete builtin result using those exact public checks; Zero/Heaven/Hell/Ultra
 aliases loaded the package-owned runtime resources. New-session counts reset,
 and after console-only removal Core still returned a preview candidate with no
 console extension or owned status present. Selected-package cleanup completed.
 Remaining native cells are tracked separately, never promoted from test snapshots.
 See the [acceptance checkpoint](../../docs/evidence/core-full-196/acceptance.md)
-for exact proof classes and still-pending browser/six-host runtime gates.
+for exact proof classes and their limits.
 
 See [shared controls/evidence](../../packages/console/README.md) and
 [Core adapter historical probe](../skill-heaven/dev.skill-heaven.pi/PROBE.md).

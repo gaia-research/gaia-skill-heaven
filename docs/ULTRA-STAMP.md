@@ -82,12 +82,14 @@ This repo does not read or modify those repos; the contract above is the boundar
 
 ## Evidence level and M0
 
-Parser behaviour is verified against **synthetic fixtures only**
+The first version's parser behaviour was checked against **synthetic fixtures only**
 (`packages/core/test/fixtures/ultra-stamp/`). The transcript field names it reads
 (`attachment.type == "skill_listing"`, `Skill` `tool_use.input.skill`, `tool_result`
-with `tool_use_id`, `isMeta` body injection, `compact_boundary`) are written from
-knowledge of the format, not re-probed against a pinned Claude Code build in this
-change, so format drift degrades to `unknown`/`false` rather than being detected.
+with `tool_use_id`, `isMeta` body injection, `compact_boundary`) were written from
+knowledge of the format, not probed against a pinned Claude Code build in that
+change. Format drift degrades to `unknown`/`false` rather than being detected. The
+probes below have checked some of these shapes since.
+
 **Partial re-probe, Claude Code 2.1.318 (2026-11-06).** The `skill_listing` attachment
 was checked against a real local 2.1.318 session log. Only field names and shapes were
 inspected and nothing from it was committed. That log carries a structured
@@ -177,6 +179,6 @@ either direction (tested). Those still come from evidence only.
 - The runner is an injected function (`AdvisoryRunner`), so tests run offline with a fake. The one built-in, `claudeHaikuRunner`, spawns `claude -p --model haiku --output-format json --tools "" --disable-slash-commands --strict-mcp-config --mcp-config '{"mcpServers":{}}' --no-session-persistence --max-turns 1 --system-prompt <classifier>` with the prompt on stdin, in a mkdtemp `HOME`/`CLAUDE_CONFIG_DIR` that is removed afterwards. `--tools ""` removes built-ins only and leaves MCP, hence the explicit empty MCP config (docs/evidence/tools-147/PROBE.md, A1/A2).
 - Usage from the JSON result is printed to stderr as model-reported and not a cost basis (`skill-cost` is).
 
-Real run (Claude Code 2.1.318, synthetic fixture `true-invocation.jsonl`, 154-char excerpt): status `ok`,
+Real run (synthetic fixture `true-invocation.jsonl`, 154-char excerpt): status `ok`,
 judgement `unknown`, confidence `low`, reason `insufficient-excerpt`; the stamp's `materially_used` stayed
 `true` (medium) and `verified_outcome` `unknown`, both from evidence. Usage: 2 input, 1706 cache-creation, 0 cache-read, 35 output tokens. The output validates.
