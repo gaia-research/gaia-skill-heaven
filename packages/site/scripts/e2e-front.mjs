@@ -252,8 +252,8 @@ const groups = {
     gone = false
     await w.page.evaluate(() => (location.hash = '#/landing'))
     await w.page.getByRole('button', { name: 'Load it again' }).click()
-    await w.page.waitForSelector('.lp')
-    ok('loading again brings it', true)
+    await w.page.waitForSelector('.how-run')
+    ok('loading again brings it', (await w.page.evaluate(() => location.hash)) === '#/how')
     await w.close()
   },
 
@@ -503,9 +503,9 @@ const groups = {
     await link.focus()
     const filmed = heavy(v.asked).length
     await v.page.keyboard.press('Enter')
-    ok('the type leaves and the picture parts first', (await v.page.locator('.fall[data-leaving]').count()) === 1 || (await v.page.locator('.lp').count()) === 1)
-    await v.page.waitForSelector('.lp')
-    ok('leads to the document at the chosen state', (await v.page.locator('.lp').getAttribute('data-lucy')) === 'hell')
+    ok('the type leaves and the picture parts first', (await v.page.locator('.fall[data-leaving]').count()) === 1 || (await v.page.locator('.modes').count()) === 1)
+    await v.page.waitForSelector('.modes')
+    ok('leads to the chosen mode, at its example', (await v.page.locator('.modes__win').getAttribute('data-world')) === 'hell' && (await v.page.evaluate(() => location.hash)) === '#/modes?m=hell&at=run', await v.page.evaluate(() => location.hash))
     await v.page.waitForTimeout(1500)
     ok('with no second loading screen and no second character file', (await v.page.locator('.ent, .entrance, .gate').count()) === 0 && heavy(v.asked).length === filmed, heavy(v.asked).slice(filmed))
     const before = v.asked.length
@@ -513,8 +513,8 @@ const groups = {
     await v.until({ phase: 'open', world: 'hell', rung: 'high' })
     ok('going back opens at once, without a loading screen, on the state the visitor chose', (await v.page.locator('.gate').count()) === 0)
     await v.page.waitForTimeout(1500)
-    // the logo and the pieces of the painted sword are ordinary images and come out of the browser's own cache
-    const twice = v.asked.slice(before).filter((u) => /\.(webp|fpk|json)(\?|$)/.test(u) && !/skill-heaven-mark|(blade|hilt|lacquer|mouth)-/.test(u) && v.asked.indexOf(u) < before)
+    // the logo, the harness marks and the pieces of the painted sword are ordinary images and come out of the browser's own cache
+    const twice = v.asked.slice(before).filter((u) => /\.(webp|fpk|json)(\?|$)/.test(u) && !/skill-heaven-mark|\/hermes-|(blade|hilt|lacquer|mouth)-/.test(u) && v.asked.indexOf(u) < before)
     ok('and nothing is downloaded a second time', twice.length === 0, twice)
     await v.page.evaluate(() => (location.hash = '#/start'))
     await v.page.waitForSelector('.fall', { state: 'detached' })
@@ -522,9 +522,9 @@ const groups = {
     await v.until({ phase: 'open' })
     await v.page.locator('.bar__doc').focus()
     await v.page.keyboard.press('Enter')
-    await v.page.evaluate(() => (location.hash = '#/live'))
+    await v.page.evaluate(() => (location.hash = '#/commands'))
     await v.page.waitForTimeout(1600)
-    ok('whoever leaves another way in the meantime is not fetched back', (await v.page.evaluate(() => location.hash)) === '#/live', await v.page.evaluate(() => location.hash))
+    ok('whoever leaves another way in the meantime is not fetched back', (await v.page.evaluate(() => location.hash)) === '#/commands', await v.page.evaluate(() => location.hash))
     await v.close()
   },
 
