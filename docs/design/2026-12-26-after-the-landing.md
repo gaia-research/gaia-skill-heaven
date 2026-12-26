@@ -9,7 +9,7 @@ front page is approved, and only version numbers changed on it. The rules this l
 
 **One question per page, and the short answer first.** The old site had five pages behind
 the front page. They opened with 7,009 words between them, and four of the five printed an
-install command. The new one has seven pages and opens with 2,208 words. Each page answers
+install command. The new one has seven pages and opens with 2,213 words. Each page answers
 one question, says the answer in its first lines, and keeps the detail one press below, in
 rows that already show their short answer.
 
@@ -40,6 +40,39 @@ The same day, after the first version of this candidate.
 - **The site follows the product.** Where the engineering is behind it, there is an issue, and
   `/tested` says what nobody has shown. The other pages no longer describe the product by what a
   test has or hasn't covered. One exception stays beside its command: where a plan can't run.
+
+## What the founder's second reading changed
+
+The three questions of the review page were answered the same day. Word for word:
+
+| Question | Answer |
+|---|---|
+| The design | **Not this direction.** "/skill-heaven:summon is technically correct, but most harnesses can autocomplete. The product is /summon, /skill-heaven, /skill-hell, and /skill-ultra. Dollar sign equivalent as well will autofill. So keep it tight, dont overcomplicate. the prefix is simply the name of the plugin skill-heaven. I also need a stylized footer like before. The stylized prismatic look, where did it go? I feel like content wise this is correct but design wise, which is the main thing, we lost a lot. Ill accept a minor tradeoff." |
+| The front page's words | **Yes, prepare it**: a draft pull request of its own, with exactly the words shown (#451) |
+| The first install route | **Keep the one command first**, with `--register` |
+
+So the pages, their order and their words stayed, and everything they look like was made again.
+
+- **She is on every page.** Each opens on her stage, shot from another side, and her blade cuts the
+  picture into the document. The founder chose this direction in November (*Prism Stage*,
+  `docs/design/landing-refractions/DESIGN-BRIEF.md`); the first version had dropped it for a plain
+  bench under the poster.
+- **The pictures are photographs of the approved scene.** `scripts/shoot.mjs` loads the front page's
+  own stage, points the camera where `src/site/shots.ts` says, and keeps what is on the canvas: ten
+  openings in two shapes, her face in four states, and smaller copies of the approved loose glass.
+  Nothing was drawn or generated.
+- **The light means something.** A session is a beam, and a skill is the crystal it passes through.
+  Heaven's rays close in, Hell's go wide, and Ultra's plan does both in one line. The document is
+  panes and slabs cut from the same glass, cut differently in each world.
+- **`/modes` stands in the world of the mode**, all of it: bar, page and foot.
+- **The foot is back**: the columns, a band of split light, and the name of the house over the outline
+  of the other one.
+- **Commands are short**: `/summon`, or `$summon`. The full name is said once, on `/commands`, where a
+  command isn't found. Codex, Hermes and Antigravity know a *pasted* command only by its full name,
+  so there the copy button hands that over.
+
+The price: a page is heavier than in the first version (see In numbers), and a little longer.
+`/console/states`, the reviewers' sheet, was left as it was.
 
 ## Sitemap
 
@@ -96,7 +129,7 @@ map).
 | Headline "Summon with Core. Inspect with Console." | Rewrite | Three undefined words in the first line. Now: "A skill for this session. Not the next one." |
 | Clean-slate animation | Remove | Six invented skill names, and token figures without date or version |
 | Standing dose panel | Move | One row on `/tested`, with its date and which figure has no record |
-| Her art | Keep | The approved paintings, on `/how`, `/modes` and `/gaia` only |
+| Her art | Keep | The approved paintings, on every page |
 | 01 Install | Merge | `/start` owns the steps |
 | Optional launchers | Move | One row on `/start`. It now says that the installer also adds the plugin to Claude Code |
 | "Load into your harness" | Remove | The third copy of the install route, with the launchers' uninstall path under the plugin |
@@ -104,7 +137,8 @@ map).
 | 03 Session-only, with a skill toggle | Shorten | "Does it change my repository?" on `/how`. The toggle dropped loaded skills mid-session, which nothing can do |
 | 04 Zero, Heaven, Hell, Ultra and the line | Merge | `/modes`, together with `/instrument` |
 | 05 Three names, one Gaia | Shorten | `/gaia`, and two links in the foot |
-| Closing art, footer | Remove, shorten | Decoration; and a status string that tied the wrong version to the test |
+| Closing art | Remove | Decoration |
+| Footer | Keep | Shortened to a list in the first version, and restored in the second. Its status line tied the wrong version to the test, and now reads the version from the manifest |
 
 ### `/instrument`, 170 words
 
@@ -167,7 +201,6 @@ stranger's skill is safe (`/how`).
 | "The one governed record shipped" | 21 of 22 carry claims. One is backed by a benchmark, and it is inconclusive | `plugins/skill-heaven/data/arbor/` |
 | 354 skills, built 2026-09-07 | 400, built 2026-10-30 | `plugins/skill-heaven/data/skill-index.json` |
 | The launcher installer "never touches your harness configs" | It also installs the plugin into Claude Code, if that is there | `install.sh` |
-| `/summon` as the command in Claude Code | `/skill-heaven:summon` | `plugins/skill-heaven/PROBE.md` |
 | −28.9% as a present benefit | Measured once in July, before the summon server was part of a clean start. The ordinary start it is compared with has no saved record | gaia-research claim index, C3 |
 
 Kept word for word in meaning, and beside the claim it belongs to: what each step changes is
@@ -201,27 +234,35 @@ Measured on the built site, as a page opens, before anything is unfolded.
 
 | Now | Words | With every row open | Height, desktop / phone | A phone downloads |
 |---|---|---|---|---|
-| `/how` | 392 | 979 | 3,460 / 4,289 px | 1,253 KB |
-| `/modes` | 510 | 1,358 | 2,763 / 4,220 px | 781 KB |
-| `/start` | 146 | 330 | 1,660 / 2,086 px | 421 KB |
-| `/commands` | 229 | 691 | 2,342 / 2,975 px | 442 KB |
-| `/tested` | 509 | 1,957 | 2,988 / 4,135 px | 391 KB |
-| `/console` | 285 | 453 | 1,874 / 2,626 px | 438 KB |
-| `/gaia` | 137 | 147 | 1,597 / 2,118 px | 536 KB |
+| `/how` | 392 | 979 | 4,172 / 4,975 px | 1,070 KB |
+| `/modes` | 502 | 1,361 | 3,418 / 4,617 px | 777 KB |
+| `/start` | 146 | 330 | 2,251 / 2,637 px | 603 KB |
+| `/commands` | 224 | 686 | 3,032 / 3,484 px | 686 KB |
+| `/tested` | 509 | 1,954 | 3,908 / 5,081 px | 662 KB |
+| `/console` | 285 | 453 | 2,922 / 3,372 px | 585 KB |
+| `/gaia` | 155 | 165 | 3,323 / 3,452 px | 806 KB |
 
-Together 7,009 words before and 2,208 now, or 5,915 with every row open, of which one live session
+Together 7,009 words before and 2,213 now, or 5,928 with every row open, of which one live session
 word for word is about 800. The reviewers' sheet, `/console/states`, still holds 3,358 words and is
 linked from `/console` only. The script every page
 loads first went from 360 to 191 KB, and its styles from 52 to 6 KB.
+
+**What the look costs**, against the first version, which opened with 2,208 words: pages are 590 to
+1,050 px longer on a desktop and 400 to 950 px on a phone, for the opening picture and the foot. On
+`/gaia` it is 1,730 and 1,330 px, for the portraits and the doors as well. A phone downloads 150 to
+270 KB more on five pages, the same on `/modes`, and 180 KB less on `/how`, where the pictures are cut
+to size now.
 
 ## Decisions
 
 | Decision | Because | The price |
 |---|---|---|
-| Old addresses lead on instead of staying | the front page opens three of them by name, and people keep links | the front page still says "The document" and "Instrument" for pages with other names |
+| Old addresses lead on instead of staying | the front page opens three of them by name, and people keep links | until #451 the front page says "The document" and "Instrument" for pages with other names |
 | Demonstrations are recordings: of the shipped engine (`scripts/capture-runs.mjs`), and for Heaven and Hell of live sessions | a scripted demo is how the old one drifted into fiction | we typed the person's side of both sessions, and wrote Ultra's goal and phases. The page says so |
 | Versions come from files that tools write | typed ones were wrong within a release | the full check has to run with `--record` after a release, or the pages say that it hasn't |
 | One command with `--register` for every agent but Claude Code | it is one step instead of up to four, and the uninstaller can then take back what it added | it edits the agent's plugin list, which the plain installer leaves to the person. By hand is one row below |
+| Pages print the short command | it is the product's name, and agents complete it while somebody types | a pasted short command isn't known everywhere, so on three agents the copy button gives more than it shows |
+| The opening pictures are kept files, not the live stage | the live one loads 1.9 MB of parts and draws all the time; it belongs to the front page | they don't move. To change one, change its line in `src/site/shots.ts` and shoot again |
 | No agent is preselected, and the choice is not stored | the site cannot know, and does not need to remember | one more press |
 | The manga and the wiki are plain text without an address | both have a release gate of their own. A build opens a door only when it is given the address | nothing to press yet |
 | The site keeps positions itself | shorter pages cut off the browser's own way back | one small module to look after (`src/site/arrival.ts`) |
@@ -230,45 +271,47 @@ loads first went from 360 to 191 KB, and its styles from 52 to 6 KB.
 
 ## Open, for the founder
 
-1. **The design**: approve, approve with changes, or not this direction.
-2. **The front page's words.** It is protected, so these stand: Heaven as "Fewer skills, chosen
-   tightly … The agent may suggest skills; you choose whether to summon one", which is the frame
-   corrected everywhere else; "Provisioned · supervised run to come" (the run passed); "The only
-   writes … died when the process exited"; "The document" and "Instrument" for pages with other
-   names; "full agentic autonomy"; and −28.9%.
-3. **The main install route**: `--register` first, as built, or the portable steps first.
+1. **The design**, second version: approve, approve with changes, or not this direction.
+2. **The front page's words** (#451): approve what the pictures show, or say what to change. It is best
+   merged after this one.
 
 ## What was verified
 
-On the build of `de7f7c1`, in one Linux container. The browser is headless Chromium with a
-software renderer: emulation, not a device.
+On the build of `60988d5`, in one Linux container. The browser is headless Chromium with a
+software renderer: emulation, not a device. Everything was run again for the second version.
 
 | Check | Result |
 |---|---|
 | The front page against `main`: 22 frames across its scenes and states, on a desktop and a phone | three lines of text differ, and nothing else. The version in two places, and the tested version that no longer shows. With the old text put back, all 22 frames are identical pixel for pixel, with the same links and height |
 | `packages/site/src/front/` | not one byte changed. The two values come from `release.ts` and `product.ts` |
 | The front page after a visit to every new page | 350,750 computed styles compared, no difference |
+| The new pages after a visit to the front page | every computed style of everything that can be shown is the same as on a direct visit |
 | The front page's own browser suite, 22 groups | 126 of 126 |
 | The previous poster's suite, at normal and high density | 70 of 70 |
-| The new pages in a browser, 18 groups: every page, every old address, copying, keyboard and focus, the tooltips, Back and Forward, each agent, Windows and macOS, less motion, nine widths from 320 to 1,920 px | 303 of 303 |
-| Accessibility rules (axe: WCAG 2.2 A and AA, best practice) on every page at 1,440 and 390 px, with every row closed, with every row open, and with a tooltip open | no violations. 92 of those 303 |
-| Unit tests of the whole repository | 3,180 passed, 29 skipped, 1 failed. The same one fails on untouched `main` here: an installer test finds no `rm` in the path it builds in this container |
+| The new pages in a browser, 18 groups: every page, every old address, copying, keyboard and focus, the tooltips, Back and Forward, each agent, Windows and macOS, less motion, nine widths from 320 to 1,920 px | 312 of 312 |
+| Accessibility rules (axe: WCAG 2.2 A and AA, best practice) on every page at 1,440 and 390 px, with every row closed, with every row open, and with a tooltip open | no violations. 92 of those 312 |
+| Unit tests of the whole repository | 3,189 passed, 29 skipped, 1 failed. The same one fails on untouched `main` here: an installer test finds no `rm` in the path it builds in this container |
 | Type checks and production build | pass |
 | Design detector (Impeccable) on the changed pages | no findings |
-| Together with the documentation branch (#431) | merges without a conflict, and its document check passes on both |
+| Together with the front page's copy fix (#451), and with the documentation branch (#431) | each merges without a conflict. With #451 the site's unit tests, types and build pass too |
 
 **Not checked:** a real phone, a screen reader, Safari and Firefox. No real visitor has used it.
 The line that clears temporary files was run on Linux and not on Windows.
 
-The first complete run of the front page's suite had to be thrown away. A preview server left
-over from an earlier run still answered on its ports, so it had tested the old site. The checks
-now refuse a port that is taken (`packages/site/scripts/serve.mjs`), and the numbers above are
-from runs after that.
+Three things the checks turned up on the way. A run of the front page's suite had to be thrown away,
+because a preview server left over from an earlier run still answered on its ports; the checks refuse a
+port that is taken now (`packages/site/scripts/serve.mjs`). "Back returns to the spot" wanted a number
+where a font that arrives late moves the text by 17 px; it measures what stands on the screen now. And
+the pixel comparison after the front page failed on one piece of glass, which the browser scales up to 16
+of 255 shades differently from one visit to the next, also between visits that never saw the front page;
+styles are compared exactly now, and pixels within a hair.
 
 ## Carrying on
 
 - Branch `dev/brave-gauss-i8k2e6`. Pages in `packages/site/src/pages` and
   `src/surfaces/{Start,Console}.tsx`; what they share in `src/site`.
+- To change an opening picture: `src/site/shots.ts`, then
+  `ONLY=how node packages/site/scripts/shoot.mjs`.
 - After a release: `node scripts/release-acceptance.mjs --release --record`, with a signed-in
   Claude Code, and `node packages/site/scripts/capture-runs.mjs`. Nothing is typed. Until the
   first has run, the pages say that the newest version has not been checked in full.
