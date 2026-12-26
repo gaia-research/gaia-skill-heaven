@@ -1,19 +1,19 @@
 # DESIGN.md — the Skill Heaven site
 
 Written from the built world, not ahead of it. The front page has a visual
-system of its own. The pages behind it are one family that stands on a fifth
-ground and borrows the front page's four worlds:
+system of its own. The pages behind it are one family: each opens on her stage,
+shot from another side, and goes on in a document cut from the same glass.
 
 | Route | Question it answers | Register |
 |---|---|---|
 | `/` | What is this? | **the front page**: one fall through the seven readings; her painting, one quick cut, an operable cover, then six scenes down to the door |
-| `/how` | How does it work? | scene: her, one recorded summon, the doubts |
-| `/modes` | Narrow it down, or go wide? | scene: four answers to that as tabs, one window into that mode's world, the line, what really happened |
-| `/start` | How do I install it? | bench: your agent on the left, its steps on the right |
-| `/commands` | What do I type? | bench: a list to come back to |
-| `/tested` | How do you know? | bench: the full check and what it leaves out, what nobody has shown, agent by agent |
-| `/console` | Do I want the console? | bench: the answer first, one labelled example |
-| `/gaia` | Who is she, and what else is there? | scene: her, two rooms of stories, two of work |
+| `/how` | How does it work? | SUMMON: a crystal over her open hand, then one recorded summon as a beam of light, the doubts, four panes |
+| `/modes` | Narrow it down, or go wide? | ZERO, CONVERGE, EXPLORE, ULTRA: the whole page stands in the world of the mode; four panes to choose from, the line, what really happened |
+| `/start` | How do I install it? | a door that stands open a crack: your agent, its steps, and the first command in one view |
+| `/commands` | What do I type? | a slash as tall as the window, her blade across it, and the commands on the glass of their modes |
+| `/tested` | How do you know? | TESTED: a crystal held up to the light; lit glass for what was checked, empty frames for what nobody has shown |
+| `/console` | Do I want the console? | her eyes: she looks back; the answer first, one labelled example |
+| `/gaia` | Who is she, and what else is there? | LUCY: a portrait, the same face in four states, two closed doors, one light with three names |
 | `/console/states` | (for reviewers) | specimen sheet: every console state, from fixtures, labelled |
 
 `/landing`, `/live` and `/instrument` were pages once. They lead to the page that
@@ -195,57 +195,107 @@ The bar has no ground of its own until type runs under it.
 ## The pages behind the front page
 
 `src/site/` is what they share, `src/pages/` and `src/surfaces/{Start,Console}.tsx`
-are the pages. Everything is scoped under `.sx`.
+are the pages. Everything is scoped under `.sx`, and no class shares its name with one
+of the front page's (a test says so): that stylesheet stays loaded.
 
-**The idea.** The front page is the poster; these pages are the bench it hangs over.
-Each one answers one question, says the answer in its first line, and lets a reader
-open more. Nothing a reader needs is behind a closed row, and nothing behind one is
-news: a closed row already shows its short answer.
+**The idea.** She never leaves. That is *Prism Stage*, the direction the founder chose on
+2026-11-18 (`docs/design/landing-refractions/DESIGN-BRIEF.md`). Every page opens on her
+stage in a shot of its own, her blade cuts the picture into the document, and the document
+is made of the same glass. The first version of these pages was a plain bench
+under the poster; the founder sent it back on 2026-12-26: "design wise, which is the main
+thing, we lost a lot".
+
+What the words do has not changed. A page answers one question, says the answer in its
+first line, and lets a reader open more. Nothing a reader needs is behind a closed row, and
+nothing behind one is news: a closed row already shows its short answer.
+
+### The stage
+
+`Scene` (`site/Scene.tsx`): a picture from edge to edge under a bar without a ground of its
+own, what the page says first on top of it, and a slanted **cut** into the document with a
+line of split light along it. The cut always rises to the right, like the slash.
+
+- The pictures are **shot, not drawn**. `site/shots.ts` says where the camera stands, which
+  state she is in and which word is behind her; `node scripts/shoot.mjs` loads the front page's
+  own stage, lets it come to rest and keeps what is on the canvas. Two shapes, wide and tall.
+  To change a picture, change its line and shoot again. Never edit a file in `assets/shots`.
+- The word behind her is the page's verb or name, in Anton, whole and never cropped. Zero's
+  door, the slash and her eyes need none.
+- The side that carries type keeps its ground. Her face is never covered: the panes on
+  `/modes` stop before it at every width.
+- **Loose glass** hangs on the cut, nearer than she is, and drifts a little as the page
+  moves. Heaven's shards are the approved ones. Hell borrows them, turned over. Ultra has its
+  own. **Zero has none**, and no prism either.
+- On a phone she comes first, and her ground rises under the type. Where a visitor came for a
+  task (Install, Commands) the picture is short.
+
+### The light means something
+
+A session is a beam of light, and a skill is the crystal it passes through (`site/Light.tsx`).
+Split light is never decoration on its own:
+
+| Where | What the light does |
+|---|---|
+| `/how`, beside the recorded summon | white, until the skill arrives; six colours while it is there; white again after |
+| Zero | one line, left alone |
+| Heaven | six rays close in. Beside the recorded talk they don't quite meet, because the talk doesn't end |
+| Hell | one ray goes in, six come out |
+| Ultra | both. The plan's three parts share one beam, turned by the step each part names |
+| `/gaia`, the work | one beam, a prism, three names |
+
+The six hues run at half chroma in the document and brighter on her stage, as hard stripes:
+along an edge, a rule or a ray. Never a gradient behind type, and never the colour of type.
+
+### The glass
+
+Three cuts of one material, all in `site/site.css`:
+
+- a **pane** (`.pane`): struck at its top left corner, where the light goes in, and no top edge
+  is level. `data-unlit` keeps the light out: what was not checked, what is not in hand.
+- a **slab** (`.sx-more`, `.slat`): one row of a stack, slanted at its right end. The one in hand
+  takes the light.
+- a **plate** (`.sx-plate`): the one filled action, slanted at 13px, as on the front page.
+
+The world a page or a pane is in cuts its glass: plain in Zero, ordered in Heaven, broken in
+Hell (a notch in the right edge), crowned in Ultra. Frames without glass in them mean that
+nobody has shown it (`/tested`). Nothing is rounded.
 
 ### The ground and the four worlds
 
 Six colours make a world, the same six as on the front page: `--ground --ink --ink-2
---hair --veil --accent`. The document stands on washed charcoal `#1b1a1c` with bone
-ink `#eeebe6`, never on black, so it reads as print. Zero, Heaven, Hell and Ultra
-appear only as **windows**: a tab, a pane, or a picture with her in it. A test keeps
-the four equal in `site/site.css` and `front/front.css`.
+--hair --veil --accent`. A test keeps the four equal in `site/site.css` and
+`front/front.css`. The document stands on washed charcoal `#1b1a1c` with bone ink
+`#eeebe6`, never on black, so it reads as print against her stage. On `/modes` the whole
+page, bar and foot included, stands in the world of the mode.
 
-Three more colours have one job each and always stand beside their word: `--pit` is the
-ground of everything a machine printed, `--ok` (mint) says checked, `--open` (amber)
-says not proven or not real. No page uses a colour for decoration.
+`--ok` (mint) says checked and `--open` (amber) says not proven or not real, always beside
+their word. `--pit` is the ground of what a program printed, where that is not a pane.
 
 ### Type
 
 Archivo, wide for headings (`wdth 114 / wght 780` for a page's one `h1`, `111 / 740`
-for `h2`), plain for text at 17px. A heading of two sentences breaks between them. Mono
+for `h2`), plain for text at 17px. A heading of two sentences breaks between them. A section's
+heading has the light coming in from the edge of the window up to its first letter. Mono
 is for what somebody types or a program printed, and for nothing else: no mono labels,
-no small capitals, no section numbers, no word above a heading. Anton stays the front
-page's; behind it, it appears once, as the mode's name in its window. That word stays
-clear of the command beside it.
-
-### Shapes
-
-One blade cut everything. The filled action (`.sx-plate`) and the chosen row on
-`/start` are slanted at 13px, a window loses its lower right corner at the same angle,
-and nothing is rounded. The **diamond** marks where you are: in the bar, on the line,
-on the chosen agent. The **lit line** on `/how`, between the notes and the output, is a
-skill that is in the session: it is lit exactly as long as the skill is there.
-
-A page has one axis. What somebody asks stands at the left edge; everything that answers
-starts at the same line, 5/12 across (`--axis`). `/start` and `/how` have their own two
-columns, because there the left side is chosen from or read along.
+no small capitals, no section numbers, no word above a heading. Anton is on her stage and in
+the foot.
 
 ### What repeats
 
 - **The frame** (`Shell`): the bar in the front page's own measures, four pages and one
-  filled action; a foot that lists everything once. On a phone the menu is a table of
-  contents with a line about each page, Lucy's and the console's too, not a row of words.
-- **Rows** (`More`): question, short answer, a chevron. One open at a time per page.
+  filled action. On a phone the menu is a table of contents with a line about each page,
+  Lucy's and the console's too, not a row of words.
+- **The foot** (`Foot`): every page once, a band of split light, and the name of the house set
+  over the outline of the other one. On `/modes` the mode in hand stands on top. The brief of
+  November already called the foot non-negotiable, and when these pages first came without one
+  the founder asked for it back: "I also need a stylized footer like before".
+- **A row** (`More`): question, short answer, a chevron. One open at a time per page.
   Never a row inside a row. The chevron has no stem: the front page's stemmed arrow means
   "fall".
-- **A command** (`Cmd`): what to type, and a button that takes it. What is the
-  visitor's own to fill in is shown dimmer and is not copied. If copying is not
-  allowed, the text is selected and the page says why.
+- **A command** (`Cmd`): what to type, and a button that takes it. The short name, always:
+  `/summon`, `$summon` (`site/spell.ts`). On the agents that know a pasted command only by its
+  full name, the button hands that over. What is the visitor's own to fill in is shown dimmer
+  and is not copied. If copying is not allowed, the text is selected and the page says why.
 - **A choice of two** (`Switch`), and **the choice of agent** (`HarnessPick`,
   `Spelled`). Chosen once, it holds for the visit, in the address and in memory.
   Nothing about it is stored.
@@ -256,23 +306,18 @@ columns, because there the left side is chosen from or read along.
   answers open that were open. The site keeps this itself, in the tab, under a mark of each
   history entry. A link and a typed address open at the top. The front page is asked
   nothing: it opens where it wants to.
-
-### Pictures
-
-Her approved v6 paintings, the ones the front page already brought along, on `/how`,
-`/modes` and `/gaia` only. She is placed, faded into the ground and never covered by
-text. Hell is delivered as a negative and is turned over with `filter: invert(1)`, as
-the front page's still does. The other pages are typographic on purpose.
+- The **diamond** marks where you are: in the bar and on the line.
 
 ### Motion
 
-One cut: choosing a mode passes a slanted edge over the window in 340ms, with the old
-world still underneath. Rows turn their arrow, a window lifts its picture a little under
-the pointer. With less motion asked for, everything is simply there.
+She cuts the page once as it opens. A change of mode is a cut too: the new picture opens along
+the blade in 420ms, with the old one still underneath. The light beside the summon goes down as
+fast as the reader does, where the browser can tie the two. With less motion asked for,
+everything is simply there.
 
 ### Limits
 
-- A page as opened: about three screens on a desktop, five on a phone, one thing to
+- A page as opened: about three screens on a desktop, six on a phone, one thing to
   decide first. How it works is the longest of them, and Install the shortest.
 - One fact has one page. Others link to it.
 - Demonstrations come from `src/data/runs.json`, recorded from the shipped engine by
@@ -287,9 +332,13 @@ the pointer. With less motion asked for, everything is simply there.
 
 ### Do not
 
-- let a style reach outside `.sx`: a sheet that a page brought along is still loaded
-  when the visitor returns to the front page
+- let a style reach outside `.sx`, or name a class the front page has: a sheet that a page
+  brought along is still loaded when the visitor returns there, and the other way round
+- mirror, recolour or redraw her, or generate a picture for a page: aim the camera instead
+- print the full name of a command (`/skill-heaven:summon`). It is said once, on `/commands`,
+  where a command isn't found
 - type a command into a page: it comes from the compat table
+- light a pane that has nothing to say, or run a coloured stripe down the side of a box
 - show which version of an agent was tested, or type any version at all
 - frame the modes as "who picks the skill" (PRODUCT.md, The frame)
 - add a page for something that is a row, or a row for something that is a sentence

@@ -295,6 +295,13 @@ said 0.1.14 while 0.1.16 shipped.
 - The Claude Code plugin is **`skill-heaven@gaia-skill-heaven`**. The earlier
   `claude-zero@gaia-skill-heaven` id is retired (a `renames` entry in
   `marketplace.json` migrates existing installs).
+- **The commands are `/summon`, `/skill-heaven`, `/skill-hell` and `/skill-ultra`**, or the same
+  with a dollar sign where an agent wants one (founder, 2026-12-26: "keep it tight, dont
+  overcomplicate"). The prefix in `/skill-heaven:summon` is the plugin's name, and agents fill it
+  in while somebody types. Pages print the short name. The full one is said once, on `/commands`,
+  where a command isn't found. Codex, Hermes and Antigravity know a *pasted* command only by its
+  full name, so there the copy button hands that over (`src/site/spell.ts`). `/skill-zero` is the
+  way back to nothing automatic.
 - Launcher door names end in `-zero`: `claude-zero`, `pi-zero`, `codex-zero`,
   `hermes-zero`, `grok-zero`, `agy-zero`. The old `*-heaven` door names are retired.
 - Persona/figure: **the line's own persona** — official first name `Lucia`,
@@ -347,7 +354,9 @@ said 0.1.14 while 0.1.16 shipped.
   `skill-zero` is not on npm (404); `skill-hell` and `@gaia-research/mcp` are
   **deprecated** on npm — the summon engine now ships bundled inside the
   plugin. The `*-zero` doors are not on npm by design.
-- Approved character art in use: the v6 paintings under `src/front/pack-v6/`. Also
+- Approved character art in use: the v6 paintings under `src/front/pack-v6/`. The pictures the
+  other pages open with (`src/assets/shots/`) are those paintings on the front page's own stage,
+  photographed from other sides by `scripts/shoot.mjs`. Nothing was drawn or generated for them. Also
   approved: `src/assets/lucy/v4-approved/set-{a,b,c}/` (three parallel sets, do not
   collapse to one) and the katana pack `src/assets/lucy/frontpage/katana-authority-v2/`.
 - No customer testimonials, logos, press, or user counts exist. Do not fabricate
