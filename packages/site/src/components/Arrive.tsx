@@ -32,11 +32,16 @@ function afresh(why: unknown): Promise<never> {
   return Promise.reject(why)
 }
 
-export class Arrive extends Component<{ children: ReactNode }, { failed: boolean }> {
-  state = { failed: false }
+export class Arrive extends Component<{ at?: string; children: ReactNode }, { failed: boolean; at?: string }> {
+  state = { failed: false, at: this.props.at }
 
   static getDerivedStateFromError() {
     return { failed: true }
+  }
+
+  /** A page that did not arrive says nothing about the next one. */
+  static getDerivedStateFromProps({ at }: { at?: string }, before: { failed: boolean; at?: string }) {
+    return at === before.at ? null : { failed: false, at }
   }
 
   render() {

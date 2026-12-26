@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useSyncExternalStore } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { HARNESS_PATHS, commandForRung, commandOnHost, harnessById, type HarnessPath, type Rung } from '@gaia-skill-heaven/status'
+import type { Way } from './arrival'
 
 /**
  * One choice of harness for the whole visit. It lives in the address (`?h=codex`)
@@ -45,7 +46,7 @@ export function useHarness(): HarnessChoice {
         next.set('h', id)
         next.delete('at')
         return next
-      }, { replace: true })
+      }, { replace: true, state: { keep: true } satisfies Way })
     },
     [setParams],
   )

@@ -1,8 +1,10 @@
 import React, { type ReactNode } from 'react'
 import ReactDOM from 'react-dom/client'
-import { HashRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom'
+import { HashRouter, Navigate, Route, Routes, useLocation, useNavigationType } from 'react-router-dom'
 import { Arrive, page } from './components/Arrive'
 import { Cover } from './front/Cover'
+import type { Way } from './site/arrival'
+import './site/arrival'
 import { forward } from './site/forward'
 import './styles/system.css'
 
@@ -48,14 +50,15 @@ if (barePathMatch) {
 }
 
 const Room = ({ children }: { children: ReactNode }) => (
-  <Arrive>
+  <Arrive at={useLocation().pathname}>
     <React.Suspense fallback={<div style={{ minHeight: '100vh', background: '#1b1a1c' }} />}>{children}</React.Suspense>
   </Arrive>
 )
 
 function Moved() {
   const { pathname, search } = useLocation()
-  return <Navigate to={forward(pathname, new URLSearchParams(search))} replace />
+  const way: Way = { opened: useNavigationType() === 'POP' }
+  return <Navigate to={forward(pathname, new URLSearchParams(search))} replace state={way} />
 }
 
 ReactDOM.createRoot(document.getElementById('root')!).render(

@@ -20,7 +20,8 @@ export function forward(path: string, query: URLSearchParams): string {
   const section = query.get('section') ?? ''
   if (section === 'run') {
     const tab = query.get('tab') ?? ''
-    return /^(zero|heaven|hell|ultra)$/.test(tab) ? `/modes?m=${tab}&at=run` : '/how?at=run'
+    // the top of the page, because this is where most first visits come in: the mode says what it is before it shows what it did
+    return /^(zero|heaven|hell|ultra)$/.test(tab) ? `/modes?m=${tab}` : '/how?at=run'
   }
   return SECTIONS.get(section) ?? '/how'
 }
