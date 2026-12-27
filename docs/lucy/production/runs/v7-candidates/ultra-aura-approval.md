@@ -25,3 +25,12 @@ Export checkpoint: CPU Ultra run reached 16x collapse and encoded large WebP, th
 ## Owner decision — 2026-12-28
 
 Marco approved **all three** isolated Ultra aura variants: A (Ember Veil), B (Solar Bloom), and C (Golden Tempest). This supersedes the earlier single-variant selection gate. Opus may use any or all three as animation reference/key states, animate intermediate states, crossfade or morph their effect density and luminous folds, or devise a continuous sword-emitted aura treatment. A restrained → B blooming → C tempest progression is an optional design suggestion, not mandatory choreography. Keep smoke and glass wings separately readable, preserve the approved Ultra C figure and two swords, and retain negative space for the angular glass-wing fan. The separate aligned RGBA effect layers are in `Lucy-Ultra-aura-ABC-layers.zip`. Approval is for the three effect designs, not a waiver of the remaining rig, export, live browser, visual and deployment gates. No additional image generation is requested.
+
+### Verified Google Drive handoff — 2026-12-28
+
+Both original ZIPs are attached to Marco's private shared [Lucy image set (upload here)](https://drive.google.com/drive/folders/1YhF1_Nq3q5Oy2yHxIl7sy72wJogURxMK) folder. Personal and Favor accounts have access via existing inherited permissions; no access settings changed.
+
+- [Lucy-v7-selected-masters-and-aura.zip](https://drive.google.com/file/d/159Om5SOYlu_7tNJCtRJS5e246lX_CVHS/view?usp=drivesdk) — 6838179 bytes; SHA-256 `d1b6b3035cdbdd2ee733eecde710881c9ee67d64cb25183a90c95f13ef01dc50`.
+- [Lucy-Ultra-aura-ABC-layers.zip](https://drive.google.com/file/d/1dE4zcnIQg5-4jXfwKPXhrZcm2AbN3BZA/view?usp=drivesdk) — 12224423 bytes; SHA-256 `fe67a904bd94701ad790d9fa4ac841b4e02d114b04fb4156c168bf70ad82c85e`.
+
+Drive metadata checksums match the saved original bytes exactly. Download the master archive and all three independent aura-layer options for Opus; restore the source checkpoint using the checked-in restore script. This does not authorize merge or deployment.

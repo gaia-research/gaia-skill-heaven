@@ -45,3 +45,12 @@ See [three painted aura alternatives](ultra-aura-approval.md). Marco permits add
 ### Owner-approved aura animation addendum — 2026-12-28
 
 All three painted Ultra aura variants A/B/C are approved. Opus has full creative freedom to deploy any or all three, interpolate/animate their in-between states, or construct a continuous aura progression that responds to the new dual-katana choreography. Optional: A at rest, B charging, C at maximum intensity, with fluid transitions rather than abrupt asset swaps. This is nonprescriptive. Preserve separate glass-wing readability and the character canon, and maintain the final visual approval gate. Use the independent transparent effect layers in `Lucy-Ultra-aura-ABC-layers.zip`; see [owner approval and references](ultra-aura-approval.md). No further generation authorized by this decision; no merge or deployment.
+
+### Verified Google Drive handoff — 2026-12-28
+
+Both original ZIPs are attached to Marco's private shared [Lucy image set (upload here)](https://drive.google.com/drive/folders/1YhF1_Nq3q5Oy2yHxIl7sy72wJogURxMK) folder. Personal and Favor accounts have access via existing inherited permissions; no access settings changed.
+
+- [Lucy-v7-selected-masters-and-aura.zip](https://drive.google.com/file/d/159Om5SOYlu_7tNJCtRJS5e246lX_CVHS/view?usp=drivesdk) — 6838179 bytes; SHA-256 `d1b6b3035cdbdd2ee733eecde710881c9ee67d64cb25183a90c95f13ef01dc50`.
+- [Lucy-Ultra-aura-ABC-layers.zip](https://drive.google.com/file/d/1dE4zcnIQg5-4jXfwKPXhrZcm2AbN3BZA/view?usp=drivesdk) — 12224423 bytes; SHA-256 `fe67a904bd94701ad790d9fa4ac841b4e02d114b04fb4156c168bf70ad82c85e`.
+
+Drive metadata checksums match the saved original bytes exactly. Download the master archive and all three independent aura-layer options for Opus; restore the source checkpoint using the checked-in restore script. This does not authorize merge or deployment.
