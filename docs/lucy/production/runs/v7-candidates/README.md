@@ -33,3 +33,6 @@ The owner asked for a base-mannequin anatomy check and allowed a new, front-faci
 
 ### Selection and sword-originated aura (2026-12-28)
 Owner selected **Zero B, Heaven B, Ultra C**. Ultra C is a new front-facing painting with two swords, and Opus owns its new animation. Owner then requested smokier, sword-originated aura rather than hair-like ribbons. No fourth generation was made. See [selected art and handoff](v7-selected-handoff.md), [Ultra C black preview](ultra-c-black-preview.webp), [aura alternatives](ultra-c-aura-review.webp), [sword-haze preview](ultra-c-sword-haze-preview.webp), and [matte results](selected-matte-review.json). The isolated C figure and haze are deliberately separate. All candidate source mattes pass after cleanup; Ultra C independent full-rig fit still fails, so its runtime use is blocked. Owner visual approval of C does not waive anatomy and browser gates.
+
+### Three painted Ultra aura alternatives
+Marco requested three new VFX-only variants, permitted additional aura on Lucy, and reserved glass-wing placement for Opus. [Comparison and recommendation](ultra-aura-approval.md): C recommended, not yet selected. Exactly three isolated aura generation calls (not character rerolls). All three source composites pass strict matte checks. Approved figure intact, runtime unchanged.

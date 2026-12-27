@@ -1,0 +1,23 @@
+# Ultra C — three owner-authorized painted aura variants
+
+Marco requested three alternative treatments after the first sword smoke was too soft. Additional aura on Lucy is welcome; actual glass wings must have negative space and Opus manages their design. This is a separate VFX selection, **not** another character-painting candidate. All use the identical, already owner-selected Ultra C figure. Exactly three named native image generation calls, producing independent transparent aura, no reroll and no model fallback. Deterministic rough layout cues precede the final generated effect (not alternate character candidates). Inputs and exact prompts in GEN-V7-ULTRA-AURA-A/B/C.
+
+![Comparison](ultra-c-aura-painted-comparison.webp)
+
+| Variant | Design | Review |
+|---|---|---|
+| A — Ember Veil | Restrained blade-close smoke, sharp golden veins and a few tiny curls. Some edges are still ribbon-like, but far from her hair. | [Full portrait](ultra-c-aura-painted-a.webp) |
+| B — Solar Bloom | Layered inward/outward curling smoke, fuller than A, with deliberate gaps and luminous interior. | [Full portrait](ultra-c-aura-painted-b.webp) |
+| C — Golden Tempest | Boldest, asymmetrical full-volume gold smoke with energetic details and lower-body aura, clear upper flanks. | [Full portrait](ultra-c-aura-painted-c.webp) |
+
+**Recommendation: C**, pending Marco's choice. The current site's `packages/site/src/assets/shots/ultra-wide.webp` shows a wide fan of angular glass behind the upper body and head. None of the new smoke layers has any visible pixel in the top 535 px of the native 1056 × 1489 canvas, leaving a generous clear crown/upper-flank region. The lower aura intentionally occupies more space on C. This is a reference design, not a validated live stage composition; Opus may animate, resize, reframe, split and reposition the glass and the smoke in depth, while keeping these effects visually distinct.
+
+Source PNGs remain in ignored `packages/site/assets/workbench/lucy/GEN-V7-ULTRA-C/aura-painted/{a,b,c}/`: immutable `raw.png`, cleaned aligned alpha `aura.png`, and visual `composite.png`. All 255,168 opaque pixels of the approved Ultra C source figure are unchanged across each composite. Canonical strict matte checks for all three composites pass. Cropped source-edge portions could not be recovered; standalone aura uses deliberate semitransparency rather than an opaque core. Generated native dimensions differ slightly, so the fit parameters and alpha shaping are recorded per variant. No blur added, no source figure recoloring. [Measurements and per-output hashes](ultra-c-aura-painted-report.json). Separate alpha layer is what Opus should use, not the black-background review WebP. As-is PNG backup ran (349 PNGs).
+
+Private owner checkpoint ZIP: `Lucy-Ultra-aura-ABC-layers.zip` in ChatGPT Library, containing the raw, cleaned, composite, comparison and prompt for each variant. No raw/high-resolution workspace committed.
+
+## Opus integration direction
+
+Full animation design freedom on Ultra: new cinematic reveal, choreography, camera, sword movement, glass shard wings, sparks, impact frames and stage lighting. Preserve Lucy's canonical face, eye states, costume, two swords and approved anatomical silhouette; fix wrist/arm rig mismatch against canonical fixed-length rig. The glass fan can be retimed or repositioned to make room for the chosen aura; it must still read as the distinct angular glass identity shown on the website. Separate sword-linked smoke into effect layers or particles, allow broader aura behind Lucy, and keep the glass and sword shapes readable. Keep existing Hell assets and behavior untouched, preserve Zero and Heaven behavior with art refits, and require final visual sign-off. No final aura chosen, no runtime edits, no merge or deployment.
+
+Export checkpoint: CPU Ultra run reached 16x collapse and encoded large WebP, then failed decoded hidden-RGB matte check. It stopped before Zero/Heaven and before any shipping WebP promotion. Do not weaken guard; resolve exact lossy codec hidden-RGB behavior and verify unchanged canonical alpha. Baseline typecheck/build passed; repository tests 3223 passed, 14 failed, 32 skipped; both browser suites lacked Chromium. Complete stage E2E on compatible platform after integration.
