@@ -1,6 +1,6 @@
 # Lucy v7 — integration receipt, 2026-12-28 (Manila)
 
-Tracking #456, draft PR #457. Zero B, Heaven B and Ultra C on the live stage. **Waiting for Marco's visual approval: not merged, not deployed.** No image was generated in this run. Hell is untouched: `git diff origin/main` shows no Hell file, and her rendered picture has 0 differing pixels against `main` (at rest, two framings, five moments).
+Tracking #456, draft PR #457. Zero B, Heaven B and Ultra C on the live stage. **Marco approved the look of Zero, Heaven and Ultra, and the retake of the inner pages' pictures, on 28 December. Not merged, not deployed.** No image was generated in this run. Hell is untouched: `git diff origin/main` shows no Hell file, and her rendered picture has 0 differing pixels against `main` (at rest, two framings, five moments).
 
 ## Sources
 | Archive | SHA-256 | Check |
@@ -96,7 +96,7 @@ Zero's wash (#455) is untouched, in shader, CSS and test. Marco, 28 December: he
 
 All of it is headless Chromium with a software renderer. **No real phone and no real graphics card has shown this yet.** In that renderer a resting frame of Ultra costs 2.0 times (four readings, idle machine: 114 to 117 ms against 57 to 60) of a v6 frame; Heaven and Hell cost what they did. The stage steps down a tier by itself when frames are late, and the lowest tier leaves out the smoke in front of the steel.
 
-The pictures the inner pages open with (`assets/shots`) still show v6. They were not taken again: that needs Marco's word.
+**Inner pages.** With Marco's permission the 21 pictures of Zero, Heaven and Ultra in `assets/shots` were taken again with `scripts/shoot.mjs` (2,310,348 to 2,361,554 bytes for the folder, +51,206). Hell was shot along as a control: all three came back byte for byte as they were, and her files were not replaced. The loose glass was not touched. Ultra's camera, face size and alt text follow the new painting. `e2e:pages` on them: 223 of 224 while other work was running; the group of the one that failed ("with motion, the old world stays under the cut", a look at a cut that lasts a fraction of a second) then passed four times out of four on an idle machine.
 
 Pictures: [desktop, v6 and v7](v7-stage-desktop.webp) · [phone, every scene](v7-stage-phone.webp) · [the entrance](v7-ultra-entrance.webp) · [blink and lean](v7-blink-and-lean.webp) · [rig](v7-ultra-rig.webp)
 

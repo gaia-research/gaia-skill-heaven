@@ -41,4 +41,4 @@ Marco requested three new VFX-only variants, permitted additional aura on Lucy, 
 Marco approved A, B and C; Opus may use them all or animate the intermediate states. Previous selection-pending text is superseded for the aura only. See [updated approval and animation direction](ultra-aura-approval.md). The runtime, anatomy/export gates and final visual sign-off remain unchanged.
 
 ### On the stage (2026-12-28)
-Zero B, Heaven B and Ultra C are exported, fitted and live on the draft branch, waiting for Marco's visual approval. The open gates named above are closed: the export's matte failure, Ultra's fit to the fixed-length mannequin, and the browser checks. See the [integration receipt](v7-integration.md).
+Zero B, Heaven B and Ultra C are exported, fitted and on the draft branch. Marco approved the look and the retake of the inner pages' pictures the same day; merging is a separate word. The open gates named above are closed: the export's matte failure, Ultra's fit to the fixed-length mannequin, and the browser checks. See the [integration receipt](v7-integration.md).
