@@ -83,10 +83,12 @@ describe("one set of colours", () => {
     return css.slice(start, css.indexOf("}", start));
   };
 
-  it("the four worlds are the front page's worlds", () => {
+  // Zero is the one exception: the front page washes it to black and white (#455, site-front.test.ts), and the
+  // pages behind keep the colour they have, as their pictures of her do, until the owner asks for them too
+  it("Heaven, Hell and Ultra are the front page's worlds", () => {
     const front = read("front/front.css");
     const behind = read("site/site.css");
-    for (const name of ["zero", "heaven", "hell", "ultra"]) {
+    for (const name of ["heaven", "hell", "ultra"]) {
       const here = pick(block(behind, `.sx [data-world='${name}']`));
       expect(Object.values(here).every(Boolean), name).toBe(true);
       // the front page opens in Heaven, so Heaven is its root and the others override it

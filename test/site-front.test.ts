@@ -619,6 +619,35 @@ describe("the footage", () => {
   });
 });
 
+// #455: Zero's washed black and white was lost once in a rebuild of the front page
+describe("Zero is washed", () => {
+  const WASH = "grayscale(1) brightness(1.55) contrast(1.06)";
+  const channels = (rgb: readonly number[]) => rgb.map((c) => Math.round(c * 255));
+  const chroma = (rgb: readonly number[]) => Math.max(...channels(rgb)) - Math.min(...channels(rgb));
+
+  it("on the stage: her picture washed, charcoal under her, no coloured light, and only here", async () => {
+    const { WORLDS } = await load<{ WORLDS: Record<Surface, { wash: number; ground: number[]; key: number[]; word: number[]; wordDeep: number[]; glass: number[][] }> }>("stage/worlds.ts");
+    expect(Object.entries(WORLDS).filter(([, w]) => w.wash).map(([id]) => id)).toEqual(["zero"]);
+    const zero = WORLDS.zero;
+    expect(channels(zero.ground)).toEqual([0x1b, 0x1a, 0x1c]);
+    for (const tone of [zero.ground, zero.key, zero.word, zero.wordDeep, ...zero.glass]) expect(chroma(tone)).toBeLessThanOrEqual(10);
+    // the three steps of the CSS filter, in its order
+    expect(code("src/front/stage/glsl.ts")).toMatch(/dot\(o\.rgb \/ o\.a, vec3\(\.2126, \.7152, \.0722\)\) \* 1\.55\);\s*o\.rgb = vec3\(clamp\(\(g - \.5\) \* 1\.06 \+ \.5/);
+    // no glass behind her, so no wings
+    const { default: pack } = await load<{ default: { wings?: Partial<Record<Surface, unknown>> } }>("pack-v6/index.ts");
+    expect(pack.wings?.zero).toBeUndefined();
+  });
+
+  it("in the page: charcoal, bone and the muted accent, her sword washed with her, and the same filter without 3D", () => {
+    const css = site("src/front/front.css");
+    expect(css).toMatch(/\.fall\[data-world='zero'\] \{ --ground: #1b1a1c; --ink: #eeebe6;[^}]*--accent: #8b8890; \}/);
+    expect(css).toMatch(/\.fall\[data-world='zero'\] :is\(\.line__sword, \.drawn__sword\) \{ filter: grayscale\(1\); \}/);
+    const page = code("src/front/Front.tsx");
+    expect(page).toContain(`const ZERO_WASH = '${WASH}'`);
+    expect(page).toContain("world === 'zero' ? ZERO_WASH");
+  });
+});
+
 describe("what a visit costs and who it serves", () => {
   it("runs nothing and fetches no footage for a visitor who asks for less motion", () => {
     const front = code("src/front/Front.tsx");

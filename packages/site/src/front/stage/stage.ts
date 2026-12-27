@@ -1351,6 +1351,7 @@ export class Stage {
     f.f('uTime', now)
     f.f('uRes', this.w, this.h)
     f.f('uBloom', W.bloom)
+    f.f('uWash', W.wash)
     const brow = l ? this.point(l.still.face, box) : [0, 0]
     f.f('uFaceAt', brow[0]!, brow[1]!, 0.13 * box[3], !l || held ? 0 : this.shot ? this.landing() : 1)
     f.f('uWater', this.shot ? 0 : W.water * (t && struck >= 0 && opening < 1 ? smooth(0.75, 1, opening) : 1))
@@ -1428,6 +1429,7 @@ export class Stage {
     g.f('uShafts', W.shafts)
     g.f('uInvert', W.invert)
     g.f('uWater', W.water)
+    g.f('uWash', W.wash)
     g.f('uBase', base)
     g.fv('uGround', 3, W.ground)
     g.fv('uKey', 3, W.key)
@@ -1594,6 +1596,7 @@ export class Stage {
     kit.room.stand(p, card)
     p.f('uTime', this.time)
     p.f('uShare', 1)
+    p.f('uWash', WORLDS[this.surface].wash)
     p.i('uAtlas', 1)
     p.f('uAtlasSplit', her.data.split)
     p.f('uAtlasMatte', her.data.matte[0], her.data.matte[1])
@@ -1833,9 +1836,11 @@ export class Stage {
     p.f('uAtlasMatte', src.reel ? src.reel.data.matte[0] : 1, src.reel ? src.reel.data.matte[1] : 1)
     p.f('uPre', !src.reel && l.still.negative ? 1 : 0)
     p.f('uAlive', 1 + 1.6 * (t && struck >= 0 ? Math.exp(-struck * 3) : 0) + Math.min(1.2, Math.abs(this.rush) * 0.3))
-    p.f('uPrism', this.surface === 'zero' ? 0.45 : 1)
+    // a washed picture takes no prism: its shimmer would only clip what the wash has already lifted
+    p.f('uPrism', WORLDS[this.surface].wash ? 0 : 1)
     p.f('uFlash', flash)
     p.f('uGold', this.surface === 'ultra' ? 1 : 0)
+    p.f('uWash', WORLDS[this.surface].wash)
     this.modelled(p, src, l.still, struck, invert)
     p.f('uCalm', (l.still.face[0] - rect.x) / rect.w, (l.still.face[1] - rect.y) / rect.h, 0.05 / rect.h)
     const root = new Float32Array(12)
@@ -1884,7 +1889,7 @@ export class Stage {
     if (this.view.ajar > 0.5) p.f('uLamp', (this.view.slit * 2 - 1) * A, 0.12, 0.22)
     else p.f('uLamp', idle ? Math.sin(now * 0.37) * A * 0.9 : this.aim.x * A, idle ? 0.35 + Math.cos(now * 0.29) * 0.5 : -this.aim.y, 0.3)
     const ink = invert ? W.glass[2].map((c) => 1 - c) : W.glass[2]
-    p.fv('uLampInk', 3, ink.map((c) => (c * 0.7 + 0.3) * 0.5))
+    p.fv('uLampInk', 3, ink.map((c) => (W.wash ? 0 : (c * 0.7 + 0.3) * 0.5)))
     p.fv('uEdge', 3, ink)
     this.between(p, true)
     if (!t || struck < 0 || !t.mode) {
@@ -1955,6 +1960,7 @@ export class Stage {
     p.f('uRes', this.w, this.h)
     p.f('uTime', this.time)
     p.f('uInvert', W.invert)
+    p.f('uWash', W.wash)
     p.f('uShine', ...this.shine())
     p.f('uLight', light[0]!, light[1]!)
     p.fv('uGlass', 3, W.glass.flat())
