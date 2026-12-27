@@ -10,6 +10,8 @@
 // No `$`, no engine, no I/O here.
 
 import {
+  campaignReplyOf,
+  controllerFromCampaignReply,
   agentCallLabel,
   agentLabelFor,
   agentReturned,
@@ -18,6 +20,7 @@ import {
   finishAgentCall,
   initialConsoleState,
   noteAgentId,
+  recordCampaign,
   qualifyCommand as qualifyShared,
   recordEvent as recordShared,
   recordRead,
@@ -55,6 +58,8 @@ export { MAX_ENTRIES, MAX_AGENTS, MAX_SKILLS_PER_ENTRY } from './status-model.mj
  * register.tsx spells the same pattern as a literal in its tool.call matcher;
  * a repository test holds the two equal. */
 export const SUMMON_TOOL = /^mcp__(?:plugin_skill-heaven_)?skill-summon__summon$/
+/** Core's campaign tool (Skill Ultra), in the same two spellings and anchored the same way. */
+export const CAMPAIGN_TOOL = /^mcp__(?:plugin_skill-heaven_)?skill-summon__campaign$/
 export const MARKETPLACE_SUMMON_TOOL = 'mcp__plugin_skill-heaven_skill-summon__summon'
 export const LAUNCHER_SUMMON_TOOL = 'mcp__skill-summon__summon'
 
@@ -75,6 +80,12 @@ export function recordEvent(
   reached = true,
 ): ConsoleState {
   return recordShared(state, event, agent, via, { reached, readObservable: true })
+}
+
+/** Fold one observed `campaign` reply into state. A reply that reports no campaign changes nothing. */
+export function recordCampaignReply(state: ConsoleState, result: unknown): ConsoleState {
+  const controller = controllerFromCampaignReply(campaignReplyOf(result))
+  return controller === null ? state : recordCampaign(state, controller)
 }
 
 /** The spelling of a Skill Heaven command this session accepts (Claude Code 2.1.294 refuses the bare ones). */

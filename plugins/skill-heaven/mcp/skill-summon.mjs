@@ -13790,10 +13790,13 @@ function ultraDigest(s) {
 function ultraControllerStatus(s) {
   const total = s.units.length;
   const completed = s.units.filter((u) => u.status === "done" || u.status === "skipped").length;
+  const running = s.state === UltraStates.running;
+  const rung = running ? s.plan?.phases[(activeUnit(s)?.phase ?? currentPhase(s)) - 1]?.rung : void 0;
   return {
     schema: "skill-heaven/controller-status/v1",
     state: s.state,
-    ...s.state === UltraStates.running && s.mode ? { mode: s.mode } : {},
+    ...running && s.mode ? { mode: s.mode } : {},
+    ...rung && rungDirection(rung) === s.mode ? { effective: rung } : {},
     ...total > 0 ? { progress: { completed, total } } : {}
   };
 }
@@ -31900,6 +31903,7 @@ ${body}`.trimEnd();
       mode: state.mode,
       direction: state.mode,
       digest,
+      status: ultraControllerStatus(state),
       ...error2 ? { error: error2 } : {},
       ...extra
     }

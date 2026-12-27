@@ -9,8 +9,8 @@
 // console (plugins/skill-heaven-console/hooks/model.ts) so every host folds
 // observations the same way — one state model, many paints (#192).
 
-import { emptyStatus, type EntropyReading, type SkillHeavenStatus, type SummonEvent } from "./model.js";
-import { markRead, reduceStatus, withReading } from "./adapters.js";
+import { emptyStatus, type Controller, type EntropyReading, type SkillHeavenStatus, type SummonEvent } from "./model.js";
+import { markRead, reduceStatus, selectionLabel, withReading } from "./adapters.js";
 import { sanitizeDisplay } from "./sanitize.js";
 import type { ConsoleProjection } from "./console-host.js";
 
@@ -116,6 +116,7 @@ type Rec = Record<string, unknown>;
 const isRec = (v: unknown): v is Rec => typeof v === "object" && v !== null && !Array.isArray(v);
 
 const looksLikeSummon = (v: unknown): v is Rec => isRec(v) && ("summoned" in v || "previewed" in v || "noMatch" in v);
+const looksLikeCampaign = (v: unknown): v is Rec => isRec(v) && typeof v.op === "string" && typeof v.state === "string" && "digest" in v;
 
 /**
  * The summon tool's `structuredContent`, wherever the host put it.
@@ -127,20 +128,29 @@ const looksLikeSummon = (v: unknown): v is Rec => isRec(v) && ("summoned" in v |
  * assumed.
  */
 export function structuredOf(r: unknown): unknown {
+  return structuredLike(r, looksLikeSummon);
+}
+
+/** The `campaign` tool's `structuredContent`, wherever the host put it. */
+export function campaignReplyOf(r: unknown): unknown {
+  return structuredLike(r, looksLikeCampaign);
+}
+
+function structuredLike(r: unknown, looksLike: (v: unknown) => boolean): unknown {
   if (typeof r === "string") {
     const parsed = parseJson(r);
-    if (looksLikeSummon(parsed)) return parsed;
+    if (looksLike(parsed)) return parsed;
     const embedded = firstJsonObject(r);
-    return looksLikeSummon(embedded) ? embedded : undefined;
+    return looksLike(embedded) ? embedded : undefined;
   }
   if (!isRec(r)) return undefined;
-  if (looksLikeSummon(r as unknown)) return r;
+  if (looksLike(r as unknown)) return r;
   const result = r.result;
   if (isRec(result)) {
-    if (looksLikeSummon(result.structuredContent)) return result.structuredContent;
-    if (looksLikeSummon(result)) return result;
+    if (looksLike(result.structuredContent)) return result.structuredContent;
+    if (looksLike(result)) return result;
   }
-  if (looksLikeSummon(r.structuredContent)) return r.structuredContent;
+  if (looksLike(r.structuredContent)) return r.structuredContent;
   const texts: string[] = [];
   if (typeof r.text === "string") texts.push(r.text);
   if (typeof result === "string" && result !== r.text) texts.push(result);
@@ -153,9 +163,9 @@ export function structuredOf(r: unknown): unknown {
   }
   for (const text of texts) {
     const parsed = parseJson(text);
-    if (looksLikeSummon(parsed)) return parsed;
+    if (looksLike(parsed)) return parsed;
     const embedded = firstJsonObject(text);
-    if (looksLikeSummon(embedded)) return embedded;
+    if (looksLike(embedded)) return embedded;
   }
   return undefined;
 }
@@ -345,7 +355,13 @@ export function recordRead<S extends ConsoleCoreState>(state: S, path: string, r
 
 /** A rung command was typed and observed. */
 export function recordSelection<S extends ConsoleCoreState>(state: S, reading: EntropyReading, typed: string): S {
-  return { ...state, status: withReading(state.status, reading), selectedFrom: sanitizeDisplay(typed, 40), awake: true };
+  return { ...state, status: withReading(state.status, reading), selectedFrom: sanitizeDisplay(selectionLabel(typed), 40), awake: true };
+}
+
+/** A campaign reported itself. That is reported evidence, not a rung command: the
+ * session's own reading and `selectedFrom` stay as they are. */
+export function recordCampaign<S extends ConsoleCoreState>(state: S, controller: Controller): S {
+  return { ...state, status: { ...state.status, controller }, awake: true };
 }
 
 export function entryById(state: ConsoleCoreState, id: number): ConsoleEntry | undefined {

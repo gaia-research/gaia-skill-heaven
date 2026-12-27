@@ -31,7 +31,9 @@ import {
   resolveColorDepth,
   sanitizeDisplay,
   segmentsWidth,
+  controllerFromCampaignReply,
   selectionFromCommand,
+  selectionLabel,
   skillsFromSessionManifest,
   statusLevels,
   toPlain,
@@ -512,7 +514,43 @@ describe("readers fail closed", () => {
     expect(selectionFromCommand("/skill-heaven high")).toBeNull();
     expect(selectionFromCommand("/skill-hell 5")).toBeNull();
     expect(selectionFromCommand("please /skill-hell high")).toBeNull();
+    expect(selectionFromCommand("/skill-hellish high")).toBeNull();
     expect(selectionFromCommand("/summon x")).toBeNull();
+  });
+
+  it("a request after the command does not hide the rung (#448)", () => {
+    for (const [typed, rung] of [
+      ["/skill-ultra review this PR", "ultra"],
+      ["/skill-ultra fix", "ultra"],
+      ["/skill-ultra max out the test coverage", "ultra"],
+      ["/skill-heaven review my auth module", "low"],
+      ["/skill-heaven med plan the migration", "med"],
+      ["/skill-heaven:skill-hell max audit the login flow", "max"],
+      ["/skill-hell max\naudit the login flow", "max"],
+      ["/skill-zero and start over", "zero"],
+    ] as const) {
+      expect(selectionFromCommand(typed), typed).toMatchObject({ kind: "selected", rung });
+    }
+    for (const typed of ["/skill-ultra status", "/skill-ultra stop", "/skill-ultra stop we are done", "/skill-ultra high", "/skill-heaven fix"]) {
+      expect(selectionFromCommand(typed), typed).toBeNull();
+    }
+  });
+
+  it("the selection's label never carries the request", () => {
+    expect(selectionLabel("/skill-hell max audit the login flow")).toBe("/skill-hell max");
+    expect(selectionLabel(" /skill-ultra\nreview this PR")).toBe("/skill-ultra");
+    expect(selectionLabel("/skill-zero all")).toBe("/skill-zero all");
+  });
+
+  it("reads the campaign a campaign reply reports", () => {
+    const status = { schema: "skill-heaven/controller-status/v1", state: "RUNNING", mode: "explore", effective: "high", progress: { completed: 1, total: 3 } };
+    expect(controllerFromCampaignReply({ op: "step", state: "RUNNING", status })).toMatchObject({ kind: "reported", source: "campaign", effective: "high", progress: { completed: 1, total: 3 } });
+    // A Core from before `status`: state and direction only.
+    expect(controllerFromCampaignReply({ op: "step", state: "RUNNING", mode: "converge", direction: "converge" })).toEqual({ kind: "reported", source: "campaign", state: "RUNNING", mode: "converge" });
+    expect(controllerFromCampaignReply({ op: "plan", state: "PLANNING", direction: null })).toEqual({ kind: "reported", source: "campaign", state: "PLANNING" });
+    for (const bad of [null, "RUNNING", { op: "status", state: "NONE" }, { state: 3 }, { state: "RUNNING", status: { ...status, extra: 1 } }]) {
+      expect(controllerFromCampaignReply(bad)).toBeNull();
+    }
   });
 });
 

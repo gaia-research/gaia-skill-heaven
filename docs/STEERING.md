@@ -137,9 +137,6 @@ as yours. Running under herdr or tmux is recorded, not refused.
 
 - Heaven/Hell stamps. Routing falls back to relevance ranking.
 - Skill entropy is not measured today; no surface presents it as measured.
-- The approved rung is in the plan and the digest (`phase 2/3 at high`), but the
-  status file does not carry it, so the console's separate `now HIGH ›` field
-  stays empty.
 - The founder's supervised run, which closes #126, is still to come.
 
 Built in Phase C (D-090): `summon` results and reconnaissance list the next ranked

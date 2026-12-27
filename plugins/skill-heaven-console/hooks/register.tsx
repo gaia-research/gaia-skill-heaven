@@ -35,6 +35,7 @@ import {
   initialState,
   noteAgentId,
   qualifyCommand,
+  recordCampaignReply,
   recordEvent,
   recordRead,
   recordSelection,
@@ -356,6 +357,20 @@ export const register: Register = (on, options) => {
           failure,
         )
         await change($, mode, (s) => recordEvent(s, event, agent, 'tool'))
+      }
+    } catch {
+      // see above
+    }
+    return r
+  }).catch(($, e, next) => next(e))
+
+  // Campaigns: every `campaign` reply carries the campaign's own status, and nothing
+  // else changes it, so watching the replies needs no file read. A failed call records nothing.
+  on('tool.call', { tool: /^mcp__(?:plugin_skill-heaven_)?skill-summon__campaign$/ }, async ($, e, next) => {
+    const r = await next(e)
+    try {
+      if (r.deny === undefined && r.isError !== true) {
+        await change($, mode, (s) => recordCampaignReply(s, r))
       }
     } catch {
       // see above
