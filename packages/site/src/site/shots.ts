@@ -44,7 +44,7 @@ const LENS: Record<SurfaceId, readonly [zoom: number, x: number, y: number]> = {
   zero: [1.153, 0.522, 0.615],
   heaven: [1.0526, 0.5, 0.5],
   hell: [1, 0.5, 0.5],
-  ultra: [1.04, 0.399, 0.501],
+  ultra: [0.87, 0.5, 0.49],
 }
 type Point = readonly [x: number, y: number]
 
@@ -55,7 +55,7 @@ const put = (surface: SurfaceId, aspect: number, point: Point, at: Point, h: num
   return { x: at[0] - ((point[0] - x) * 0.75 * high) / aspect, y: at[1] - (point[1] - y) * high, h }
 }
 
-const FACE: Record<SurfaceId, Point> = { zero: [0.472, 0.425], heaven: [0.595, 0.249], hell: [0.4525, 0.2705], ultra: [0.404, 0.376] }
+const FACE: Record<SurfaceId, Point> = { zero: [0.472, 0.425], heaven: [0.595, 0.249], hell: [0.4525, 0.2705], ultra: [0.5, 0.2351] }
 /** Heaven's open hand, and the crystal over it; and her blade. */
 const HAND: Point = [0.864, 0.5]
 const BLADE: Point = [0.3, 0.2]
@@ -92,8 +92,8 @@ export const SHOTS = {
     { at: [0.735, 0.31], h: 1.5, word: 'EXPLORE', wordX: 0.722, wordBase: 0.6, wordH: 0.42, wordW: 0.52, ...LOW },
     { at: [0.44, 0.31], h: 1.06, word: 'EXPLORE', wordBase: 0.46, wordH: 0.3, wordW: 0.96 }),
   ultra: shot('ultra', 'ultra',
-    { at: [0.735, 0.35], h: 1.42, word: 'ULTRA', wordX: 0.73, wordBase: 0.58, wordH: 0.42, wordW: 0.5, ...LOW },
-    { at: [0.44, 0.38], h: 1.0, word: 'ULTRA', wordBase: 0.45, wordH: 0.32, wordW: 0.96 }),
+    { at: [0.735, 0.275], h: 1.5, word: 'ULTRA', wordX: 0.735, wordBase: 0.58, wordH: 0.42, wordW: 0.5, ...LOW },
+    { at: [0.5, 0.27], h: 1.14, word: 'ULTRA', wordBase: 0.45, wordH: 0.32, wordW: 0.96 }),
   /** a door of light, already open a little */
   start: shot('zero', 'zero',
     { at: [0.815, 0.36], h: 1.42, word: '', slit: 0.575, ajar: 1 },
@@ -128,5 +128,5 @@ export const FACES: Record<SurfaceId, Shot> = {
   zero: face('zero', 'zero', 2.2),
   heaven: face('heaven', 'low', 3.3),
   hell: face('hell', 'high', 3.3),
-  ultra: face('ultra', 'ultra', 3.1),
+  ultra: face('ultra', 'ultra', 3.9),
 }
