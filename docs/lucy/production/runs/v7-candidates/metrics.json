@@ -1,0 +1,410 @@
+{
+  "zero_v6_wash": {
+    "face-core": {
+      "clipped_white_pct": 94.76,
+      "gray_std": 31.48,
+      "p10_p90": [
+        255,
+        255
+      ]
+    },
+    "hair": {
+      "clipped_white_pct": 85.75,
+      "gray_std": 12.36,
+      "p10_p90": [
+        247,
+        255
+      ]
+    }
+  },
+  "zero": {
+    "A": {
+      "job": "GEN-V7-ZERO-A",
+      "raw_size": [
+        1085,
+        1449
+      ],
+      "raw_bytes": 1300273,
+      "sha256": "e42a12bdf1e8b3d209aa61e3272df3c83a95276d625c439b6a4e8a8e4e074648",
+      "backup_sha_match": true,
+      "reference_size": [
+        1617,
+        2160
+      ],
+      "reference_sha256": "63b98ca62657094ce3d607dee317b19f5ab8365051fe4555155ade7f51ddb4fc",
+      "iou": 0.9466081556949273,
+      "bbox_v6": [
+        0.1107,
+        0.04583,
+        0.96042,
+        0.9412
+      ],
+      "bbox_candidate": [
+        0.10823,
+        0.04491,
+        0.96166,
+        0.94306
+      ],
+      "bbox_delta_pp": [
+        -0.247,
+        -0.092,
+        0.124,
+        0.186
+      ],
+      "centroid_delta_pp": [
+        0.401,
+        0.944
+      ],
+      "wash": {
+        "face-core": {
+          "clipped_white_pct": 93.83,
+          "gray_std": 38.05,
+          "p10_p90": [
+            255,
+            255
+          ]
+        },
+        "hair": {
+          "clipped_white_pct": 77.73,
+          "gray_std": 16.75,
+          "p10_p90": [
+            233,
+            255
+          ]
+        }
+      },
+      "matte_pass": false,
+      "matte_failed_checks": [
+        "has_opaque_foreground",
+        "foreground_not_on_canvas_border",
+        "zero_strong_green_exterior_fringe",
+        "zero_strong_magenta_exterior_fringe",
+        "zero_strong_green_interior_boundary_spill"
+      ],
+      "alpha_counts": {
+        "transparent_pixels": 888651,
+        "opaque_pixels": 900,
+        "fractional_alpha_pixels": 682614,
+        "border_foreground_pixels": 148,
+        "strong_green_exterior_pixels": 89,
+        "strong_magenta_exterior_pixels": 440,
+        "strong_green_interior_boundary_pixels": 61
+      },
+      "failed_semantic_regions": [],
+      "face_alpha192_fraction": 1.0,
+      "face_median_alpha": 253
+    },
+    "B": {
+      "job": "GEN-V7-ZERO-B",
+      "raw_size": [
+        1085,
+        1449
+      ],
+      "raw_bytes": 1323610,
+      "sha256": "05113b9c280d24f370a873f39a754aaf1a2fbec0341f082c6b4c32504fdedac6",
+      "backup_sha_match": true,
+      "reference_size": [
+        1617,
+        2160
+      ],
+      "reference_sha256": "63b98ca62657094ce3d607dee317b19f5ab8365051fe4555155ade7f51ddb4fc",
+      "iou": 0.9513341464140167,
+      "bbox_v6": [
+        0.1107,
+        0.04583,
+        0.96042,
+        0.9412
+      ],
+      "bbox_candidate": [
+        0.1107,
+        0.0412,
+        0.96351,
+        0.94213
+      ],
+      "bbox_delta_pp": [
+        0.0,
+        -0.463,
+        0.309,
+        0.093
+      ],
+      "centroid_delta_pp": [
+        0.389,
+        0.377
+      ],
+      "wash": {
+        "face-core": {
+          "clipped_white_pct": 91.38,
+          "gray_std": 45.27,
+          "p10_p90": [
+            255,
+            255
+          ]
+        },
+        "hair": {
+          "clipped_white_pct": 51.89,
+          "gray_std": 28.23,
+          "p10_p90": [
+            197,
+            255
+          ]
+        }
+      },
+      "matte_pass": false,
+      "matte_failed_checks": [
+        "has_opaque_foreground",
+        "foreground_not_on_canvas_border",
+        "zero_strong_green_exterior_fringe",
+        "zero_strong_magenta_exterior_fringe",
+        "zero_strong_green_interior_boundary_spill"
+      ],
+      "alpha_counts": {
+        "transparent_pixels": 859039,
+        "opaque_pixels": 405,
+        "fractional_alpha_pixels": 712721,
+        "border_foreground_pixels": 410,
+        "strong_green_exterior_pixels": 91,
+        "strong_magenta_exterior_pixels": 1263,
+        "strong_green_interior_boundary_pixels": 56
+      },
+      "failed_semantic_regions": [],
+      "face_alpha192_fraction": 1.0,
+      "face_median_alpha": 253
+    }
+  },
+  "heaven": {
+    "A": {
+      "job": "GEN-V7-HEAVEN-A",
+      "raw_size": [
+        1085,
+        1449
+      ],
+      "raw_bytes": 1044904,
+      "sha256": "8b95064d84aa28ab73369f93e6e9b4fa9c712e5eea851185b779f9d8d854f8aa",
+      "backup_sha_match": true,
+      "reference_size": [
+        1617,
+        2160
+      ],
+      "reference_sha256": "5895feee66928de34d638681c374c6e03a76e3d567d349391f721f88ff86ccb4",
+      "iou": 0.7406113763081978,
+      "bbox_v6": [
+        0.05195,
+        0.00602,
+        0.97403,
+        0.85509
+      ],
+      "bbox_candidate": [
+        0.04947,
+        0.00648,
+        0.98516,
+        0.88241
+      ],
+      "bbox_delta_pp": [
+        -0.248,
+        0.046,
+        1.113,
+        2.732
+      ],
+      "centroid_delta_pp": [
+        0.972,
+        0.76
+      ],
+      "matte_pass": false,
+      "matte_failed_checks": [
+        "has_opaque_foreground",
+        "foreground_not_on_canvas_border",
+        "zero_strong_green_exterior_fringe",
+        "zero_strong_magenta_exterior_fringe",
+        "zero_strong_green_interior_boundary_spill"
+      ],
+      "alpha_counts": {
+        "transparent_pixels": 1096508,
+        "opaque_pixels": 971,
+        "fractional_alpha_pixels": 474686,
+        "border_foreground_pixels": 505,
+        "strong_green_exterior_pixels": 114,
+        "strong_magenta_exterior_pixels": 1938,
+        "strong_green_interior_boundary_pixels": 73
+      },
+      "failed_semantic_regions": [],
+      "face_alpha192_fraction": 0.9881436314363143,
+      "face_median_alpha": 253
+    },
+    "B": {
+      "job": "GEN-V7-HEAVEN-B",
+      "raw_size": [
+        1085,
+        1449
+      ],
+      "raw_bytes": 1042769,
+      "sha256": "d46f58fab0b85cea5d165b6fe1e6858bbcfc2bfb79440ba7b9810c500daaedd8",
+      "backup_sha_match": true,
+      "reference_size": [
+        1617,
+        2160
+      ],
+      "reference_sha256": "5895feee66928de34d638681c374c6e03a76e3d567d349391f721f88ff86ccb4",
+      "iou": 0.8610726396324951,
+      "bbox_v6": [
+        0.05195,
+        0.00602,
+        0.97403,
+        0.85509
+      ],
+      "bbox_candidate": [
+        0.047,
+        0.00648,
+        0.98083,
+        0.86204
+      ],
+      "bbox_delta_pp": [
+        -0.495,
+        0.046,
+        0.68,
+        0.695
+      ],
+      "centroid_delta_pp": [
+        0.32,
+        -0.092
+      ],
+      "matte_pass": false,
+      "matte_failed_checks": [
+        "has_opaque_foreground",
+        "foreground_not_on_canvas_border",
+        "zero_strong_green_exterior_fringe",
+        "zero_strong_magenta_exterior_fringe",
+        "zero_strong_green_interior_boundary_spill"
+      ],
+      "alpha_counts": {
+        "transparent_pixels": 1093677,
+        "opaque_pixels": 848,
+        "fractional_alpha_pixels": 477640,
+        "border_foreground_pixels": 374,
+        "strong_green_exterior_pixels": 127,
+        "strong_magenta_exterior_pixels": 3101,
+        "strong_green_interior_boundary_pixels": 79
+      },
+      "failed_semantic_regions": [],
+      "face_alpha192_fraction": 1.0,
+      "face_median_alpha": 253
+    }
+  },
+  "ultra": {
+    "A": {
+      "job": "GEN-V7-ULTRA-A",
+      "raw_size": [
+        1056,
+        1489
+      ],
+      "raw_bytes": 1055863,
+      "sha256": "43cc61ffe2a4112a75e1cb89f8ed867a08ce5d3fdadd5680a9380dbafbf9f210",
+      "backup_sha_match": true,
+      "reference_size": [
+        1531,
+        2160
+      ],
+      "reference_sha256": "89582a75b688cc938c1ce80a9675d5f2a61de97f9b9c0912128af50a45e19941",
+      "iou": 0.9031976527661283,
+      "bbox_v6": [
+        0.03331,
+        0.04491,
+        0.97126,
+        0.91343
+      ],
+      "bbox_candidate": [
+        0.02939,
+        0.03889,
+        0.97779,
+        0.91481
+      ],
+      "bbox_delta_pp": [
+        -0.392,
+        -0.602,
+        0.653,
+        0.138
+      ],
+      "centroid_delta_pp": [
+        0.422,
+        -0.404
+      ],
+      "matte_pass": false,
+      "matte_failed_checks": [
+        "has_opaque_foreground",
+        "foreground_not_on_canvas_border",
+        "zero_strong_green_exterior_fringe",
+        "zero_strong_magenta_exterior_fringe",
+        "zero_strong_green_interior_boundary_spill"
+      ],
+      "alpha_counts": {
+        "transparent_pixels": 978380,
+        "opaque_pixels": 177,
+        "fractional_alpha_pixels": 593827,
+        "border_foreground_pixels": 1059,
+        "strong_green_exterior_pixels": 18,
+        "strong_magenta_exterior_pixels": 6484,
+        "strong_green_interior_boundary_pixels": 5
+      },
+      "failed_semantic_regions": [],
+      "face_alpha192_fraction": 1.0,
+      "face_median_alpha": 253
+    },
+    "B": {
+      "job": "GEN-V7-ULTRA-B",
+      "raw_size": [
+        1056,
+        1489
+      ],
+      "raw_bytes": 906249,
+      "sha256": "0a3a545a71acd03b27bb0664f8a42711cd2e1bd7b7b1578494d75c89894aab5a",
+      "backup_sha_match": true,
+      "reference_size": [
+        1531,
+        2160
+      ],
+      "reference_sha256": "89582a75b688cc938c1ce80a9675d5f2a61de97f9b9c0912128af50a45e19941",
+      "iou": 0.8999840654379349,
+      "bbox_v6": [
+        0.03331,
+        0.04491,
+        0.97126,
+        0.91343
+      ],
+      "bbox_candidate": [
+        0.02939,
+        0.03611,
+        0.97845,
+        0.91435
+      ],
+      "bbox_delta_pp": [
+        -0.392,
+        -0.88,
+        0.719,
+        0.092
+      ],
+      "centroid_delta_pp": [
+        0.181,
+        -0.432
+      ],
+      "matte_pass": false,
+      "matte_failed_checks": [
+        "has_opaque_foreground",
+        "foreground_not_on_canvas_border",
+        "zero_strong_green_exterior_fringe",
+        "zero_strong_magenta_exterior_fringe",
+        "zero_strong_green_interior_boundary_spill"
+      ],
+      "alpha_counts": {
+        "transparent_pixels": 1148434,
+        "opaque_pixels": 226,
+        "fractional_alpha_pixels": 423724,
+        "border_foreground_pixels": 186,
+        "strong_green_exterior_pixels": 36,
+        "strong_magenta_exterior_pixels": 1562,
+        "strong_green_interior_boundary_pixels": 25
+      },
+      "failed_semantic_regions": [],
+      "face_alpha192_fraction": 1.0,
+      "face_median_alpha": 253
+    }
+  }
+}
