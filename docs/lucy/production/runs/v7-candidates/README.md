@@ -36,3 +36,6 @@ Owner selected **Zero B, Heaven B, Ultra C**. Ultra C is a new front-facing pain
 
 ### Three painted Ultra aura alternatives
 Marco requested three new VFX-only variants, permitted additional aura on Lucy, and reserved glass-wing placement for Opus. [Comparison and recommendation](ultra-aura-approval.md): C recommended, not yet selected. Exactly three isolated aura generation calls (not character rerolls). All three source composites pass strict matte checks. Approved figure intact, runtime unchanged.
+
+### Owner decision: all three aura variants approved
+Marco approved A, B and C; Opus may use them all or animate the intermediate states. Previous selection-pending text is superseded for the aura only. See [updated approval and animation direction](ultra-aura-approval.md). The runtime, anatomy/export gates and final visual sign-off remain unchanged.

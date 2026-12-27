@@ -41,3 +41,7 @@ Checks of the unchanged v6 runtime: typecheck and site build passed; repository 
 
 ## New aura approval gate
 See [three painted aura alternatives](ultra-aura-approval.md). Marco permits additional aura around Ultra, provided the glass wings retain clear placement. Opus owns Ultra's cinematic design including wing deployment, with broad artistic freedom. The CPU overkill run finished neural luma processing and tiled collapse but failed decoded WebP hidden RGB; no final WebP is accepted. All three effect composites pass the strict source matte guard and preserve the figure. Await Marco's aura decision; no runtime changes.
+
+### Owner-approved aura animation addendum — 2026-12-28
+
+All three painted Ultra aura variants A/B/C are approved. Opus has full creative freedom to deploy any or all three, interpolate/animate their in-between states, or construct a continuous aura progression that responds to the new dual-katana choreography. Optional: A at rest, B charging, C at maximum intensity, with fluid transitions rather than abrupt asset swaps. This is nonprescriptive. Preserve separate glass-wing readability and the character canon, and maintain the final visual approval gate. Use the independent transparent effect layers in `Lucy-Ultra-aura-ABC-layers.zip`; see [owner approval and references](ultra-aura-approval.md). No further generation authorized by this decision; no merge or deployment.
