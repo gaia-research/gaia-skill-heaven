@@ -14,3 +14,27 @@ Pinned canonical rig from [previous review](ultra-anatomy-review.md). Actual C i
 
 ## Integration boundary
 Keep the active pack v6 until new paint and corresponding flow, relief, blink lids, eye close-up, face/camera anchors and stage alignment are ready together; no mismatched v6 animation for Ultra C. Preserve exact Hell assets, glass packs and sword on the line. No new page screenshots without Marco's permission. Formal desktop/mobile scene, cuts, blink, hair motion, lean, reduced motion/no-WebGL verification waits for compatible installed v7 pack. V6-v7 comparisons already recorded for Zero and Heaven; Ultra's new pose is approved as a departure. No merge or deployment.
+
+## Selected silhouette drift (normalized v6 canvas, alpha >= 192)
+No registration fitted; both figures independently resized to the actual v6 frame. Cyan = v6-only, magenta = selected v7-only, gray = both. Exact numbers in [selected-drift.json](selected-drift.json).
+
+| State | Intersection over union | Centroid drift X/Y (percentage points) | Overlay |
+| --- | --- | --- | --- |
+| Zero B | 95.13% | +0.389 / +0.377 | [Side by side + alpha overlay](zero-selected-drift.webp) |
+| Heaven B | 86.11% | +0.320 / -0.092 | [Side by side + alpha overlay](heaven-selected-drift.webp) |
+| Ultra C (isolated figure) | 35.35% | +4.875 / -3.104 | [Side by side + alpha overlay](ultra-selected-drift.webp) |
+
+Zero and Heaven still require local flow, relief, blink and anchor fits. Ultra is a deliberately new pose; the IoU is not a regression target for C and the v6 flow/lid maps cannot be reused blindly.
+
+## Export checkpoint and verification
+The selected-master handoff ZIP is available to Marco in ChatGPT Library as `Lucy-v7-selected-masters-and-aura.zip` (SHA256 manifest inside). Originals, selection mattes, and separate haze remain in ignored workbench; the full PNG backup succeeded. To reproduce, download the ZIP and use the checked-in restore tool (verifies the exact archive and each restored file, refuses overwrite, reinstalls the passing matte reports and semantic regions):
+
+```sh
+python scripts/assets/lucy-v7-restore-selected.py /path/to/Lucy-v7-selected-masters-and-aura.zip
+bash scripts/assets/backup-lucy-pngs.sh
+python scripts/assets/lucy-v7-overkill-export.py --states ultra zero heaven
+```
+
+Use pinned requirements, pinned model and cwebp 1.6.0. Python 3.12 was the available executor runtime (not the reference 3.11). The CPU neural run was started, but output has not passed WebP validation; do not publish unverified results. No final v7 byte-size delta can be claimed until decoded matte and alpha checks pass. Existing large/small byte baselines: Zero 365846/210434, Heaven 403664/225140, Ultra 355128/199444.
+
+Checks of the unchanged v6 runtime: typecheck and site build passed; repository tests encountered failures in install/stdio/session test suites; both front and pages browser tests were blocked by the missing Chromium Headless Shell and the install download was unavailable in this environment. Therefore stage visual acceptance, eye close-up/lids alignment and the runtime pack/index update are pending. Hell, glass wings, sword on line, and all existing runtime assets are untouched. No page-stage reshoot without authorization.

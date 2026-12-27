@@ -1,0 +1,98 @@
+{
+  "zero": {
+    "source_sha256": "8accce8a4bc71812d64e358a116b47faba163d4f9b06ea743636a6ab4b1559b1",
+    "source_ref_sha256": "63b98ca62657094ce3d607dee317b19f5ab8365051fe4555155ade7f51ddb4fc",
+    "v6_canvas": [
+      1617,
+      2160
+    ],
+    "iou_alpha192": 0.95133,
+    "bbox_v6": [
+      0.1107,
+      0.04583,
+      0.96042,
+      0.9412
+    ],
+    "bbox_v7": [
+      0.1107,
+      0.0412,
+      0.96351,
+      0.94213
+    ],
+    "bbox_delta_percentage_points": [
+      0.0,
+      -0.463,
+      0.309,
+      0.093
+    ],
+    "centroid_delta_percentage_points": [
+      0.389,
+      0.377
+    ],
+    "comparison": "Normalized to v6 canvas; no fitted registration; no separate haze on Ultra"
+  },
+  "heaven": {
+    "source_sha256": "2a991ec9f368805d85b0c6074a66a976584fbce488d2b076383c008edfe75854",
+    "source_ref_sha256": "5895feee66928de34d638681c374c6e03a76e3d567d349391f721f88ff86ccb4",
+    "v6_canvas": [
+      1617,
+      2160
+    ],
+    "iou_alpha192": 0.86107,
+    "bbox_v6": [
+      0.05195,
+      0.00602,
+      0.97403,
+      0.85509
+    ],
+    "bbox_v7": [
+      0.047,
+      0.00648,
+      0.98083,
+      0.86204
+    ],
+    "bbox_delta_percentage_points": [
+      -0.495,
+      0.046,
+      0.68,
+      0.694
+    ],
+    "centroid_delta_percentage_points": [
+      0.32,
+      -0.092
+    ],
+    "comparison": "Normalized to v6 canvas; no fitted registration; no separate haze on Ultra"
+  },
+  "ultra": {
+    "source_sha256": "923d724ec53d5f2e114ee871038488e84052c901a34dec8272bf15aff6f4948f",
+    "source_ref_sha256": "89582a75b688cc938c1ce80a9675d5f2a61de97f9b9c0912128af50a45e19941",
+    "v6_canvas": [
+      1531,
+      2160
+    ],
+    "iou_alpha192": 0.35351,
+    "bbox_v6": [
+      0.03331,
+      0.04491,
+      0.97126,
+      0.91343
+    ],
+    "bbox_v7": [
+      0.06009,
+      0.01157,
+      0.92097,
+      0.95926
+    ],
+    "bbox_delta_percentage_points": [
+      2.678,
+      -3.333,
+      -5.029,
+      4.583
+    ],
+    "centroid_delta_percentage_points": [
+      4.875,
+      -3.104
+    ],
+    "comparison": "Normalized to v6 canvas; no fitted registration; no separate haze on Ultra"
+  }
+}
