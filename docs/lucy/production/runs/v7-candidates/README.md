@@ -27,3 +27,6 @@ Zero's filter was simulated in raster space for candidate screening (not browser
 2. Deterministic non-generative matte cleanup and Zero tone protection; canonical overkill export, exact v6 canvas, WebP variants, validated lossless alpha; report sizes.
 3. Align flow/relief/lids/face/camera without changing behavior, restyle Heaven close-up eyes and lids. Keep original separate glass and line sword data; Hell byte-for-byte unchanged.
 4. Desktop/mobile all states and scenes, cuts/blink/flow/pointer/reduced-motion/no-WebGL; typecheck/tests/build/e2e:front/e2e:pages. Obtain permission before reshooting subpage stage images. Draft remains draft.
+
+### Ultra-only follow-up — owner relaxed pose preservation
+The owner asked for a base-mannequin anatomy check and allowed a new, front-facing Ultra pose with more golden smoke aura. See [anatomy review and Opus handoff](ultra-anatomy-review.md), [v6/A/B rig reprojections](ultra-rig-reprojection.webp), and [front + side canonical mannequin guide](ultra-front-mannequin-guide.webp). A has an unresolved foot-laterality concern despite its numerical fit; B remains the preferred v6-like alternative. C is a single remaining candidate slot, not generated or selected. No change to any other state or animation.
