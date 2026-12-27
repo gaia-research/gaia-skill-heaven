@@ -1915,7 +1915,6 @@ export class Stage {
     p.f('uPower', b.power)
     p.f('uHalo', b.halo)
     p.f('uNear', near ? 1 : 0)
-    p.f('uFine', this.tier === 'high' ? 1 : 0)
     p.f('uPeriod', 3.4)
     this.limbUniforms(p, l.still)
     p.fv('uBlade', 2, [...right.guard, ...right.point, ...left.guard, ...left.point])

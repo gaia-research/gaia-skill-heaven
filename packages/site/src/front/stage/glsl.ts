@@ -273,14 +273,17 @@ vec4 still(vec2 uv){
   return c;
 }
 vec2 spun(vec2 p, vec2 c, float a){ float s = sin(a), k = cos(a); p -= c; return vec2(p.x * k - p.y * s, p.x * s + p.y * k) + c; }
+/** How much of each joint's turn a point of the arm has taken: none at the seam of the shoulder, all of it past the joint. */
+vec3 given(vec2 q, vec2 S, vec2 E, vec2 W, vec2 u, vec2 f){ return vec3(ss(.04, .62, dot(q - S, u) / dot(u, u)), ss(-.3, .34, dot(q - E, f) / dot(f, f)), ss(-.2, .14, dot(q - W, f) / dot(f, f))); }
 /** Where in the painting the arm that now covers \`uv\` comes from. Bones turn and never stretch; cloth gives between them. */
 vec2 bone(vec2 uv, int i, vec3 bend){
   float side = i == 0 ? 1. : -1.; vec2 asp = vec2(uMove.w > 0. ? 1. / uMove.w : 1., 1.), p = uv * asp, q = p;
   vec2 S = uJoint[i * 3] * asp, E = uJoint[i * 3 + 1] * asp, W = uJoint[i * 3 + 2] * asp, u = E - S, f = W - E;
-  vec3 w = vec3(1.);
-  for (int k = 0; k < 4; k++) {
+  // at rest they turn by a hair, so a point is as good as where it came from; a swing is found in four steps
+  bool rest = abs(bend.x) + abs(bend.y) + abs(bend.z) < .05; vec3 w = rest ? given(p, S, E, W, u, f) : vec3(1.); int n = rest ? 1 : 4;
+  for (int k = 0; k < n; k++) {
     q = spun(p, S, bend.x * w.x * side); q = spun(q, E, bend.y * w.y * side); q = spun(q, W, bend.z * w.z * side);
-    w = vec3(ss(.04, .62, dot(q - S, u) / dot(u, u)), ss(-.3, .34, dot(q - E, f) / dot(f, f)), ss(-.2, .14, dot(q - W, f) / dot(f, f)));
+    w = given(q, S, E, W, u, f);
   }
   return q / asp;
 }
@@ -288,6 +291,8 @@ vec2 bone(vec2 uv, int i, vec3 bend){
 vec4 posed(vec2 uv, vec2 off){
   vec2 b = uv - off; float m = texture(uLimbs, b).r; vec4 c = still(b) * (1. - m);
   for (int i = 1; i >= 0; i--) {
+    // no arm reaches here: too far from the shoulder it hangs from
+    vec2 to = (uv - uJoint[i * 3]) * vec2(uMove.w > 0. ? 1. / uMove.w : 1., 1.); if (dot(to, to) > .42 || uv.y < uJoint[i * 3].y - .06) continue;
     vec4 arm = vec4(0.); float blur = length(uBend[i] - uWas[i]); int n = blur > .02 ? 9 : 1;
     for (int j = 0; j < n; j++) {
       vec2 q = bone(uv, i, mix(uBend[i], uWas[i], n > 1 ? (float(j) + hash(vAt * 713. + float(i))) / 9. : 0.));

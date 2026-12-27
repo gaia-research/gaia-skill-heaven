@@ -11,7 +11,7 @@ import { FIGURE_VS, HEAD, NOISE, PARTING } from './glsl'
  */
 export const AURA_FS = `${HEAD}${NOISE}${PARTING}
 in vec2 vUv, vAt; out vec4 o;
-uniform sampler2D uSmoke, uFig; uniform float uTime, uShape, uTop, uLevel, uFront, uPower, uHalo, uNear, uFine, uPeriod;
+uniform sampler2D uSmoke, uFig; uniform float uTime, uShape, uTop, uLevel, uFront, uPower, uHalo, uNear, uPeriod;
 uniform vec2 uJoint[6], uBlade[4]; uniform vec3 uBend[2]; uniform vec3 uDeep, uGold, uWhite;
 vec2 spun(vec2 p, vec2 c, float a){ float s = sin(a), k = cos(a); p -= c; return vec2(p.x * k - p.y * s, p.x * s + p.y * k) + c; }
 vec3 painted(vec2 uv, float n, float lod){
@@ -27,7 +27,9 @@ vec3 smoke(vec2 uv, float k, float lod){
 float fbm(vec2 p){ return noise(p) * .55 + noise(p * 2.03 + 7.1) * .28 + noise(p * 4.1 + 3.7) * .17; }
 void main(){
   vec2 asp = vec2(uShape, 1.), p = vUv * asp;
-  float shown = parting(vAt); if (uMode != 0 && shown > 0.) { o = vec4(0.); return; }
+  float shown = parting(vAt); o = vec4(0.); if (uMode != 0 && shown > 0.) return;
+  // nobody sees what lies behind her: her own body, away from the arms that may have moved, hides it
+  if (uNear < .5 && vUv.x > .42 && vUv.x < .58 && vUv.y > .28 && vUv.y < .9 && textureLod(uFig, vUv, 2.5).a > .985) return;
   vec3 c = vec3(0.); float body = 0.;
   for (int i = 0; i < 2; i++) {
     float side = i == 0 ? -1. : 1.;
@@ -36,7 +38,9 @@ void main(){
     q = spun(q, uJoint[i * 3 + 1] * asp, -uBend[i].y * side); q = spun(q, uJoint[i * 3 + 2] * asp, -uBend[i].z * side);
     vec2 uv = q / asp; float mine = ss(.5 - side * .02, .5 + side * .02, uv.x); if (mine <= 0. || uv.y < uTop - .02 || uv.y > 1.02) continue;
     vec2 g = uBlade[i * 2] * asp, along = uBlade[i * 2 + 1] * asp - g; float l = length(along); along /= l;
-    vec2 off = q - g; float a = dot(off, along) / l, d = dot(off, vec2(-along.y, along.x)); float ad = abs(d);
+    vec2 off = q - g; float a = dot(off, along) / l, d = dot(off, vec2(-along.y, along.x)); float ad = abs(d); if (uNear > .5 && (ad > .15 || a < -.12 || a > 1.12)) continue;
+    // no smoke here, and none on its way here
+    vec3 any = smoke(uv, .5, 4.6); if (ad > .14 && max(any.r, any.g) < .004) continue;
     // the light runs down the steel, and what is far from it is lit later
     float lit = ss(uFront * 1.5 + .02, uFront * 1.5 - .26, max(a, -.2) + ad * 1.1) * step(.001, uFront);
     if (lit <= 0.) continue;
@@ -53,34 +57,35 @@ void main(){
     float light = max(s.r, max(s.g, s.b));
     // far behind it the same smoke once more, larger and out of focus: that is its depth
     vec3 deep = smoke(uv + vec2(side * .012, .012) + curl * .03, k, 3.4);
-    float vein = 1. - abs(2. * fbm(q * vec2(15., 11.) + flow * 1.2 - vec2(0., -uTime * .32)) - 1.);
     if (uNear < .5) {
+      float vein = light < .02 ? 0. : 1. - abs(2. * fbm(q * vec2(15., 11.) + flow * 1.2 - vec2(0., -uTime * .32)) - 1.);
       c += (s * (.62 + .5 * vein * vein) * .92 + deep * uDeep * .5) * lit * mine;
       body += (light * .8 + max(deep.r, deep.g) * .5) * lit * mine;
     } else {
       // the few wisps that pass in front of the steel
-      float front = ss(.52, .82, fbm(q * vec2(5., 4.) + vec2(4., uTime * .24)));
+      float front = light < .02 ? 0. : ss(.52, .82, fbm(q * vec2(5., 4.) + vec2(4., uTime * .24)));
       c += s * front * .4 * lit * mine; body += light * front * .3 * lit * mine;
     }
     // what the steel itself gives off: a sheet of heat along the edge, brightest where it is just being lit
-    float on = ss(-.02, .05, a) * ss(1.04, .9, a), lick = fbm(vec2(a * 7. + d * 6. - uTime * .7, ad * 26. - uTime * 1.5));
+    float on = ad > .09 ? 0. : ss(-.02, .05, a) * ss(1.04, .9, a), lick = on <= 0. ? 0. : fbm(vec2(a * 7. + d * 6. - uTime * .7, ad * 26. - uTime * 1.5));
     float sheet = exp(-ad * mix(90., 52., lick)) * ss(.4, .85, lick) * on;
     float edge = exp(-pow((a - uFront * 1.5 + .12) * 9., 2.)) * step(uFront, .999) * exp(-ad * 46.) * on;
     c += ((uGold * sheet * (uNear > .5 ? .16 : .42)) + uWhite * edge * 1.3) * lit * mine * (.55 + .45 * uPower);
     // embers go up from it, each with its own life
-    if (uNear < .5 || uFine > .5) for (int j = 0; j < 2; j++) {
+    float near = max(deep.r, 0.) * 3.2 + (ad > .35 ? 0. : exp(-ad * 12.)) * ss(-.02, .05, a) * ss(1.04, .9, a) * .6;
+    if (uNear < .5 && near > .02) for (int j = 0; j < 2; j++) {
       float fj = float(j), many = 17. + fj * 12.; vec2 e = q * many + vec2(sin(uTime * .5 + q.y * 9.) * .35, uTime * (.62 + .3 * fj) + fj * 5.3), id = floor(e);
       float h = hash(id + float(i) * 13. + fj * 31.); if (h < .8) continue;
       vec2 at = fract(e) - .5 - (vec2(hash(id + 3.), hash(id + 5.)) - .5) * .6;
-      float glow = .5 + .5 * sin(uTime * (2. + 3. * h) + h * 40.), near = max(deep.r, 0.) * 3.2 + exp(-ad * 12.) * on * .6;
+      float glow = .5 + .5 * sin(uTime * (2. + 3. * h) + h * 40.);
       c += mix(uGold, uWhite, .5) * exp(-dot(at, at) * 190.) * glow * min(1., near) * lit * mine;
     }
   }
   if (uNear < .5 && uHalo > .003) {
     // the light round her own body: her outline, breathed upwards. It stays low round her head, where the glass begins
     vec2 rise = vec2((noise(vec2(p.x * 9., p.y * 6. + uTime * .5)) - .5) * .03, .010 + .022 * noise(vec2(p.x * 13. + 4., p.y * 7. + uTime * .8)));
-    float h = 0.; for (int i = 0; i < 6; i++) { float t = float(i) * 1.0472 + .4; h += textureLod(uFig, vUv + rise + vec2(cos(t) / uShape, sin(t)) * .012, 4.2).a; }
-    float ring = ss(.02, .75, h / 6.) * (.62 + .5 * fbm(p * vec2(11., 7.) + vec2(0., uTime * .55)));
+    float h = 0.; if (textureLod(uFig, vUv + rise, 6.).a > .012) for (int i = 0; i < 6; i++) { float t = float(i) * 1.0472 + .4; h += textureLod(uFig, vUv + rise + vec2(cos(t) / uShape, sin(t)) * .012, 4.2).a; }
+    float ring = h < .1 ? 0. : ss(.02, .75, h / 6.) * (.62 + .5 * fbm(p * vec2(11., 7.) + vec2(0., uTime * .55)));
     float low = mix(.16, 1., ss(.24, .5, vUv.y));
     c += mix(uDeep, uGold, .55) * ring * ring * .85 * uHalo * low;
   }

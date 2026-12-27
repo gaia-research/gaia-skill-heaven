@@ -113,7 +113,9 @@ async function visit({ size = DESK, touch = false, reduced = false, before, rout
 const heavy = (list) => list.filter((u) => /\.(fpk|riv|wasm|mp4|webm)(\?|$)/.test(u))
 /** What is played. The drawn glass of a state is a small file of lines, not footage. */
 const played = (list) => heavy(list).filter((u) => !/\/glass-(zero|heaven|hell|ultra)\b/.test(u))
-const pictures = (list) => list.filter((u) => /assets\/(lucy-)?(zero|heaven|hell|ultra)[^/]*\.webp/.test(u))
+const smoke = (list) => list.filter((u) => /assets\/lucy-ultra-aura\b/.test(u))
+/** Paintings of her. The smoke of Ultra's blades is a part of one and is counted by itself. */
+const pictures = (list) => list.filter((u) => /assets\/(lucy-)?(zero|heaven|hell|ultra)[^/]*\.webp/.test(u) && !smoke([u]).length)
 
 const groups = {
   async 'loading screen'() {
@@ -533,9 +535,11 @@ const groups = {
     const first = await seen()
     await v.page.waitForTimeout(900)
     ok('the picture is there, and stands still', first.length > 90_000 && first.equals(await seen()), first.length)
+    const early = smoke(v.asked).length
     await v.rung('ultra').click()
     await v.until({ world: 'ultra' })
     await v.page.waitForTimeout(900)
+    ok('the smoke of her blades comes with Ultra, and not before', early === 0 && smoke(v.asked).length === 1, [early, ...smoke(v.asked)])
     ok('a rung changes the picture at once, to a whole one', !first.equals(await seen()) && pictures(v.asked).length === 2, pictures(v.asked))
     const moving = await v.page.evaluate(() => document.getAnimations().filter((a) => a.playState === 'running').length)
     ok('nothing moves', moving === 0, moving)
