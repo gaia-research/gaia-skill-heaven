@@ -90,6 +90,9 @@ export interface Receiver {
   relief(surface: SurfaceId, image: HTMLImageElement): void
   flow(surface: SurfaceId, image: HTMLImageElement): void
   lids(surface: SurfaceId, image: HTMLImageElement): void
+  /** the light that rises from her blades, and which part of the painting her arms are */
+  aura(surface: SurfaceId, image: HTMLImageElement): void
+  limbs(surface: SurfaceId, image: HTMLImageElement): void
   /** her eyes, close, as one painting */
   portrait(surface: SurfaceId, image: HTMLImageElement, x?: number): void
   glass(surface: SurfaceId, track: GlassTrack): void
@@ -104,7 +107,7 @@ export interface Receiver {
  * be had; without one of the others she only holds still or stands without wings.
  */
 export async function loadPage(pack: LucyPack, small: boolean, to: Receiver, tell: (p: Progress) => void, signal: AbortSignal): Promise<void> {
-  const shapes = ORDER.flatMap((s) => (['relief', 'flow', 'lids'] as const).filter((k) => pack.stills[s][k]).map((k) => [s, k] as const))
+  const shapes = ORDER.flatMap((s) => (['relief', 'flow', 'lids', 'aura', 'limbs'] as const).filter((k) => pack.stills[s][k]).map((k) => [s, k] as const))
   const wings = ORDER.filter((s) => pack.wings?.[s])
   const files: Lighter[] = [
     ...ORDER.map((s) => (small && pack.small?.[s]) || pack.stills[s]),
@@ -147,11 +150,12 @@ export async function loadStill(pack: LucyPack, surface: SurfaceId, small: boole
     have.add(key)
     await run().catch(() => have.delete(key))
   }
-  const { src, eyes: close } = pack.stills[surface]
+  const { src, eyes: close, aura } = pack.stills[surface]
   const glass = pack.wings?.[surface]
   await Promise.all([
     once(surface, () => picture(surface, (small && pack.small?.[surface]?.src) || src, to, signal, quiet)),
     glass && once(`glass-${surface}`, async () => to.glass(surface, new GlassTrack(await openTrack(await bytes(glass.src, signal, quiet))))),
+    aura && once(`aura-${surface}`, async () => to.aura(surface, await still(aura.src, signal, quiet))),
     eyes && close && once(`eyes-${surface}`, async () => to.portrait(surface, await still(close.src, signal, quiet), close.x)),
   ])
 }

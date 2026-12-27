@@ -148,6 +148,11 @@ export function Front() {
     relief: (surface, image) => stage.current?.setRelief(surface, image),
     flow: (surface, image) => stage.current?.setFlow(surface, image),
     lids: (surface, image) => stage.current?.setLids(surface, image),
+    limbs: (surface, image) => stage.current?.setLimbs(surface, image),
+    aura: (surface, image) => {
+      stage.current?.setAura(surface, image)
+      stage.current?.pose()
+    },
     portrait: (surface, image, x) => {
       stage.current?.setPortrait(surface, image, x)
       stage.current?.pose()
@@ -981,6 +986,20 @@ function StillStage({ view, world, small }: { view: View; world: SurfaceId; smal
         </span>
       )}
       {!!view.ajar && <i className="still__door" style={{ left: `${(view.slit ?? 0.5) * 100}%` }} />}
+      {/* the smoke of her blades, at the strength it rests at: the middle one of the three painted ones. It is light on black, so its own box is what blends */}
+      {!eyes && still.aura && (
+        <div className="still__box still__box--light" style={box}>
+          <i
+            style={{
+              left: `${still.rect.x * 100}%`,
+              top: `${(still.rect.y + still.rect.h * still.aura.top) * 100}%`,
+              width: `${still.rect.w * 100}%`,
+              height: `${still.rect.h * (1 - still.aura.top) * 100}%`,
+              backgroundImage: `url(${still.aura.src})`,
+            }}
+          />
+        </div>
+      )}
       {eyes ? <img className="still__eyes" src={eyes.src} alt="" style={{ '--y': view.y, '--x': eyes.x ?? 0.5 } as CSSProperties} /> : (
       <div className="still__box" style={box}>
         <img

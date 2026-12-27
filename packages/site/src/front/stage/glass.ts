@@ -3,6 +3,7 @@ import {
   approach, axisAngle, clamp, cross, lerp, mixQuat, mulQuat, normalize, seeded, smooth, sub,
   type Quat, type Vec3,
 } from './math'
+import { unfolded } from './crown'
 import { STAGE, about, onto, rotate, type Camera, type Place } from './space'
 import type { GlassTrack } from './take'
 
@@ -204,6 +205,20 @@ export function poseIn(surface: SurfaceId, s: Shard, i: number, { t, aspect, foc
   }
 }
 
+/** Where Ultra's wings are joined to her back, in metres above the water. */
+const BACK = 1.52
+
+/** A pane of a wing on its way: folded down along her spine at 0, as it hangs at 1, a little further while it swings. */
+function folded(want: Pose, open: number): Pose {
+  if (open <= 0) return { ...want, s: 0, w: 0 }
+  const side = want.p[0] < 0 ? -1 : 1
+  const turn = axisAngle([0, 0, 1], -side * 1.9 * (1 - open))
+  const near = 0.25 + 0.75 * Math.min(1.04, open)
+  const [x, y, z] = rotate(turn, [want.p[0] * near, (want.p[1] - BACK) * near, want.p[2]])
+  const grown = smooth(0, 0.35, open)
+  return { p: [x, y + BACK, z], q: mulQuat(turn, want.q), s: want.s * near * grown, w: want.w * near * grown }
+}
+
 /** How much of a world's own glass each rung shows. */
 const SHARE_AT: Record<RungId, number> = { zero: 0, low: 0.62, med: 1, high: 0.6, xhigh: 0.8, max: 1, ultra: 1 }
 
@@ -290,6 +305,12 @@ export class Glass {
         }
         const o = this.one
         want = here ? { p: [o[0]!, o[1]!, o[2]!], q: [o[3]!, o[4]!, o[5]!, o[6]!], s: o[7]!, w: o[8]! } : { ...this.now[i]!, s: 0, w: 0 }
+        if (here && !settled && this.surface === 'ultra' && track.head.pieces[i]!.group === 'wing') {
+          // the crown is not brought from another world: it unfolds behind her
+          Object.assign(this.now[i]!, folded(want, unfolded(this.since, Math.min(1, Math.hypot(want.p[0], want.p[1] - BACK) / 2.2))))
+          this.write(i, this.now[i]!, shape, seed, tint)
+          return
+        }
       } else want = stood(poseIn(this.surface, s, i, { ...scene, since: this.since }), scene.camera)
       const pose = this.now[i]!
       if (settled) {
@@ -309,15 +330,19 @@ export class Glass {
         pose.s = lerp(from.s, want.s * live, b)
         pose.w = lerp(from.w, want.w * live, b)
       }
-      const at = i * FLOATS
-      this.data.set(pose.p, at)
-      this.data[at + 3] = shape
-      this.data.set(pose.q, at + 4)
-      this.data[at + 8] = pose.s
-      this.data[at + 9] = pose.w
-      this.data[at + 10] = seed
-      this.data[at + 11] = tint
+      this.write(i, pose, shape, seed, tint)
     })
+  }
+
+  private write(i: number, pose: Pose, shape: number, seed: number, tint: number): void {
+    const at = i * FLOATS
+    this.data.set(pose.p, at)
+    this.data[at + 3] = shape
+    this.data.set(pose.q, at + 4)
+    this.data[at + 8] = pose.s
+    this.data[at + 9] = pose.w
+    this.data[at + 10] = seed
+    this.data[at + 11] = tint
   }
 }
 

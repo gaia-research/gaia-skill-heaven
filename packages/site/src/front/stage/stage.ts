@@ -1,5 +1,7 @@
 import type { RungId, SurfaceId } from '../../product'
 import { BLUR_FS, BRIGHT_FS, FIGURE_FS, FIGURE_VS, FINAL_FS, FULL_VS, GROUND_FS, RIFT_FS, SLASH_FS } from './glsl'
+import { AURA_FS, AURA_VS } from './aura'
+import { SWELL, arms, burn, crossing, dolly, glint, type Arms } from './crown'
 import { copy, drop, program, target, texture, upload, type GL, type Program, type Target } from './gl'
 import { FLOATS, Glass, PILLARS, fillShot } from './glass'
 import { approach, clamp, cross, ground, lerp, normalize, outQuart, smooth, springStep, sub, type Quat, type Vec3 } from './math'
@@ -138,6 +140,7 @@ interface Kit {
   room: Room
   rift: Program
   figure: Program
+  aura: Program
   slash: Program
   bright: Program
   blur: Program
@@ -153,7 +156,7 @@ const ARRIVAL: Record<SurfaceId, { mode: 1 | 2 | 3; angle: number; way: [number,
   zero: { mode: 2, angle: 0, way: [0, -1] },
   heaven: { mode: 2, angle: 0.5, way: [-0.86, 0.5] },
   hell: { mode: 1, angle: -0.62, way: [0.8, -0.58] },
-  ultra: { mode: 3, angle: 0.72, way: [0, 1] },
+  ultra: { mode: 3, angle: 0.785, way: [0, 1] },
 }
 
 /** A blink, picture by picture at 24 a second: down in two, up more slowly. Steps of the painted strip. */
@@ -191,6 +194,11 @@ export class Stage {
   /** how each painting moves by itself, and her painted lids */
   private flows = new Map<SurfaceId, Relief>()
   private lidArt = new Map<SurfaceId, Relief>()
+  /** the light that rises from what she holds, and which part of a painting her arms are */
+  private auras = new Map<SurfaceId, Relief>()
+  private limbs = new Map<SurfaceId, Relief>()
+  /** since when she is in this world: a cut sets it, and whoever asks for no movement finds her long at rest */
+  private arrivedAt = -1e3
   private winkAt = 3
   /** her eyes are the picture of a scene: in which state, since when, and when they began to close the last time */
   private gaze: { of: SurfaceId; at: number; blink: number } | null = null
@@ -276,6 +284,7 @@ export class Stage {
       room: new Room(gl, empty),
       rift: full(RIFT_FS),
       figure: program(gl, FIGURE_VS, FIGURE_FS),
+      aura: program(gl, AURA_VS, AURA_FS),
       slash: full(SLASH_FS),
       bright: full(BRIGHT_FS),
       blur: full(BLUR_FS),
@@ -296,9 +305,13 @@ export class Stage {
     for (const r of this.loops.values()) r.forget(gl)
     this.footage?.her?.forget(gl)
     for (const e of Object.values(this.eyes)) e.forget(gl)
-    for (const p of [...this.portraits.values(), ...this.flows.values(), ...this.lidArt.values()]) {
+    for (const p of [...this.portraits.values(), ...this.flows.values(), ...this.lidArt.values(), ...this.limbs.values()]) {
       p.tex = texture(gl)
       upload(gl, p.tex, p.image)
+    }
+    for (const a of this.auras.values()) {
+      a.tex = texture(gl, true)
+      upload(gl, a.tex, a.image, true)
     }
     this.fresh()
     this.held = null
@@ -338,7 +351,7 @@ export class Stage {
     this.canvas.removeEventListener('webglcontextlost', this.onLost)
     this.canvas.removeEventListener('webglcontextrestored', this.onRestored)
     this.free()
-    for (const l of [...this.loaded.values(), ...this.reliefs.values(), ...this.portraits.values(), ...this.flows.values(), ...this.lidArt.values()]) this.gl.deleteTexture(l.tex)
+    for (const l of [...this.loaded.values(), ...this.reliefs.values(), ...this.portraits.values(), ...this.flows.values(), ...this.lidArt.values(), ...this.limbs.values(), ...this.auras.values()]) this.gl.deleteTexture(l.tex)
     for (const m of this.moves.values()) m.reel.rest()
     for (const r of this.loops.values()) r.rest()
     this.footage?.her?.rest()
@@ -348,6 +361,8 @@ export class Stage {
     this.portraits.clear()
     this.flows.clear()
     this.lidArt.clear()
+    this.limbs.clear()
+    this.auras.clear()
     this.gl.getExtension('WEBGL_lose_context')?.loseContext()
   }
 
@@ -388,11 +403,21 @@ export class Stage {
     this.keep(this.lidArt, surface, image)
   }
 
-  private keep(where: Map<SurfaceId, Relief>, surface: SurfaceId, image: TexImageSource): void {
+  /** Which part of a painting is an arm and what it holds. Without it she stands as she was painted. */
+  setLimbs(surface: SurfaceId, image: TexImageSource): void {
+    this.keep(this.limbs, surface, image)
+  }
+
+  /** The painted light that rises from her blades. */
+  setAura(surface: SurfaceId, image: TexImageSource): void {
+    this.keep(this.auras, surface, image, true)
+  }
+
+  private keep(where: Map<SurfaceId, Relief>, surface: SurfaceId, image: TexImageSource, mip = false): void {
     const old = where.get(surface)
     if (old) this.gl.deleteTexture(old.tex)
-    const tex = texture(this.gl)
-    upload(this.gl, tex, image)
+    const tex = texture(this.gl, mip)
+    upload(this.gl, tex, image, mip)
     where.set(surface, { image, tex })
   }
 
@@ -626,6 +651,7 @@ export class Stage {
       this.queued = null
       if (surface !== this.surface) this.fresh()
       this.surface = surface
+      this.arrivedAt = -1e3
       this.rung = rung
       this.look(1)
       this.glass.go(surface, rung)
@@ -702,6 +728,16 @@ export class Stage {
     }
     const still = this.loaded.get(to)?.still ?? this.loaded.get(this.surface)?.still
     const f = still ? this.point(still.focus, box) : [0, 0]
+    // two blades that are really crossed open the world exactly where they cross
+    if (still?.limbs && this.limbs.has(to) && !film) {
+      const { limbs, rect, face } = still
+      const [u, v] = crossing(limbs.right, limbs.left, (rect.w * 0.75) / rect.h)
+      const kept = this.cam
+      this.cam = this.lens(to)
+      const [x, y] = this.point([rect.x + u * rect.w, rect.y + v * rect.h], this.closer(this.box(this.want), face, dolly(0).zoom))
+      this.cam = kept
+      return { mode: a.mode, cut: [x, y, a.angle], way: a.way }
+    }
     // leaving Hell for the still water closes on the horizon itself
     const y = to === 'zero' && still ? this.point([0.5, still.ground ?? 0.75], box)[1]! : f[1]! * 0.55
     return { mode: a.mode, cut: [f[0]! * 0.55, y, a.angle], way: a.way }
@@ -908,7 +944,28 @@ export class Stage {
     const hw = hh * 0.75
     const x = lerp(cam.x, face[0], v.face)
     const y = lerp(cam.y, face[1], v.face)
-    return [(v.x * 2 - 1) * this.aspect - (x * 2 - 1) * hw, 1 - v.y * 2 - (1 - y * 2) * hh, hw, hh]
+    const box: [number, number, number, number] = [(v.x * 2 - 1) * this.aspect - (x * 2 - 1) * hw, 1 - v.y * 2 - (1 - y * 2) * hh, hw, hh]
+    const near = v === this.view ? this.entrance().zoom : 1
+    return near === 1 ? box : this.closer(box, face, near)
+  }
+
+  /** She arrives close to the lens: it looks at her waist, so that her face and both blades are in the picture. */
+  private closer(box: readonly [number, number, number, number], face: readonly number[], near: number): [number, number, number, number] {
+    const [ax, ay] = this.point([face[0]!, face[1]! + 0.2], box)
+    const k = (near - 1) / near
+    const [tx, ty] = [ax * (1 - 0.35 * k), lerp(ay, 0.06, k)]
+    return [tx + (box[0] - ax) * near, ty + (box[1] - ay) * near, box[2] * near, box[3] * near]
+  }
+
+  /** The camera of an entrance: only a painting whose arms can move has one. */
+  private entrance(): { zoom: number; tilt: number } {
+    return this.limbs.has(this.surface) && !this.shot ? dolly(this.time - this.arrivedAt) : { zoom: 1, tilt: 0 }
+  }
+
+  /** How far the next blow is drawn, 0 to 1. */
+  private winding(): number {
+    const t = this.turn
+    return t && t.struck < 0 ? clamp((this.time - t.at) / t.wind) : 0
   }
 
   private lens(surface: SurfaceId): { zoom: number; x: number; y: number } {
@@ -1172,6 +1229,7 @@ export class Stage {
     this.ghostAt = this.time
     this.shot = null
     this.turn = null
+    this.arrivedAt = -1e3
     this.sweeps = []
     this.fresh()
     if (this.surface !== s.to) this.before = this.surface
@@ -1232,6 +1290,7 @@ export class Stage {
     if (to) copy(this.gl, this.gaze ? to.front : to.world, to.old)
     this.gaze = null
     t.struck = this.time
+    this.arrivedAt = this.time
     this.flips(t.to)
     this.before = this.surface
     this.surface = t.to
@@ -1457,9 +1516,13 @@ export class Stage {
     copy(gl, to.base, to.world)
     this.heap(this.glass.data, this.glass.count, eye, STAGE.distance)
     this.shards(to.world, to.base, eye, light, false)
+    // the smoke stands between the glass and her, in her world alone: it parts with it
+    const at = this.stance(box, struck)
+    this.smoke(to.world, at, box, false)
 
     this.parting(struck, opening, open)
     this.figure(to.scene, struck, box, W.invert)
+    if (this.tier !== 'low') this.smoke(to.scene, at, box, true)
     // the streak of her blade begins where the inked frame ends: nobody could see it inside.
     // It is as bright as that frame, so it comes no more often: a hurried blow goes without both.
     const drawn = struck - CUT.impact
@@ -1785,11 +1848,9 @@ export class Stage {
     }
   }
 
-  private paint(into: Target, src: Source, share: number, struck: number, box: [number, number, number, number], invert: number): void {
-    const l = this.loaded.get(this.surface)
-    if (!l) return
-    const { gl, kit, turn: t, time: now } = this
-    const A = this.aspect
+  /** Where the picture of her stands in this moment: the weight of the blow, her breath and the pointer. */
+  private stance(box: readonly [number, number, number, number], struck: number): { cx: number; cy: number; hw: number; hh: number; roll: number; flash: number } {
+    const { turn: t, time: now } = this
     let [cx, cy, hw, hh] = box
     let roll = 0
     let size = 1
@@ -1802,35 +1863,114 @@ export class Stage {
       cy -= t.way[1] * 0.035 * k
       size = 1 - 0.018 * k
     } else if (t && struck >= 0) {
-      const left = acts ? 1 - springStep(struck, 11, 0.62) : 0
+      // one who arrives by herself needs no push
+      const left = acts && !this.limbs.has(this.surface) ? 1 - springStep(struck, 11, 0.62) : 0
       cx += t.way[0] * 0.13 * left
       cy += t.way[1] * 0.13 * left
       size = 1 + 0.1 * left
       roll = -t.way[0] * 0.07 * left
-      flash = (acts ? 0.4 : 0.2) * Math.exp(-struck * 16)
+      flash = (this.limbs.has(this.surface) ? 0.1 : acts ? 0.4 : 0.2) * Math.exp(-struck * 16)
     }
     const drift = this.surface === 'zero' ? 0.12 : 1
     cy += Math.sin(now * 0.55) * 0.011 * drift
     cx += this.aim.x * 0.016 + Math.sin(now * 0.31) * 0.004 * drift
     cy -= this.aim.y * 0.008
-    roll += Math.sin(now * 0.37) * 0.006 * drift
-    hw *= size
-    hh *= size
-    const rect = src.reel ? { x: 0, y: 0, w: 1, h: 1 } : l.still.rect
+    roll += Math.sin(now * 0.37) * 0.006 * drift + this.entrance().tilt
+    return { cx, cy, hw: hw * size, hh: hh * size, roll, flash }
+  }
+
+  /** Her arms as they are held now, for a painting that has them apart. */
+  private holds(late = 0): Arms {
+    return arms(this.time - this.arrivedAt - late, this.time - late, this.winding())
+  }
+
+  private limbUniforms(p: Program, still: Still): void {
+    const { right, left } = still.limbs!
+    p.fv('uJoint', 2, [...right.shoulder, ...right.elbow, ...right.wrist, ...left.shoulder, ...left.elbow, ...left.wrist])
+  }
+
+  /** The smoke of her blades, behind her or, thinner, in front of the steel. */
+  private smoke(into: Target, at: ReturnType<Stage['stance']>, box: readonly [number, number, number, number], near: boolean): void {
+    const l = this.loaded.get(this.surface)
+    const art = this.auras.get(this.surface)
+    const own = l?.still.aura
+    if (!l || !art || !own || !l.still.limbs) return
+    const { gl, kit, time: now } = this
+    const { rect, limbs: { right, left } } = l.still
+    const since = now - this.arrivedAt
+    const b = burn(since, now, (now - this.shineAt) % SWELL, this.winding())
+    if (b.front <= 0 && b.halo <= 0) return
+    this.into(into)
+    gl.enable(gl.BLEND)
+    gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE)
+    const p = kit.aura
+    p.use()
+    this.place(p, at, rect)
+    p.f('uPad', 0.34)
+    p.f('uShape', (rect.w * box[2]) / (rect.h * box[3]))
+    p.f('uTime', now)
+    p.f('uTop', own.top)
+    p.f('uLevel', b.level)
+    p.f('uFront', b.front)
+    p.f('uPower', b.power)
+    p.f('uHalo', b.halo)
+    p.f('uNear', near ? 1 : 0)
+    p.f('uFine', this.tier === 'high' ? 1 : 0)
+    p.f('uPeriod', 3.4)
+    this.limbUniforms(p, l.still)
+    p.fv('uBlade', 2, [...right.guard, ...right.point, ...left.guard, ...left.point])
+    // smoke hangs back behind the sword it comes from
+    const behind = this.holds(near ? 0.02 : 0.07)
+    p.fv('uBend', 3, [...behind.right, ...behind.left])
+    const g = WORLDS[this.surface].glass
+    p.fv('uDeep', 3, [0.62, 0.34, 0.07])
+    p.fv('uGold', 3, g[2])
+    p.fv('uWhite', 3, g[4])
+    this.between(p, near)
+    if (!near) p.i('uMode', 0)
+    p.tex('uSmoke', 0, art.tex)
+    p.tex('uFig', 1, l.tex)
+    gl.bindVertexArray(kit.empty)
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
+  }
+
+  /** Puts the corners of a picture where she stands. */
+  private place(p: Program, { cx, cy, hw, hh, roll }: ReturnType<Stage['stance']>, rect: Still['rect']): void {
     const s = Math.sin(roll)
     const c = Math.cos(roll)
     const ox = (rect.x + rect.w / 2) * 2 - 1
     const oy = 1 - (rect.y + rect.h / 2) * 2
+    p.f('uAspect', this.aspect)
+    p.f('uBox', cx + ox * hw * c - oy * hh * s, cy + ox * hw * s + oy * hh * c, rect.w * hw, rect.h * hh)
+    p.f('uRoll', roll)
+  }
+
+  private paint(into: Target, src: Source, share: number, struck: number, box: [number, number, number, number], invert: number): void {
+    const l = this.loaded.get(this.surface)
+    if (!l) return
+    const { gl, kit, turn: t, time: now } = this
+    const { cx, cy, hw, hh, roll, flash } = this.stance(box, struck)
+    const rect = src.reel ? { x: 0, y: 0, w: 1, h: 1 } : l.still.rect
     this.into(into)
     gl.enable(gl.BLEND)
     gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE)
     const p = kit.figure
     p.use()
-    p.f('uAspect', A)
-    p.f('uBox', cx + ox * hw * c - oy * hh * s, cy + ox * hw * s + oy * hh * c, rect.w * hw, rect.h * hh)
-    p.f('uRoll', roll)
+    this.place(p, { cx, cy, hw, hh, roll, flash }, rect)
     p.f('uTime', now)
     p.f('uShare', share)
+    const cut = src.reel ? undefined : this.limbs.get(this.surface)
+    const jointed = !!cut && !!l.still.limbs
+    p.f('uPad', jointed ? 0.3 : 0)
+    p.i('uArms', jointed ? 1 : 0)
+    p.tex('uLimbs', 4, cut?.tex ?? null)
+    if (jointed) {
+      const is = this.holds()
+      const was = this.holds(1 / 40)
+      this.limbUniforms(p, l.still)
+      p.fv('uBend', 3, [...is.right, ...is.left])
+      p.fv('uWas', 3, [...was.right, ...was.left])
+    }
     p.i('uAtlas', src.reel ? 1 : 0)
     p.f('uAtlasSplit', src.reel ? src.reel.data.split : 1)
     p.f('uAtlasMatte', src.reel ? src.reel.data.matte[0] : 1, src.reel ? src.reel.data.matte[1] : 1)
@@ -1855,6 +1995,8 @@ export class Stage {
     p.f('uMove', map ? moves!.amp : 0, moves?.waves ?? 0, moves?.pace ?? 0, (rect.h * hh) / Math.max(1e-6, rect.w * hw))
     p.tex('uMap', 2, map?.tex ?? null)
     const step = !src.reel && lids ? this.wink() : -1
+    const { star } = l.still
+    p.f('uStar', star?.[0] ?? 0, star?.[1] ?? 0, star?.[2] ?? 1, star && !src.reel && step <= 0 ? glint(now - this.arrivedAt, now) : 0)
     p.f('uLid', step, lids?.frames ?? 1)
     p.f('uLidBox', ...(lids?.box ?? ([0, 0, 1, 1] as const)))
     p.tex('uLids', 3, step < 0 ? null : (this.lidArt.get(this.surface)?.tex ?? null))
@@ -1899,7 +2041,7 @@ export class Stage {
     const since = struck - (t.soft ? 0 : CUT.impact)
     // two worlds locking together are brightest when they meet; one bursting open, when it bursts
     const { shut } = CUT
-    p.f('uBlow', t.mode === 2 ? 0.5 + 1.3 * smooth(0.2 * shut, shut, since) * Math.exp(-Math.max(0, since - shut) * 5) : 1.7 * Math.exp(-struck * 2.4))
+    p.f('uBlow', t.mode === 2 ? 0.5 + 1.3 * smooth(0.2 * shut, shut, since) * Math.exp(-Math.max(0, since - shut) * 5) : (this.limbs.has(this.surface) ? 0.7 : 1.7) * Math.exp(-struck * 2.4))
   }
 
   private slash(t: Turn, since: number, edge: readonly number[]): void {

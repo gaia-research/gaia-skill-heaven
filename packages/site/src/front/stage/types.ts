@@ -40,6 +40,21 @@ export interface Still {
   lids?: Lighter & { box: readonly [number, number, number, number]; frames: number }
   /** her eyes, close, as one painting */
   eyes?: Lighter & { x?: number }
+  /** painted light that rises from what she holds, on black: three strengths, one above the other. `top` is the share of the picture above it that stays free */
+  aura?: Lighter & { top: number }
+  /** which part of the painting is an arm and the sword in its hand, and where those turn (shares of the picture; her right arm first) */
+  limbs?: Lighter & { right: Limb; left: Limb }
+  /** the middle of an open eye that owns a star, and half its height (shares of the picture) */
+  star?: readonly [number, number, number]
+}
+
+/** The joints of one arm and the two ends of the steel in its hand. */
+export interface Limb {
+  shoulder: readonly [number, number]
+  elbow: readonly [number, number]
+  wrist: readonly [number, number]
+  guard: readonly [number, number]
+  point: readonly [number, number]
 }
 
 export interface Lighter {

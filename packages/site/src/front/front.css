@@ -346,6 +346,8 @@ html:has(.gate) { overflow: hidden; scrollbar-gutter: stable; }
   position: absolute; left: 50%; top: calc(var(--y) * 100lvh); width: 102vw; max-width: none; translate: -50% -50%;
   -webkit-mask-image: linear-gradient(transparent, #000 24%, #000 76%, transparent); mask-image: linear-gradient(transparent, #000 24%, #000 76%, transparent);
 }
+.still__box--light { mix-blend-mode: screen; }
+.still__box--light i { position: absolute; background-size: 100% 300%; background-position: 0 50%; }
 .still__door { position: absolute; top: 10lvh; bottom: 40lvh; width: 18px; margin-left: -9px; background: #eefcff; box-shadow: 0 0 60px 14px rgb(150 215 230 / 0.42), 0 0 220px 60px rgb(77 127 150 / 0.4); }
 .fall[data-world='zero'] .still__word { color: #77747c; }
 .fall[data-world='zero'] .still__door { background: #f7f6f4; box-shadow: 0 0 60px 14px rgb(207 205 210 / 0.42), 0 0 220px 60px rgb(139 136 144 / 0.4); }
