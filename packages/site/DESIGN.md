@@ -51,8 +51,8 @@ ultra     #070503   #fff6e3   #cdbd9c   rgba(255,220,150,.24)   #ffc857
   stage's figure shader, and as CSS where there is no 3D), the light round her is
   grey, her sword on the line is grey, and her bright hair throws a soft white
   halo. No glass, no coloured light, no shadow cast under her. The pages behind
-  the front page still draw Zero in colour (`site/site.css`, `assets/shots`);
-  shooting those pictures again will now wash them.
+  the front page do the same: Zero's tokens in `site/site.css`, its sword there, and
+  its pictures in `assets/shots`, which the washed stage takes.
 - **Hell is a true negative.** The stage paints everything un-inverted and turns
   the finished picture over in its last pass. Nothing is ever corrected back,
   and no CSS filter inverts a picture. Hell carries no UI red.
@@ -270,8 +270,8 @@ nobody has shown it (`/tested`). Nothing is rounded.
 ### The ground and the four worlds
 
 Six colours make a world, the same six as on the front page: `--ground --ink --ink-2
---hair --veil --accent`. A test keeps Heaven, Hell and Ultra equal in `site/site.css`
-and `front/front.css`; Zero differs since the front page washed it (#455). The document
+--hair --veil --accent`. A test keeps the four worlds equal in `site/site.css`
+and `front/front.css`. The document
 stands on washed charcoal `#1b1a1c` with bone ink `#eeebe6`, never on black, so it reads
 as print against her stage. On `/modes` the whole page, bar and foot included, stands in
 the world of the mode.

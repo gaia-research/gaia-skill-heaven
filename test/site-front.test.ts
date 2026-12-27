@@ -646,6 +646,11 @@ describe("Zero is washed", () => {
     expect(page).toContain(`const ZERO_WASH = '${WASH}'`);
     expect(page).toContain("world === 'zero' ? ZERO_WASH");
   });
+
+  it("is washed on the pages behind too", () => {
+    expect(site("src/site/site.css")).toContain("html:has(.sx[data-world='zero']) { background: #1b1a1c; }");
+    expect(site("src/pages/sword.css")).toContain(".sx [data-world='zero'] .line__sword { filter: grayscale(1); }");
+  });
 });
 
 describe("what a visit costs and who it serves", () => {
