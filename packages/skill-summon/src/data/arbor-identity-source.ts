@@ -9,7 +9,7 @@ import { createHash } from "node:crypto";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { assertArborIdentityContext, type ArborIdentityContext } from "skill-zero";
+import { parseArborIdentity, type ArborIdentityContext } from "skill-zero";
 
 import { readConfinedFile } from "./confined-file.js";
 import { settingPassed } from "./configured-source.js";
@@ -56,11 +56,10 @@ async function readIdentity(read: () => Promise<Buffer>): Promise<ArborIdentityL
       return { context: null, problem: jsonProblem(error), sha256: digest };
     }
     try {
-      assertArborIdentityContext(parsed);
+      return { context: parseArborIdentity(parsed), problem: null, sha256: digest };
     } catch (error) {
       return { context: null, problem: describe(error), sha256: digest };
     }
-    return { context: parsed, problem: null, sha256: digest };
   } catch (error) {
     const code = (error as NodeJS.ErrnoException).code;
     if (code === "ENOENT" || code === "ENOTDIR") return absent();

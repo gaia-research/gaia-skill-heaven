@@ -4,7 +4,8 @@
 // Arbor binds every record to `{id, contentSha256}` of a skill's canonical Tree
 // file. The retrieval index carries the id and nothing else, so a consumer with
 // only the index can never prove a candidate is the subject a record describes.
-// This artifact closes that gap with bytes, not assumptions.
+// This artifact closes that gap with bytes, not assumptions. The Tree publishes it
+// beside its index, from the same build; nothing here computes a hash of its own.
 //
 // The two rules that make it honest, and that the loader enforces:
 //
@@ -20,6 +21,9 @@
 // to any upstream contract, and it never becomes evidence of behavior — it only
 // answers "which published subject, if any, is this candidate".
 
+/** The identity file the Tree publishes at `/graph/arbor/identity.json`. */
+export const TREE_IDENTITY_SCHEMA = "gaia.arbor-identity/v1" as const;
+
 export const ARBOR_IDENTITY_SCHEMA = "skill-heaven.arbor-identity-context/v1" as const;
 
 export type ArborIdentityEntry = {
@@ -29,6 +33,12 @@ export type ArborIdentityEntry = {
   sourceUrl: string | null;
   /** The canonical path the digest was taken from, for audit. */
   canonicalPath: string;
+  /**
+   * sha256 of the skill's own SKILL.md, as the Tree last read it from its author's repository.
+   * Absent or null when the Tree has not read one. This is another file than the one
+   * `contentSha256` hashes: compare an installed SKILL.md with this field only.
+   */
+  skillFileSha256?: string | null | undefined;
 };
 
 export type ArborIdentityContext = {
@@ -164,5 +174,45 @@ export function assertArborIdentityContext(
         throw new ArborIdentityError(`${label}.skills['${id}'].${key} must be a non-empty string.`);
       }
     }
+    const skillFile = fields.skillFileSha256 ?? null;
+    if (skillFile !== null && (typeof skillFile !== "string" || !/^[a-f0-9]{64}$/u.test(skillFile))) {
+      throw new ArborIdentityError(`${label}.skills['${id}'].skillFileSha256 must be a sha256 digest or null.`);
+    }
   }
+}
+
+/**
+ * Read an identity the Tree published, or one already in this runtime's own shape (an older
+ * bundled or saved copy). Fields this build does not know are left out, so the Tree can add
+ * one without breaking a reader.
+ */
+export function parseArborIdentity(value: unknown, label = "Arbor identity"): ArborIdentityContext {
+  const tree = value as Record<string, unknown> | null;
+  if (typeof value !== "object" || tree?.schema !== TREE_IDENTITY_SCHEMA) {
+    assertArborIdentityContext(value, label);
+    return value;
+  }
+  if (!tree.skills || typeof tree.skills !== "object" || Array.isArray(tree.skills)) {
+    throw new ArborIdentityError(`${label}.skills must be an object.`);
+  }
+  const skills = Object.entries(tree.skills as Record<string, unknown>).map(([id, entry]) => {
+    if (typeof entry !== "object" || entry === null) {
+      throw new ArborIdentityError(`${label}.skills['${id}'] must be an object.`);
+    }
+    const { contentSha256, sourceUrl, canonicalPath, skillFileSha256 } = entry as ArborIdentityEntry;
+    return [id, { contentSha256, sourceUrl, canonicalPath, skillFileSha256: skillFileSha256 ?? null }] as const;
+  });
+  const context = {
+    schema: ARBOR_IDENTITY_SCHEMA,
+    upstream: "https://github.com/gaia-research/gaia-skill-tree",
+    commit: tree.sourceRevision,
+    corpusSource: tree.corpus,
+    derivation: tree.derivation,
+    routeSource: "sourceUrl in the Tree's identity file",
+    capturedAt: tree.generatedAt,
+    counts: { indexed: skills.length, resolved: skills.length, unresolved: 0 },
+    skills: Object.fromEntries(skills),
+  };
+  assertArborIdentityContext(context, label);
+  return context;
 }

@@ -283,15 +283,10 @@ describe("the committed Arbor publication", () => {
     expect(publication.state).toBe("loaded");
     expect(publication.provenance?.upstream).toMatch(/gaia-skill-tree/u);
     expect(publication.provenance?.commit).toMatch(/^[a-f0-9]{40}$/u);
-    // REAL current state, not a fixture: upstream publishes 22 subjects and
-    // 3 `expert-declared` interaction edges (`pairsEvaluated: 0`).
-    expect(publication.subjects).toHaveLength(22);
+    // REAL current state, not a fixture. Counts are not repeated here: the bundle's refresh is automatic.
     expect(publication.subjects.map((subject) => subject.id)).toContain("obra/receiving-code-review");
-    expect(publication.edgeIndex?.edges).toHaveLength(3);
-    expect(publication.edgeIndex?.coverage).toEqual({
-      pairsEvaluated: 0,
-      absenceMeaning: "not-evaluated",
-    });
+    expect(publication.edgeIndex?.edges.length).toBeGreaterThan(0);
+    expect(publication.edgeIndex?.coverage.absenceMeaning).toBe("not-evaluated");
     expect(publication.problems).toEqual([]);
   });
 
@@ -333,23 +328,23 @@ describe("summon discloses its behavioral lenses", () => {
       preview: true,
       surface: "any",
     });
+    const bundled = await loadArborPublication();
+    const subjects = bundled.subjects.length;
+    const edges = bundled.edgeIndex!.edges.length;
     expect(outcome.arbor.publicationState).toBe("loaded");
-    expect(outcome.arbor.subjectsPublished).toBe(22);
+    expect(outcome.arbor.subjectsPublished).toBe(subjects);
     expect(outcome.composition).toMatchObject({
       mode: "relevance-only", selectionChanged: false, conditionsEvaluated: false,
       deliveryVerified: false,
       publication: {
-        state: "loaded", subjectsPublished: 22, edgesPublished: 3, matchedEdges: 0, problems: [],
+        state: "loaded", subjectsPublished: subjects, edgesPublished: edges, matchedEdges: 0, problems: [],
       },
       interactions: [],
     });
     expect(outcome.composition.members.every((member) => member.role === "proposed")).toBe(true);
-    expect(outcome.arbor.edgeCoverage).toEqual({
-      pairsEvaluated: 0,
-      absenceMeaning: "not-evaluated",
-    });
+    expect(outcome.arbor.edgeCoverage).toEqual(bundled.edgeIndex!.coverage);
     expect(outcome.arbor.corpus.canonical).toBe(true);
-    expect(outcome.arbor.note).toMatch(/22 published subject\(s\), 3 interaction edge\(s\)\. Absence of a record means not-evaluated/u);
+    expect(outcome.arbor.note).toContain(`${subjects} published subject(s), ${edges} interaction edge(s). Absence of a record means not-evaluated`);
     expect(outcome.previewed.length).toBeGreaterThan(0);
     for (const preview of outcome.previewed) {
       // Nothing is published, so the honest answer for every candidate is that
@@ -794,6 +789,7 @@ describe("the public wire", () => {
       namedSkills: async () => [],
     } as unknown as GaiaServiceType;
 
+    const bundled = await loadArborPublication();
     const active = await session();
     const previous = process.env.SKILL_SUMMON_SESSION;
     process.env.SKILL_SUMMON_SESSION = active.root;
@@ -828,7 +824,7 @@ describe("the public wire", () => {
       expect(structured.composition).toMatchObject({
         mode: "relevance-only", selectionChanged: false, conditionsEvaluated: false,
         publication: {
-          state: "loaded", subjectsPublished: 22, edgesPublished: 3, matchedEdges: 0, problems: [],
+          state: "loaded", subjectsPublished: bundled.subjects.length, edgesPublished: bundled.edgeIndex!.edges.length, matchedEdges: 0, problems: [],
         },
       });
     } finally {

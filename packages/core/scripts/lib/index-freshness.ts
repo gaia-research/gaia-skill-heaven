@@ -359,10 +359,8 @@ export function renderFreshnessIssue(report: IndexFreshnessReport): {
     "## Bundled last-resort snapshot refresh procedure",
     "",
     "```bash",
-    `# Copy the Tree-published docs/graph/arbor/skill-index.json & docs/graph/arbor/* at ${revHint}`,
-    `# into plugins/skill-heaven/data/skill-index.json and plugins/skill-heaven/data/arbor/`,
-    "npx tsx packages/core/scripts/build-arbor-identity.ts --tree /path/to/gaia-skill-tree",
-    "npm run build:mcp",
+    "# The weekly Bundled Tree Refresh run opens this as a pull request. By hand:",
+    `npx tsx packages/core/scripts/refresh-bundled-tree.ts --tree /path/to/gaia-skill-tree --commit ${revHint}`,
     "```",
   ].join("\n");
 

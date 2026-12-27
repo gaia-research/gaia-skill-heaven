@@ -179,18 +179,11 @@ describe("pinned upstream Arbor contracts", () => {
   });
 
   it("rejects malformed or unknown fields inside runtime.applicability", () => {
-    const sample = JSON.parse(
-      readFileSync(
-        join(
-          cacheRoot,
-          "runtime",
-          "obra",
-          "receiving-code-review",
-          "4c59202e1d414d1b1c274e6b350032e538c9b05807125a5bfd383b134fc8250a.json",
-        ),
-        "utf8",
-      ),
-    );
+    const index = JSON.parse(readFileSync(join(cacheRoot, "runtime", "index.json"), "utf8")) as {
+      subjects: { id: string; contentSha256: string }[];
+    };
+    const { id, contentSha256 } = index.subjects[0]!;
+    const sample = JSON.parse(readFileSync(join(cacheRoot, "runtime", id, `${contentSha256}.json`), "utf8"));
     expect(() => assertArborRuntime(sample)).not.toThrow();
     expect(() =>
       assertArborRuntime({
@@ -249,29 +242,20 @@ describe("committed Arbor publication cache", () => {
     expect(() => assertArborEdgeIndex(edges)).not.toThrow();
   });
 
-  it("records the CURRENT real state of the canonical publication: 22 subjects, 3 declared edges, 0 pairs evaluated", () => {
-    // This is a statement of fact about upstream at the pinned revision, not a
-    // fixture convenience. At gaia-skill-tree 9b4d9b98043140188f00b14d0ac8fa6bc02491b7
-    // (Arbor I 2026-11-10 seed), the projection publishes 22 subjects (the
-    // governed `obra/receiving-code-review` record plus 21 subjects from the
-    // declaration-first seed) and 3 `expert-declared` edges (`duplicates`,
-    // `unlocks`, `recovers`) with `pairsEvaluated: 0`.
+  it("keeps declared edges and interpreted ones apart, and never reads absence as a verdict", () => {
+    // Read from the cached publication: its refresh is automatic, so no count is repeated here.
     const runtimeIndex = JSON.parse(readFileSync(join(cacheRoot, "runtime", "index.json"), "utf8"));
     const edges = JSON.parse(readFileSync(join(cacheRoot, "edges.json"), "utf8"));
-    expect(runtimeIndex.subjects).toHaveLength(22);
     expect(runtimeIndex.subjects.map((s: { id: string }) => s.id)).toContain("obra/receiving-code-review");
-    expect(edges.edges).toHaveLength(3);
-    expect(edges.edges.map((e: { relation: string }) => e.relation)).toEqual([
-      "duplicates",
-      "unlocks",
-      "recovers",
-    ]);
-    for (const edge of edges.edges as { support: string; pairApplicable: boolean; observationSources: unknown[]; interpretationSource: unknown }[]) {
-      expect(edge.support).toBe("expert-declared");
-      expect(edge.pairApplicable).toBe(true);
-      expect(edge.observationSources).toEqual([]);
-      expect(edge.interpretationSource).toBeNull();
+    expect(edges.edges.length).toBeGreaterThan(0);
+    for (const edge of edges.edges as { support: string; observationSources: unknown[]; interpretationSource: unknown }[]) {
+      if (edge.support === "expert-declared") {
+        expect(edge.observationSources).toEqual([]);
+        expect(edge.interpretationSource).toBeNull();
+      } else {
+        expect(edge.interpretationSource).toMatch(/^[a-f0-9]{64}$/u);
+      }
     }
-    expect(edges.coverage).toEqual({ pairsEvaluated: 0, absenceMeaning: "not-evaluated" });
+    expect(edges.coverage.absenceMeaning).toBe("not-evaluated");
   });
 });
