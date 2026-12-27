@@ -18,7 +18,7 @@ import { describe, expect, it } from "vitest";
 import { consumeArbor } from "../src/arbor/consume.js";
 import { judgeArborBand, conditionMatcher } from "../src/arbor/band.js";
 import { inspectArborComposition, type CompositionMember } from "../src/arbor/composition.js";
-import { resolveArborIdentity, type ArborIdentityContext } from "../src/arbor/identity.js";
+import { parseArborIdentity, resolveArborIdentity } from "../src/arbor/identity.js";
 import { readArborPublication } from "../src/arbor/publication.js";
 import type { BandDirection } from "../src/arbor/band.js";
 
@@ -168,19 +168,22 @@ describe.skipIf(!HAVE_TREE)("refreshed Arbor I seed publication and identity joi
     });
   }
 
-  it("loads all 22 subjects and 3 declared edges with zero validation problems", () => {
+  // Counts are read from the bundle: its refresh is automatic and must not need an edit here.
+  it("loads every published subject and declared edge with zero validation problems", () => {
     const publication = fullPublication();
     expect(publication.state).toBe("loaded");
     expect(publication.problems).toEqual([]);
-    expect(publication.subjects).toHaveLength(22);
-    expect(publication.edgeIndex?.edges).toHaveLength(3);
+    const index = JSON.parse(readFileSync(join(TREE_ARBOR, "runtime/index.json"), "utf8")) as { subjects: unknown[] };
+    const edges = JSON.parse(readFileSync(join(TREE_ARBOR, "edges.json"), "utf8")) as { edges: unknown[] };
+    expect(index.subjects.length).toBeGreaterThan(0);
+    expect(publication.subjects).toHaveLength(index.subjects.length);
+    expect(publication.edgeIndex?.edges).toHaveLength(edges.edges.length);
   });
 
-  it("joins 16 refreshed subjects content-pinned against arbor-identity.json and reports 6 version mismatches", () => {
+  it("content-pins exactly the subjects whose published pin is the identity's current one", () => {
     const publication = fullPublication();
-    const identity = JSON.parse(readFileSync(IDENTITY_PATH, "utf8")) as ArborIdentityContext;
+    const identity = parseArborIdentity(JSON.parse(readFileSync(IDENTITY_PATH, "utf8")));
     const pinned: string[] = [];
-    const mismatched: string[] = [];
 
     for (const subject of publication.subjects) {
       const idResolution = resolveArborIdentity(identity, {
@@ -188,18 +191,17 @@ describe.skipIf(!HAVE_TREE)("refreshed Arbor I seed publication and identity joi
         sourceUrl: identity.skills[subject.id]?.sourceUrl,
         corpusRevision: identity.commit,
       });
-      expect(idResolution.pinned).toBe(true);
+      const current = identity.skills[subject.id];
+      expect(idResolution.pinned).toBe(current !== undefined);
       const report = consumeArbor(publication, {
         skillId: subject.id,
         contentSha256: idResolution.pinned ? idResolution.contentSha256 : null,
         canonicalSource: true,
       });
+      expect(report.join === "content-pinned", subject.id).toBe(current?.contentSha256 === subject.contentSha256);
       if (report.join === "content-pinned") pinned.push(subject.id);
-      else mismatched.push(`${subject.id}:${report.join}`);
     }
 
-    expect(pinned).toHaveLength(16);
-    expect(mismatched).toHaveLength(6);
     expect(pinned).toContain("obra/receiving-code-review");
     expect(pinned).toContain("garrytan/context-save");
     expect(pinned).toContain("garrytan/context-restore");
@@ -207,7 +209,7 @@ describe.skipIf(!HAVE_TREE)("refreshed Arbor I seed publication and identity joi
 
   it("abstains on expert-declared claims (no-governed-claim) and surfaces declared edge hypotheses", () => {
     const publication = fullPublication();
-    const identity = JSON.parse(readFileSync(IDENTITY_PATH, "utf8")) as ArborIdentityContext;
+    const identity = parseArborIdentity(JSON.parse(readFileSync(IDENTITY_PATH, "utf8")));
     const memberFor = (id: string): CompositionMember => ({
       role: "proposed",
       report: consumeArbor(publication, {

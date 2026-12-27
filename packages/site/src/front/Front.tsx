@@ -43,6 +43,9 @@ const DOOR: Record<SurfaceId, { label: string; anchor: string; tab?: string }> =
   ultra: { label: 'Open the door · demo ultra', anchor: 'run', tab: 'ultra' },
 }
 
+/** Zero's wash, where her picture is shown without the stage. The stage does the same in its shader. */
+const ZERO_WASH = 'grayscale(1) brightness(1.55) contrast(1.06)'
+
 /** `--sh-void`, the ground of the document: the picture parts onto it and closes over it. */
 const DOCUMENT_GROUND = [27 / 255, 26 / 255, 28 / 255] as const
 
@@ -988,7 +991,7 @@ function StillStage({ view, world, small }: { view: View; world: SurfaceId; smal
             top: `${still.rect.y * 100}%`,
             width: `${still.rect.w * 100}%`,
             height: `${still.rect.h * 100}%`,
-            filter: still.negative || world !== 'hell' ? undefined : 'invert(1)',
+            filter: world === 'zero' ? ZERO_WASH : still.negative || world !== 'hell' ? undefined : 'invert(1)',
           }}
         />
       </div>

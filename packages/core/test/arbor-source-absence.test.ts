@@ -1,9 +1,8 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { assertArborIdentityContext, resolveArborIdentity } from "../src/arbor/identity.js";
+import { assertArborIdentityContext, parseArborIdentity, resolveArborIdentity } from "../src/arbor/identity.js";
 
-const context: unknown = JSON.parse(readFileSync(new URL("../../../plugins/skill-heaven/data/arbor-identity.json", import.meta.url), "utf8"));
-assertArborIdentityContext(context);
+const context = parseArborIdentity(JSON.parse(readFileSync(new URL("../../../plugins/skill-heaven/data/arbor-identity.json", import.meta.url), "utf8")));
 const id = Object.keys(context.skills).find((id) => context.skills[id]!.sourceUrl === null)!;
 
 describe("canonical source absence is identity metadata, not a negative observation", () => {

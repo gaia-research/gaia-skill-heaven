@@ -23,6 +23,8 @@ export interface World {
   /** how much of the word is still visible far from her light */
   wordFloor: number
   invert: 0 | 1
+  /** her picture washed to black and white, and the room left flat: Zero's look */
+  wash: 0 | 1
   bloom: number
   /** still water under her: 0 none, 1 mirror */
   water: number
@@ -37,19 +39,21 @@ const hex = (h: string): Vec3 => [
 ]
 
 export const WORLDS: Record<SurfaceId, World> = {
+  // washed charcoal and bone, no coloured light anywhere: the v5 Zero look (#455)
   zero: {
-    ground: hex('#050608'),
-    key: hex('#4d7f96'),
-    glow: 0.34,
+    ground: hex('#1b1a1c'),
+    key: hex('#8b8890'),
+    glow: 0.16,
     streaks: 0,
-    shafts: 0.12,
-    word: hex('#c9d4da'),
-    wordDeep: hex('#1f3946'),
+    shafts: 0.1,
+    word: hex('#77747c'),
+    wordDeep: hex('#353337'),
     wordFloor: 0.16,
     invert: 0,
-    bloom: 0.55,
+    wash: 1,
+    bloom: 0.85,
     water: 1,
-    glass: [hex('#070a10'), hex('#1c3a4a'), hex('#37d6e0'), hex('#a9c3cf'), hex('#ffffff')],
+    glass: [hex('#0f0e10'), hex('#3a383c'), hex('#cfcdd2'), hex('#b4b1b8'), hex('#ffffff')],
   },
   heaven: {
     ground: hex('#05060b'),
@@ -62,6 +66,7 @@ export const WORLDS: Record<SurfaceId, World> = {
     wordDeep: hex('#9db4f0'),
     wordFloor: 0.66,
     invert: 0,
+    wash: 0,
     bloom: 0.66,
     water: 0,
     glass: [hex('#060a1e'), hex('#1c4ee7'), hex('#1ecff9'), hex('#c79bf6'), hex('#ffffff')],
@@ -76,6 +81,7 @@ export const WORLDS: Record<SurfaceId, World> = {
     wordDeep: hex('#f2f6ff'),
     wordFloor: 1,
     invert: 1,
+    wash: 0,
     bloom: 0.5,
     water: 0,
     // complements: inverted they become cobalt, magenta, orange and pale cyan, the breaks in her hair and glass
@@ -91,6 +97,7 @@ export const WORLDS: Record<SurfaceId, World> = {
     wordDeep: hex('#8a5514'),
     wordFloor: 0.2,
     invert: 0,
+    wash: 0,
     bloom: 0.62,
     water: 0,
     glass: [hex('#0d0720'), hex('#5a43d6'), hex('#ffb52e'), hex('#ffd98a'), hex('#fffdf4')],

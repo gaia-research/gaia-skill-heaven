@@ -1,0 +1,76 @@
+name: Bundled Tree Refresh
+
+# Copies the latest released Tree's published files into the bundle and opens (or
+# updates) one pull request. Never writes to main; a person merges.
+
+on:
+  schedule:
+    # Weekly (Mondays at 07:00 UTC), after the freshness check
+    - cron: '0 7 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bundled-tree-refresh
+  cancel-in-progress: false
+
+jobs:
+  refresh-bundle:
+    if: github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      DATA: plugins/skill-heaven/data
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - name: Copy the released Tree's published files
+        id: refresh
+        run: |
+          set -euo pipefail
+          TAG=$(gh api repos/gaia-research/gaia-skill-tree/releases/latest --jq .tag_name)
+          git clone --quiet --depth 1 --branch "$TAG" https://github.com/gaia-research/gaia-skill-tree "$RUNNER_TEMP/tree"
+          npx tsx packages/core/scripts/refresh-bundled-tree.ts --tree "$RUNNER_TEMP/tree"
+          npx tsx packages/skill-summon/scripts/check-bundled-index.ts
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          # The receipt always carries a new date, so it alone is not a change.
+          if [ -z "$(git status --porcelain -- "$DATA" ":!$DATA/arbor/provenance.json")" ]; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Open or update the pull request
+        if: steps.refresh.outputs.changed == 'true'
+        env:
+          TAG: ${{ steps.refresh.outputs.tag }}
+        run: |
+          set -euo pipefail
+          BRANCH=chore/refresh-bundled-tree
+          TITLE="chore(data): refresh the bundled skill list to $TAG"
+          {
+            echo "Copies gaia-skill-tree $TAG's published skill index, identity and Arbor files into the plugin, unchanged and from one commit. This is the copy a summon uses only when the live Tree and the saved copy are both out of reach."
+            echo
+            echo "People who already have the plugin get it with the next version raise."
+          } > "$RUNNER_TEMP/body.md"
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git switch -C "$BRANCH"
+          git add -A "$DATA"
+          git commit -m "$TITLE"
+          REMOTE_SHA=$(git ls-remote origin "refs/heads/$BRANCH" | cut -f1)
+          git push --force-with-lease="refs/heads/$BRANCH:$REMOTE_SHA" origin "HEAD:refs/heads/$BRANCH"
+          PR=$(gh pr list --state open --base main --head "$BRANCH" --json number --jq '.[0].number // empty')
+          if [ -n "$PR" ]; then
+            gh pr edit "$PR" --title "$TITLE" --body-file "$RUNNER_TEMP/body.md"
+          else
+            gh pr create --base main --head "$BRANCH" --title "$TITLE" --body-file "$RUNNER_TEMP/body.md"
+          fi

@@ -40,12 +40,19 @@ The world she is in owns every colour on the page. Six tokens per world, set on
 
 ```
           ground    ink       ink-2     hair (rules)            accent
-zero      #050608   #e6edf1   #9db0b9   rgba(190,220,230,.18)   #37d6e0
+zero      #1b1a1c   #eeebe6   #b4b1ad   rgba(238,235,230,.18)   #8b8890
 heaven    #05060b   #eef2fb   #aab4c9   rgba(214,226,255,.20)   #7fdcff
 hell      #f4f2ee   #111317   #474b55   rgba(17,19,23,.24)      #7a4408
 ultra     #070503   #fff6e3   #cdbd9c   rgba(255,220,150,.24)   #ffc857
 ```
 
+- **Zero is washed.** Black and white on charcoal, and nothing else in colour: her
+  picture goes through `grayscale(1) brightness(1.55) contrast(1.06)` (in the
+  stage's figure shader, and as CSS where there is no 3D), the light round her is
+  grey, her sword on the line is grey, and her bright hair throws a soft white
+  halo. No glass, no coloured light, no shadow cast under her. The pages behind
+  the front page do the same: Zero's tokens in `site/site.css`, its sword there, and
+  its pictures in `assets/shots`, which the washed stage takes.
 - **Hell is a true negative.** The stage paints everything un-inverted and turns
   the finished picture over in its last pass. Nothing is ever corrected back,
   and no CSS filter inverts a picture. Hell carries no UI red.
@@ -263,10 +270,11 @@ nobody has shown it (`/tested`). Nothing is rounded.
 ### The ground and the four worlds
 
 Six colours make a world, the same six as on the front page: `--ground --ink --ink-2
---hair --veil --accent`. A test keeps the four equal in `site/site.css` and
-`front/front.css`. The document stands on washed charcoal `#1b1a1c` with bone ink
-`#eeebe6`, never on black, so it reads as print against her stage. On `/modes` the whole
-page, bar and foot included, stands in the world of the mode.
+--hair --veil --accent`. A test keeps the four worlds equal in `site/site.css`
+and `front/front.css`. The document
+stands on washed charcoal `#1b1a1c` with bone ink `#eeebe6`, never on black, so it reads
+as print against her stage. On `/modes` the whole page, bar and foot included, stands in
+the world of the mode.
 
 `--ok` (mint) says checked and `--open` (amber) says not proven or not real, always beside
 their word. `--pit` is the ground of what a program printed, where that is not a pane.

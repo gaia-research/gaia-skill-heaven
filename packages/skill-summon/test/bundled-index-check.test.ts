@@ -46,7 +46,7 @@ describe("the bundled skill-index CI gate (/code-review round 1 on #256, nit 7)"
   it.skipIf(process.platform === "win32")("fails when the identity context is pinned at another revision", async () => {
     const paths = await copyOfBundle();
     await editJson(paths.identityPath, (value) => {
-      value.commit = "0".repeat(40);
+      value["commit" in value ? "commit" : "sourceRevision"] = "0".repeat(40);
     });
     const result = await checkBundledSkillIndex(paths);
     expect(result.ok).toBe(false);

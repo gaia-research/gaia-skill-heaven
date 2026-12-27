@@ -442,7 +442,10 @@ A read-only weekly freshness monitor (`.github/workflows/retrieval-freshness.yml
 and `packages/core/scripts/check-index-freshness.ts`) compares the committed
 index against the latest released Tree projection and idempotently opens or
 updates a single tracking issue when index age exceeds `STALE_AFTER_DAYS` (30)
-or upstream skills drift, without auto-committing or publishing index changes.
+or upstream skills drift. Since 2026-12-27 a second weekly run
+(`.github/workflows/bundled-tree-refresh.yml`) copies the released Tree's published
+files into the bundle and opens (or updates) one pull request with them; it never
+commits to `main`.
 
 ## Reproducing any of it
 
@@ -457,7 +460,7 @@ npx tsx packages/core/scripts/snapshot-corpus.ts \
 npx tsx packages/core/scripts/filter-expansions.ts --in packages/core/bench/corpus/expansions.raw.jsonl --rank-cutoff none
 npx tsx packages/core/scripts/build-skill-index.ts
 npx tsx packages/core/scripts/calibrate-floor.ts && npx tsx packages/core/scripts/build-skill-index.ts
-npx tsx packages/core/scripts/build-arbor-identity.ts --tree /path/to/gaia-skill-tree
+# The Tree now publishes the identity; this repo no longer builds it (refresh-bundled-tree.ts copies it).
 npm run build:mcp
 npx tsx packages/core/bench/run.ts --calibrate --out results/runs/2026-10-30
 npx tsx packages/core/scripts/check-index-freshness.ts --upstream-file /path/to/named-generated.json --upstream-version v8.29.1 --upstream-revision dc07528884a759dbd3668d4a0007469265ab396f
