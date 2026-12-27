@@ -445,7 +445,20 @@ function render(options) {
       return renderUltraCampaign(data, rawTarget, options.manifest ?? null, detail);
     }
   }
-  return renderBand(data, mode, target, options.manifest ?? null, detail, checkedOn(env));
+  if (mode === "ultra") return renderBand(data, mode, target, options.manifest ?? null, detail, checkedOn(env));
+  return renderBand(data, mode, bandTarget(data, mode, options.target), options.manifest ?? null, detail, checkedOn(env));
+}
+
+/** The rung a Heaven or Hell command names, with or without a request after it
+ * (#448). A first word the band holds is the rung; a longer text that starts any
+ * other way is all request, so the band opens on its default (""). A single word is
+ * returned as typed: `renderBand` redirects or refuses it. The Console reads the
+ * same text by the same rule (`selectionFromCommand` in packages/status).
+ * @param {LadderData} data @param {string} band @param {unknown} raw @returns {string} */
+function bandTarget(data, band, raw) {
+  const words = String(raw ?? "").trim().split(/\s+/);
+  const first = words[0].toLowerCase();
+  return words.length === 1 || rungById(data, first)?.band === band ? first : "";
 }
 
 /** `/summon <intent>` — the manual path, present at every rung including `zero`. */
@@ -677,13 +690,13 @@ function renderBand(
     }
     if (detail === "concise") {
       return {
-        text: `Unknown rung "${target}". ${info.surface} opens on ${inBand.join(" · ")}.\n`,
+        text: `Unknown rung ${quoteData(target)}. ${info.surface} opens on ${inBand.join(" · ")}.\n`,
         refused: false,
       };
     }
     const lines = header(data, `${bandGlyph(band)} ${info.surface} · ${info.direction}`);
     lines.push(...line(data, info.defaultRung));
-    lines.push("", `   Unknown rung "${target}". ${info.surface} opens on ${inBand.join(" · ")}.`, "");
+    lines.push("", `   Unknown rung ${quoteData(target)}. ${info.surface} opens on ${inBand.join(" · ")}.`, "");
     return { text: `${lines.join("\n")}\n`, refused: false };
   }
 

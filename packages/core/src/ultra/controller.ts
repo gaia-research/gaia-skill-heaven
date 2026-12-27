@@ -530,14 +530,20 @@ export function ultraControllerStatus(s: UltraState): {
   schema: "skill-heaven/controller-status/v1";
   state: string;
   mode?: UltraMode;
+  effective?: UltraRung;
   progress?: { completed: number; total: number };
 } {
   const total = s.units.length;
   const completed = s.units.filter((u) => u.status === "done" || u.status === "skipped").length;
+  const running = s.state === UltraStates.running;
+  // The approved rung of the phase being worked. Left out when the campaign was
+  // steered the other way, or is on hold: then it is not the depth in effect.
+  const rung = running ? s.plan?.phases[(activeUnit(s)?.phase ?? currentPhase(s)) - 1]?.rung : undefined;
   return {
     schema: "skill-heaven/controller-status/v1",
     state: s.state,
-    ...(s.state === UltraStates.running && s.mode ? { mode: s.mode } : {}),
+    ...(running && s.mode ? { mode: s.mode } : {}),
+    ...(rung && rungDirection(rung) === s.mode ? { effective: rung } : {}),
     ...(total > 0 ? { progress: { completed, total } } : {}),
   };
 }

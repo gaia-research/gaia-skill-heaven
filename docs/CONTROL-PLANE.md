@@ -133,7 +133,8 @@ controller:
   Hermes, Grok, Antigravity) read it and turn it into a `reported` controller
   with `source: "campaign"`; the parser is strict, and anything malformed becomes
   `null`. The Claude Code statusline reads it too and shows the direction while a
-  campaign runs; the Claude console mod does not read it yet.
+  campaign runs. The Claude console mod has no file access: it takes the same status from
+  the `campaign` tool's replies (`status`).
 - The state is `PLANNING`, `RUNNING`, `DONE` or `STOPPED`. While running, the
   direction shows beside it: `explore ›` (exploring, Hell's side) or `converge ‹`
   (converging, Heaven's side), or `hold` when waiting on the person. The status
@@ -141,9 +142,10 @@ controller:
 - Progress (`4/12`) renders only from `progress` on a `reported` controller.
   Nothing else computes it.
 - **`[ULTRA]` is never replaced by an effective rung.** `now HIGH ›` is a
-  separate field under Ultra (#137 K9). The controller does not report one yet:
-  it reads each phase's rung from the plan, not from the status file; the digest
-  shows it (`phase 2/3 at high`).
+  separate field under Ultra (#137 K9). The controller reports the approved
+  rung of the phase being worked (`effective`) while the campaign goes that rung's
+  way. Steered the other way, or on hold, it reports none; the digest still names
+  the phase's rung (`phase 2/3 at high`).
 - **Fixtures cannot leak.** `fixture` is produced only by
   `packages/status/src/fixtures.ts`; no adapter can construct it, and every
   projection prints `FIXTURE` beside it. A test asserts both.
@@ -353,7 +355,7 @@ summon with no agent id is attributed to *main*. Missing telemetry is said:
 ```
 skill-heaven      0.1.2 · gaia-research/gaia-skill-heaven · bundles one MCP server (skill-summon)
 console (preview) 0.1.0 · same repository · runs inside Claude Code as local code
-  reads           summon tool results · your /skill-* commands · Read/Agent tool calls (to observe, never to change)
+  reads           summon and campaign tool results · your /skill-* commands · Read/Agent tool calls (to observe, never to change)
   writes          nothing to disk · session-only $.state
   network         none of its own; /lens calls the bundled summon tool, which fetches the skill source
   disable         /plugin disable skill-heaven-console — the status entry, band and pane disappear; Skill Heaven is unchanged
@@ -428,13 +430,12 @@ your session` banner. It is the hand-off for builders and the review surface for
 | terminal status for the launcher | claude-zero `statusLine` command | built, deterministic |
 | persisted rung across projections | runtime rung state | **needs core contract** (rung commands are stateless by design, #91) |
 | repo loadouts / pins / exclusions | `.skill-heaven/scope.json` read by the engine | **do not build yet** — needs a core contract that cannot become a hidden authority boundary (#166) |
-| Ultra controller state | `campaign/status.json` written by the controller (`docs/STEERING.md`) | **built** — read by the console reader and the command-backed `/heaven` reports; and the Claude Code statusline (direction while running); the Claude console mod does not read it yet |
+| Ultra controller state | `campaign/status.json` written by the controller (`docs/STEERING.md`) | **built** — read by the console reader and the command-backed `/heaven` reports; and the Claude Code statusline (direction while running); the Claude console mod takes it from the `campaign` tool's replies |
 | Arbor-informed composition | canonical Arbor edges | **not built** — never drawn |
 
 ## 8. What waits
 
-Persisted rung contract · repo loadouts · the approved rung shown in every
-projection · the founder's
+Persisted rung contract · repo loadouts · the founder's
 supervised Ultra run (closes #126) · Arbor-informed composition · Cursor opt-in
 status adapter · a persistent Agy status API if one becomes available ·
 separate desktop Mod release acceptance (NEEDS DESKTOP PROBE: requires a

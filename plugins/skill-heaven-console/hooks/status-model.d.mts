@@ -267,12 +267,22 @@ export declare function readingFromProfileManifest(manifest: unknown): EntropyRe
 /**
  * A rung the user selected, from the text of a submitted prompt. Accepts the
  * plain and plugin-qualified forms (`/skill-hell high`,
- * `/skill-heaven:skill-hell high`). An argument the band does not hold returns
- * `null` — the renderer refuses it too, so nothing was selected.
- * `/skill-zero all` is still the `zero` rung (it changes what is cut, not where
- * the session sits).
+ * `/skill-heaven:skill-hell high`), with or without a request after them (#448).
+ * It reads the text the way the plugin's renderer does (`render-ladder.mjs`;
+ * test/rung-agreement.test.ts holds the two together):
+ *
+ * - Heaven and Hell: a first word the band holds is the rung and the rest is the
+ *   request (`/skill-hell max audit the login flow`). A longer text that starts
+ *   any other way is all request, so the band opens where it opens by default. A
+ *   single word the band does not hold is refused: `null`.
+ * - Ultra: any text is a campaign goal, except another rung's name (a redirect)
+ *   and `status` / `stop …`, which speak to a campaign and select nothing.
+ * - Zero: always `zero`. `all` changes what is cut, not where the session sits.
  */
 export declare function selectionFromCommand(text: string): EntropyReading | null;
+/** The typed rung command without the request after it: what a receipt may show
+ * as the source of a selection. The request is the person's prompt and stays out. */
+export declare function selectionLabel(typed: string): string;
 /** Apply a reading. Selecting `ultra` provisions the controller slot as
  * unavailable — no runtime reports controller state today. */
 export declare function withReading(status: SkillHeavenStatus, reading: EntropyReading): SkillHeavenStatus;
@@ -332,6 +342,12 @@ export declare function controllerFromSteeringEntry(entry: unknown): Controller 
  */
 export declare const CONTROLLER_STATUS_SCHEMA: "skill-heaven/controller-status/v1";
 export declare function controllerFromCampaignStatus(value: unknown): Controller | null;
+/**
+ * The campaign a `campaign` tool reply reports. Core puts the controller status
+ * in the reply (`status`); a Core that predates it names only `state` and
+ * `direction`, so its progress stays unknown. No campaign, or a malformed reply → `null`.
+ */
+export declare function controllerFromCampaignReply(reply: unknown): Controller | null;
 
 // compat.ts
 export declare const AGENT_PLUGIN_INSTALL: {
@@ -629,6 +645,8 @@ export declare function wake<S extends ConsoleCoreState>(state: S): S;
  * assumed.
  */
 export declare function structuredOf(r: unknown): unknown;
+/** The `campaign` tool's `structuredContent`, wherever the host put it. */
+export declare function campaignReplyOf(r: unknown): unknown;
 /** The first balanced `{ ... }` in `text` that parses as JSON. Strings are skipped
  * over so a brace inside one does not unbalance the scan. */
 export declare function firstJsonObject(text: string): unknown;
@@ -667,6 +685,9 @@ export declare function recordEvent<S extends ConsoleCoreState>(state: S, event:
 export declare function recordRead<S extends ConsoleCoreState>(state: S, path: string, reader: string, complete?: boolean): S;
 /** A rung command was typed and observed. */
 export declare function recordSelection<S extends ConsoleCoreState>(state: S, reading: EntropyReading, typed: string): S;
+/** A campaign reported itself. That is reported evidence, not a rung command: the
+ * session's own reading and `selectedFrom` stay as they are. */
+export declare function recordCampaign<S extends ConsoleCoreState>(state: S, controller: Controller): S;
 export declare function entryById(state: ConsoleCoreState, id: number): ConsoleEntry | undefined;
 /** A name that may be put in the prompt after the summon command: plain words
  * only. Tree skills carry display names with spaces ("Frontend Code Review",
