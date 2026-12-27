@@ -140,6 +140,65 @@ describe("canon Tree read order (a) -> (b) -> (c) -> (d)", () => {
     expect(cachedOutcome.previewed[0]?.id).toBe("tree-live/absent-from-bundle");
   });
 
+  it.skipIf(process.platform === "win32")("pins candidates through the Tree's own live identity file, and keeps it for offline use", async () => {
+    const cacheRoot = await makeTempDir("tree-identity-cache-");
+    const revision = `sha256:${"a".repeat(64)}`;
+    const sourceUrl = "https://github.com/example/skills/blob/main/pinned/SKILL.md";
+    const projection = {
+      generatedAt: "2026-12-22T00:00:00.000Z",
+      buckets: {
+        pinned: [
+          { id: "tree-live/pinned", name: "Pinned", description: "pinned through live identity", genericSkillRef: "pinned", level: "3★", links: { github: sourceUrl } },
+        ],
+      },
+      awaitingClassification: [],
+    };
+    const index = buildSkillIndex({
+      projection,
+      source: DEFAULT_SKILL_SOURCE,
+      sourceDigest: sha256(JSON.stringify(projection)),
+      builderVersion: "skill-index-builder/0.2.0",
+      generatedAt: "2026-12-22T00:00:00.000Z",
+      sourceRevision: revision,
+      sourceWorkflow: "gaia-skill-tree/scripts/generateNamedIndex.py -> registry/named-skills.json",
+    });
+    const published: Record<string, unknown> = {
+      "skill-index.json": index,
+      "edges.json": makeArborEdgeIndex(),
+      "runtime/index.json": makeArborRuntimeIndex(),
+      "identity.json": {
+        schema: "gaia.arbor-identity/v1",
+        corpus: DEFAULT_SKILL_SOURCE,
+        sourceRevision: revision,
+        generatedAt: "2026-12-22T00:00:00.000Z",
+        derivation: "contentSha256 = sha256 of the record's bytes",
+        skills: {
+          "tree-live/pinned": {
+            contentSha256: "b".repeat(64),
+            skillFileSha256: "c".repeat(64),
+            sourceUrl,
+            canonicalPath: "registry/named/tree-live/pinned.md",
+          },
+        },
+      },
+    };
+    const live: typeof fetch = async (input) => {
+      const document = published[String(input).replace(`${DEFAULT_SKILL_SOURCE}/graph/arbor/`, "")];
+      return document === undefined ? new Response("Not Found", { status: 404 }) : new Response(JSON.stringify(document), { status: 200 });
+    };
+    const offline: typeof fetch = async () => {
+      throw new Error("ECONNREFUSED offline");
+    };
+    for (const [fetchFn, readPath] of [[live, "live-http"], [offline, "persisted-cache"]] as const) {
+      const service = createConfiguredService({ env: { SKILL_SUMMON_CACHE_DIR: cacheRoot }, fetchFn, timeoutMs: 500 });
+      const outcome = await summon(service, await openTrackedSession(), { query: "pinned live identity", preview: true, surface: "any" });
+      expect(outcome.ranking.readPath).toBe(readPath);
+      expect(outcome.arbor.identity).toMatchObject({ commit: revision });
+      expect(outcome.previewed[0]?.id).toBe("tree-live/pinned");
+      expect(outcome.previewed[0]?.arbor.contentSha256).toBe("b".repeat(64));
+    }
+  });
+
   it("falls back to /graph/named/index.json on 404 from /graph/arbor/skill-index.json and discloses unenriched ranking", async () => {
     const cacheRoot = await makeTempDir("tree-named-fallback-");
     const fetch404ThenNamed: typeof fetch = async (input) => {

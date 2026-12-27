@@ -33,7 +33,9 @@ separate role.
 
 ## Identity freshness
 
-`build-arbor-identity.ts --check` verifies the source-derived artifact bytes while
-preserving its validated original `capturedAt` receipt. A day passing is not a
-change to the pinned registry. An explicit regeneration records a new capture
-date; checking does not rewrite the artifact or invent a new capture event.
+The Tree builds and publishes the identity (`/graph/arbor/identity.json`) in the same
+step as its skill index, so both name the same corpus revision. Online summons read it
+live, and the last one read is kept in the local cache. The copy bundled with the plugin
+is used when neither can be read. `refresh-bundled-tree.ts` copies it, the index and the
+Arbor files unchanged from one Tree commit, and the weekly Bundled Tree Refresh run
+opens that as a pull request.

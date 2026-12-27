@@ -17397,6 +17397,7 @@ function describeInteraction(edge, subject, known) {
 }
 
 // packages/core/src/arbor/identity.ts
+var TREE_IDENTITY_SCHEMA = "gaia.arbor-identity/v1";
 var ARBOR_IDENTITY_SCHEMA = "skill-heaven.arbor-identity-context/v1";
 var ArborIdentityError = class extends Error {
   name = "ArborIdentityError";
@@ -17464,7 +17465,41 @@ function assertArborIdentityContext(value, label = "Arbor identity context") {
         throw new ArborIdentityError(`${label}.skills['${id}'].${key} must be a non-empty string.`);
       }
     }
+    const skillFile = fields.skillFileSha256 ?? null;
+    if (skillFile !== null && (typeof skillFile !== "string" || !/^[a-f0-9]{64}$/u.test(skillFile))) {
+      throw new ArborIdentityError(`${label}.skills['${id}'].skillFileSha256 must be a sha256 digest or null.`);
+    }
   }
+}
+function parseArborIdentity(value, label = "Arbor identity") {
+  const tree = value;
+  if (typeof value !== "object" || tree?.schema !== TREE_IDENTITY_SCHEMA) {
+    assertArborIdentityContext(value, label);
+    return value;
+  }
+  if (!tree.skills || typeof tree.skills !== "object" || Array.isArray(tree.skills)) {
+    throw new ArborIdentityError(`${label}.skills must be an object.`);
+  }
+  const skills = Object.entries(tree.skills).map(([id, entry]) => {
+    if (typeof entry !== "object" || entry === null) {
+      throw new ArborIdentityError(`${label}.skills['${id}'] must be an object.`);
+    }
+    const { contentSha256: contentSha2562, sourceUrl, canonicalPath, skillFileSha256 } = entry;
+    return [id, { contentSha256: contentSha2562, sourceUrl, canonicalPath, skillFileSha256: skillFileSha256 ?? null }];
+  });
+  const context = {
+    schema: ARBOR_IDENTITY_SCHEMA,
+    upstream: "https://github.com/gaia-research/gaia-skill-tree",
+    commit: tree.sourceRevision,
+    corpusSource: tree.corpus,
+    derivation: tree.derivation,
+    routeSource: "sourceUrl in the Tree's identity file",
+    capturedAt: tree.generatedAt,
+    counts: { indexed: skills.length, resolved: skills.length, unresolved: 0 },
+    skills: Object.fromEntries(skills)
+  };
+  assertArborIdentityContext(context, label);
+  return context;
 }
 
 // packages/core/src/arbor/band.ts
@@ -25334,11 +25369,10 @@ async function readIdentity(read) {
       return { context: null, problem: jsonProblem(error2), sha256: digest };
     }
     try {
-      assertArborIdentityContext(parsed);
+      return { context: parseArborIdentity(parsed), problem: null, sha256: digest };
     } catch (error2) {
       return { context: null, problem: describe2(error2), sha256: digest };
     }
-    return { context: parsed, problem: null, sha256: digest };
   } catch (error2) {
     const code = error2.code;
     if (code === "ENOENT" || code === "ENOTDIR") return absent();
@@ -26979,8 +27013,8 @@ async function fetchLiveArborPublication(baseUrl, options) {
   if (identityRes && identityRes.status === 200) {
     const digest = createHash7("sha256").update(identityRes.raw).digest("hex");
     try {
-      assertArborIdentityContext(identityRes.json, "Live Tree Arbor identity");
-      identity = { context: identityRes.json, problem: null, sha256: digest };
+      const context = parseArborIdentity(identityRes.json, "Live Tree Arbor identity");
+      identity = { context, problem: null, sha256: digest };
     } catch (error2) {
       identity = { context: null, problem: describe3(error2), sha256: digest };
     }

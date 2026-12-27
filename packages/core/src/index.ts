@@ -359,6 +359,8 @@ export {
 } from "./arbor/consume.js";
 export {
   ARBOR_IDENTITY_SCHEMA,
+  TREE_IDENTITY_SCHEMA,
+  parseArborIdentity,
   ArborIdentityError,
   assertArborIdentityContext,
   describeArborIdentityMiss,

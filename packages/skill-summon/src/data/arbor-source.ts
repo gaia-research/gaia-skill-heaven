@@ -31,6 +31,7 @@ import {
   assertArborIdentityContext,
   assertArborRuntimeIndex,
   asLocalFolderPublication,
+  parseArborIdentity,
   readArborPublication,
   unavailableArborPublication,
   type ArborIdentityContext,
@@ -705,8 +706,8 @@ async function fetchLiveArborPublication(
   if (identityRes && identityRes.status === 200) {
     const digest = createHash("sha256").update(identityRes.raw).digest("hex");
     try {
-      assertArborIdentityContext(identityRes.json, "Live Tree Arbor identity");
-      identity = { context: identityRes.json, problem: null, sha256: digest };
+      const context = parseArborIdentity(identityRes.json, "Live Tree Arbor identity");
+      identity = { context, problem: null, sha256: digest };
     } catch (error) {
       identity = { context: null, problem: describe(error), sha256: digest };
     }
