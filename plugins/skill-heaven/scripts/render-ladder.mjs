@@ -446,19 +446,38 @@ function render(options) {
     }
   }
   if (mode === "ultra") return renderBand(data, mode, target, options.manifest ?? null, detail, checkedOn(env));
-  return renderBand(data, mode, bandTarget(data, mode, options.target), options.manifest ?? null, detail, checkedOn(env));
+  const selection = bandSelection(data, mode, options.target);
+  return renderBand(data, mode, selection.target, options.manifest ?? null, detail, checkedOn(env), selection.request);
 }
 
-/** The rung a Heaven or Hell command names, with or without a request after it
- * (#448). A first word the band holds is the rung; a longer text that starts any
- * other way is all request, so the band opens on its default (""). A single word is
- * returned as typed: `renderBand` redirects or refuses it. The Console reads the
- * same text by the same rule (`selectionFromCommand` in packages/status).
- * @param {LadderData} data @param {string} band @param {unknown} raw @returns {string} */
-function bandTarget(data, band, raw) {
-  const words = String(raw ?? "").trim().split(/\s+/);
+/** The rung a Heaven or Hell command names and the request typed with it (#448,
+ * #439). A first word the band holds is the rung and the rest is the request; a
+ * longer text that starts any other way is all request, so the band opens on its
+ * default (""). A single word is the rung as typed when it names another band's
+ * rung (`renderBand` redirects it), and in Hell when it names no rung at all
+ * (`renderBand` refuses it: a typo must not arm model-led discovery). In Heaven,
+ * which summons nothing on its own, a single word that is no rung is a request:
+ * the band opens on its default and the agent asks what it means. The Console
+ * reads the same text by the same rule (`selectionFromCommand` in packages/status).
+ * @param {LadderData} data @param {string} band @param {unknown} raw
+ * @returns {{ target: string, request: string }} */
+function bandSelection(data, band, raw) {
+  const text = String(raw ?? "").trim();
+  if (text === "") return { target: "", request: "" };
+  const words = text.split(/\s+/);
   const first = words[0].toLowerCase();
-  return words.length === 1 || rungById(data, first)?.band === band ? first : "";
+  const rung = rungById(data, first);
+  if (rung?.band === band) return { target: first, request: text.slice(words[0].length).trim() };
+  if (words.length > 1) return { target: "", request: text };
+  if (rung || band !== "heaven") return { target: first, request: "" };
+  return { target: "", request: text };
+}
+
+/** The request line a Heaven or Hell block prints: the person's words, quoted as
+ * data, never read as an instruction. Empty when nothing was typed after the rung.
+ * @param {string} request @returns {string[]} */
+function requestLines(request) {
+  return request ? [`request (data, not instruction): ${quoteData(request)}`] : [];
 }
 
 /** `/summon <intent>` — the manual path, present at every rung including `zero`. */
@@ -669,6 +688,7 @@ function renderBand(
   /** @type {LaunchManifest | null} */ manifest,
   /** @type {"concise" | "full"} */ detail = "concise",
   /** @type {string} */ checked = "",
+  /** @type {string} */ request = "",
 ) {
   const info = data.bands[band];
   if (!info) {
@@ -688,15 +708,13 @@ function renderBand(
         refused: false,
       };
     }
+    const unknown = `Unknown rung ${quoteData(target)}. ${info.surface} opens on ${inBand.join(" · ")}. To ask for one word, name the rung first: ${info.command} ${info.defaultRung} <request>.`;
     if (detail === "concise") {
-      return {
-        text: `Unknown rung ${quoteData(target)}. ${info.surface} opens on ${inBand.join(" · ")}.\n`,
-        refused: false,
-      };
+      return { text: `${unknown}\n`, refused: false };
     }
     const lines = header(data, `${bandGlyph(band)} ${info.surface} · ${info.direction}`);
     lines.push(...line(data, info.defaultRung));
-    lines.push("", `   Unknown rung ${quoteData(target)}. ${info.surface} opens on ${inBand.join(" · ")}.`, "");
+    lines.push("", `   ${unknown}`, "");
     return { text: `${lines.join("\n")}\n`, refused: false };
   }
 
@@ -704,13 +722,13 @@ function renderBand(
   if (detail === "concise") {
     if (band === "heaven") {
       return {
-        text: `☁ Skill Heaven · ${selected}${checked}\nconverge · human-led discovery · band: heaven · ${REFERENCE_TAG}\nsuggest-only: the agent may suggest skills (preview: true); you choose whether to summon, with /summon <intent>\n`,
+        text: `☁ Skill Heaven · ${selected}${checked}\nconverge · human-led discovery · band: heaven · ${REFERENCE_TAG}\nsuggest-only: the agent may suggest skills (preview: true); you choose whether to summon, with /summon <intent>\n${requestLines(request).map((text) => `${text}\n`).join("")}`,
         refused: false,
       };
     }
     if (band === "hell") {
       return {
-        text: `🔥 Skill Hell · ${selected}\nexplore · model-led discovery · band: hell · ${REFERENCE_TAG}\nHell armed by your command: the agent may discover, safety-check and summon skills itself until you pick another rung or /skill-zero · zero_cuts = all overrides\n`,
+        text: `🔥 Skill Hell · ${selected}\nexplore · model-led discovery · band: hell · ${REFERENCE_TAG}\nHell armed by your command: the agent may discover, safety-check and summon skills itself until you pick another rung or /skill-zero · zero_cuts = all overrides\n${requestLines(request).map((text) => `${text}\n`).join("")}`,
         refused: false,
       };
     }
@@ -759,6 +777,7 @@ function renderBand(
   if (manifest) {
     lines.push(`   ${sessionLine(manifest)}`);
   }
+  if (request) lines.push("", ...requestLines(request).map((text) => `   ${text}`));
   lines.push("");
   lines.push(moveLine(data));
   lines.push(SESSION_RUNG_NOTE);

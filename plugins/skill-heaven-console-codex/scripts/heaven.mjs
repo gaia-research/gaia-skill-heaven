@@ -322,7 +322,8 @@ function selectionFromCommand(text) {
     return selected("ultra");
   }
   if (isRung(first) && entry.rungs.includes(first)) return selected(first);
-  return alone ? null : selected(entry.fallback);
+  if (alone && (isRung(first) || entry.command === "skill-hell")) return null;
+  return selected(entry.fallback);
 }
 function selectionLabel(typed) {
   const [command = "", arg = ""] = typed.trim().split(/\s+/, 2);

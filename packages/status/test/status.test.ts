@@ -513,6 +513,11 @@ describe("readers fail closed", () => {
     expect(selectionFromCommand("/skill-zero all")).toMatchObject({ rung: "zero" });
     expect(selectionFromCommand("/skill-heaven high")).toBeNull();
     expect(selectionFromCommand("/skill-hell 5")).toBeNull();
+    // #439: a one-word request opens Heaven on its default; Hell still refuses it.
+    expect(selectionFromCommand("/skill-heaven fix")).toMatchObject({ rung: "low" });
+    expect(selectionFromCommand("/skill-heaven:skill-heaven 5")).toMatchObject({ rung: "low" });
+    expect(selectionFromCommand("/skill-hell fix")).toBeNull();
+    expect(selectionFromCommand("/skill-heaven ultra")).toBeNull();
     expect(selectionFromCommand("please /skill-hell high")).toBeNull();
     expect(selectionFromCommand("/skill-hellish high")).toBeNull();
     expect(selectionFromCommand("/summon x")).toBeNull();
@@ -528,10 +533,11 @@ describe("readers fail closed", () => {
       ["/skill-heaven:skill-hell max audit the login flow", "max"],
       ["/skill-hell max\naudit the login flow", "max"],
       ["/skill-zero and start over", "zero"],
+      ["/skill-heaven fix", "low"], // #439: a one-word request opens Heaven on its default
     ] as const) {
       expect(selectionFromCommand(typed), typed).toMatchObject({ kind: "selected", rung });
     }
-    for (const typed of ["/skill-ultra status", "/skill-ultra stop", "/skill-ultra stop we are done", "/skill-ultra high", "/skill-heaven fix"]) {
+    for (const typed of ["/skill-ultra status", "/skill-ultra stop", "/skill-ultra stop we are done", "/skill-ultra high", "/skill-hell fix"]) {
       expect(selectionFromCommand(typed), typed).toBeNull();
     }
   });
