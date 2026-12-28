@@ -303,9 +303,10 @@ const ESCAPES = new Map([
 
 /**
  * Render externally supplied text as quoted, escaped data. Newlines, carriage
- * returns, C0/C1 controls and lone surrogates are escaped, so a multi-line
- * argument cannot forge an extra line of output — and therefore cannot pose as
- * authored copy or as a second directive (#85).
+ * returns, C0/C1 controls, lone surrogates, the Unicode line and paragraph
+ * separators and bidirectional controls are escaped, so a multi-line argument
+ * cannot forge an extra line of output or reorder what a reader sees — and
+ * therefore cannot pose as authored copy or as a second directive (#85, #439).
  * @param {unknown} value */
 export function quoteData(value) {
   let out = '"';
@@ -320,7 +321,14 @@ export function quoteData(value) {
       code < 0x20 ||
       code === 0x7f ||
       (code >= 0x80 && code <= 0x9f) ||
-      (code >= 0xd800 && code <= 0xdfff);
+      (code >= 0xd800 && code <= 0xdfff) ||
+      code === 0x2028 ||
+      code === 0x2029 ||
+      code === 0x061c ||
+      code === 0x200e ||
+      code === 0x200f ||
+      (code >= 0x202a && code <= 0x202e) ||
+      (code >= 0x2066 && code <= 0x2069);
     out += unsafe ? `\\u${code.toString(16).padStart(4, "0")}` : ch;
   }
   return `${out}"`;
