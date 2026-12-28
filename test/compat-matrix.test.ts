@@ -38,7 +38,7 @@ describe("harness compat matrix (#35)", () => {
 // probe record (docs/evidence/harness-reprobe-*) names, so a bump of either side without the other fails here instead of
 // drifting silently.
 describe("harness compat matrix: pi and codex pins (#35)", () => {
-  const probe = read("docs/evidence/harness-reprobe-2026-12-21/PROBE.md");
+  const probe = read("docs/evidence/harness-reprobe-2026-12-28/PROBE.md");
   const probed = {
     pi: /\| pi \| `\d+\.\d+\.\d+` \| `(\d+\.\d+\.\d+)`/.exec(probe)?.[1],
     codex: /\| codex \| `\d+\.\d+\.\d+` \| `(\d+\.\d+\.\d+)`/.exec(probe)?.[1],
