@@ -28,7 +28,7 @@
   line-height: 1.55;
   overflow-x: clip;
 }
-.fall[data-world='zero'] { --ground: #050608; --ink: #e6edf1; --ink-2: #9db0b9; --hair: rgba(190, 220, 230, 0.18); --veil: rgba(7, 12, 15, 0.62); --accent: #37d6e0; }
+.fall[data-world='zero'] { --ground: #1b1a1c; --ink: #eeebe6; --ink-2: #b4b1ad; --hair: rgba(238, 235, 230, 0.18); --veil: rgba(27, 26, 28, 0.62); --accent: #8b8890; }
 .fall[data-world='hell'] { --ground: #f4f2ee; --ink: #111317; --ink-2: #474b55; --hair: rgba(17, 19, 23, 0.24); --veil: rgba(250, 249, 246, 0.72); --accent: #7a4408; }
 .fall[data-world='ultra'] { --ground: #070503; --ink: #fff6e3; --ink-2: #cdbd9c; --hair: rgba(255, 220, 150, 0.24); --veil: rgba(18, 12, 4, 0.62); --accent: #ffc857; }
 
@@ -43,6 +43,7 @@
 .fall [data-scene] :is([data-flip], .tools) { transition-property: --ground, --ink, --ink-2, --hair, --veil, --accent, opacity; transition-duration: 0s, 0s, 0s, 0s, 0s, 0s, 0.14s; }
 .fall [data-scene][data-off] :is([data-flip], .tools):not(:focus-within) { opacity: 0; pointer-events: none; }
 html:has(.fall) { scrollbar-color: #3a4666 #05060b; background: #05060b; }
+html:has(.fall[data-world='zero']) { scrollbar-color: #4a484e #1b1a1c; background: #1b1a1c; }
 /* nothing moves behind the loading screen, and nothing jumps sideways when it leaves */
 html:has(.gate) { overflow: hidden; scrollbar-gutter: stable; }
 
@@ -271,7 +272,9 @@ html:has(.gate) { overflow: hidden; scrollbar-gutter: stable; }
 .line__box { position: relative; height: 64px; margin-left: 18px; container-type: inline-size; }
 /* The painted sword. Up and down every piece has its painted size; blade and sheath take
    the width of the line, hilt and mouth keep their own. The four worlds lie on top of each other. */
-.line__sword { position: absolute; inset: -4px 0 4px; pointer-events: none; }
+.line__sword { position: absolute; inset: -4px 0 4px; pointer-events: none; transition: filter 0s linear var(--flip, 0s); }
+/* in Zero her katana is washed like she is: no gold, no violet */
+.fall[data-world='zero'] :is(.line__sword, .drawn__sword) { filter: grayscale(1); }
 .line__sword img { position: absolute; max-width: none; opacity: 0; transition: opacity 0s linear var(--flip, 0s); }
 .fall[data-world='zero'] .line__sword [data-in~='zero'],
 .fall[data-world='heaven'] .line__sword [data-in~='heaven'],
@@ -332,7 +335,7 @@ html:has(.gate) { overflow: hidden; scrollbar-gutter: stable; }
 
 /* ------------------------------------------------------------------ stills */
 .still { background: radial-gradient(60% 70% at 58% 38%, #14285c, #070a18 60%, var(--ground)); overflow: hidden; }
-.fall[data-world='zero'] .still { background: radial-gradient(50% 60% at 50% 40%, #14262e, #070b0e 60%, #050608); }
+.fall[data-world='zero'] .still { background: radial-gradient(50% 60% at 50% 40%, #2a282c, #1b1a1c 70%); }
 .fall[data-world='hell'] .still { background: radial-gradient(60% 70% at 40% 38%, #f6dcc6, #f4f2ee 62%); }
 .fall[data-world='ultra'] .still { background: radial-gradient(60% 70% at 62% 38%, #4a3009, #140c03 60%, #070503); }
 .still__word { position: absolute; translate: -50% 13%; font-family: var(--sh-display); font-size: min(calc(228vw * var(--w) / var(--n)), calc(116lvh * var(--h))); line-height: 1; white-space: nowrap; color: var(--ink); opacity: 0.9; }
@@ -343,7 +346,11 @@ html:has(.gate) { overflow: hidden; scrollbar-gutter: stable; }
   position: absolute; left: 50%; top: calc(var(--y) * 100lvh); width: 102vw; max-width: none; translate: -50% -50%;
   -webkit-mask-image: linear-gradient(transparent, #000 24%, #000 76%, transparent); mask-image: linear-gradient(transparent, #000 24%, #000 76%, transparent);
 }
+.still__box--light { mix-blend-mode: screen; }
+.still__box--light i { position: absolute; background-size: 100% 300%; background-position: 0 50%; }
 .still__door { position: absolute; top: 10lvh; bottom: 40lvh; width: 18px; margin-left: -9px; background: #eefcff; box-shadow: 0 0 60px 14px rgb(150 215 230 / 0.42), 0 0 220px 60px rgb(77 127 150 / 0.4); }
+.fall[data-world='zero'] .still__word { color: #77747c; }
+.fall[data-world='zero'] .still__door { background: #f7f6f4; box-shadow: 0 0 60px 14px rgb(207 205 210 / 0.42), 0 0 220px 60px rgb(139 136 144 / 0.4); }
 /* the ground under type that stands below a picture */
 .still::after {
   content: ''; position: absolute; inset: 0;

@@ -1,0 +1,74 @@
+{
+  "a": {
+    "name": "Ember Veil",
+    "config": {
+      "name": "Ember Veil",
+      "seed": 87131,
+      "spread": 0.73,
+      "depth": 0.83,
+      "warp": 19,
+      "plume": 0.26,
+      "ambient": 0.11,
+      "sparks": 29,
+      "edge": 0.88,
+      "highlight": 0.94
+    },
+    "figure_sha256": "923d724ec53d5f2e114ee871038488e84052c901a34dec8272bf15aff6f4948f",
+    "opaque_figure_pixels_unchanged": 255168,
+    "aura_sha256": "b8155f11c6e9f60968660d5c7f77f3bac4e45c40065d194791a92786ecd05965",
+    "composite_sha256": "ac319691e9ef5b95f7eaaaea0566eb4951df72fc3957b6e7b2049c9cc5e0c0f8",
+    "preview_sha256": "4379ab4236958bad85897383da051af96cb9a6dbccd4c0ffe17b03405de10201",
+    "aura_alpha_support_pixels": 173119,
+    "main_glass_reserve_y_lt_535_pixels": 0,
+    "alpha_zero_hidden_rgb_pixels": 0,
+    "preview": "docs/lucy/production/runs/v7-candidates/ultra-c-aura-a.webp"
+  },
+  "b": {
+    "name": "Solar Bloom",
+    "config": {
+      "name": "Solar Bloom",
+      "seed": 87189,
+      "spread": 0.93,
+      "depth": 0.98,
+      "warp": 25,
+      "plume": 0.74,
+      "ambient": 0.35,
+      "sparks": 48,
+      "edge": 1.12,
+      "highlight": 1.06
+    },
+    "figure_sha256": "923d724ec53d5f2e114ee871038488e84052c901a34dec8272bf15aff6f4948f",
+    "opaque_figure_pixels_unchanged": 255168,
+    "aura_sha256": "313729d422da720e38f9e715d2ed7b0e4e10faee06a684b067495c6665b2fed5",
+    "composite_sha256": "340a295cd612798cccadbfc0815f0d15f58a666c2def056706d957084b482852",
+    "preview_sha256": "9acb1e15a24716302267e8c9398054306c42226dbb0166b947d6563ad631d0d0",
+    "aura_alpha_support_pixels": 315307,
+    "main_glass_reserve_y_lt_535_pixels": 0,
+    "alpha_zero_hidden_rgb_pixels": 0,
+    "preview": "docs/lucy/production/runs/v7-candidates/ultra-c-aura-b.webp"
+  },
+  "c": {
+    "name": "Golden Tempest",
+    "config": {
+      "name": "Golden Tempest",
+      "seed": 87219,
+      "spread": 1.11,
+      "depth": 1.08,
+      "warp": 33,
+      "plume": 1.0,
+      "ambient": 0.57,
+      "sparks": 70,
+      "edge": 1.23,
+      "highlight": 1.16
+    },
+    "figure_sha256": "923d724ec53d5f2e114ee871038488e84052c901a34dec8272bf15aff6f4948f",
+    "opaque_figure_pixels_unchanged": 255168,
+    "aura_sha256": "15314754f65ff1502d150027b464a48746eee5ff9088c9901c91dd66c418c73b",
+    "composite_sha256": "e6560cc3903bb80489b43e4f7f6f9618bbcd2051cf0edc37679dfdffd4840bb0",
+    "preview_sha256": "1c0ee4589d59ef4945b4a407b06a28922fdffdc407f9850dcf67f515c246a510",
+    "aura_alpha_support_pixels": 416986,
+    "main_glass_reserve_y_lt_535_pixels": 0,
+    "alpha_zero_hidden_rgb_pixels": 0,
+    "preview": "docs/lucy/production/runs/v7-candidates/ultra-c-aura-c.webp"
+  }
+}

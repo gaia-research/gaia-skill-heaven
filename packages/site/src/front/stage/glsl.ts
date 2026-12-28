@@ -8,14 +8,14 @@
  */
 
 /** `ss` is smoothstep with its two edges in either order; the built-in one leaves that undefined. */
-const HEAD = `#version 300 es
+export const HEAD = `#version 300 es
 precision highp float;
 precision highp int;
 precision highp sampler2D;
 float ss(float a, float b, float x){ x = clamp((x - a) / (b - a), 0., 1.); return x * x * (3. - 2. * x); }
 `
 
-const NOISE = `
+export const NOISE = `
 float hash(vec2 p){ p = fract(p * vec2(234.34, 435.345)); p += dot(p, p + 34.23); return fract(p.x * p.y); }
 float noise(vec2 p){
   vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
@@ -33,7 +33,7 @@ vec3 ray(vec2 p){ return turn(uTurn, normalize(vec3((p - uLens.yz) / uLens.x, -1
 `
 
 /** Signed distance to the edge of the new world: below zero the new one shows. Shared, so type and picture agree. */
-const PARTING = `
+export const PARTING = `
 uniform int uMode; uniform vec3 uCut; uniform float uOpen, uReach;
 float parting(vec2 p){
   vec2 q = p - uCut.xy;
@@ -53,7 +53,7 @@ void main(){ vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2); vUv = p; gl
 /** Ground, her light, the word standing in it, and the streaks of the fall. */
 export const GROUND_FS = `${HEAD}${NOISE}
 in vec2 vUv; out vec4 o;
-uniform float uAspect, uTime, uFall, uPx, uGlow, uStreaks, uShafts, uInvert, uWater, uBase;
+uniform float uAspect, uTime, uFall, uPx, uGlow, uStreaks, uShafts, uInvert, uWater, uBase, uWash;
 uniform float uWordOn, uWordFloor;
 uniform vec4 uSlit;
 uniform vec3 uGround, uKey, uWordInk, uWordDeep;
@@ -83,8 +83,8 @@ void main(){
     float air = (.34 * exp(-max(0., across - uSlit.y) * 7.) + .15 * exp(-across * 1.7)) * tall * (.82 + .18 * noise(vec2(p.x * 3., p.y * 2. - uTime * .12)));
     float deepness = max(0., foot - p.y), wide = uSlit.y + .012 + deepness * .34;
     float path = ss(wide * 1.5, wide * .35, across) * exp(-deepness * 1.5) * (1. - up) * (.5 + .22 * noise(vec2(p.x * 7., p.y * 34. + uTime * .5)));
-    c += (mix(uKey, vec3(.86, .97, 1.), .45) * air + mix(uKey, vec3(1.), .5) * path) * uSlit.w;
-    c = mix(c, vec3(.93, .99, 1.), blade * uSlit.w);
+    c += (mix(uKey, mix(vec3(.86, .97, 1.), vec3(.95), uWash), .45) * air + mix(uKey, vec3(1.), .5) * path) * uSlit.w;
+    c = mix(c, mix(vec3(.93, .99, 1.), vec3(.97), uWash), blade * uSlit.w);
   }
 
   // the word stands in the dark and is lit by her
@@ -127,7 +127,7 @@ void main(){
 export const GLASS_FS = `${HEAD}${PARTING}
 in vec2 vFlat; in float vHigh, vFar; flat in float vHer; uniform vec2 uWorlds; uniform float uMirror, uFog, uSea;
 in vec3 vN, vCorner, vAt; in vec2 vRim; flat in vec3 vInfo; in float vTint; flat in float vPane; out vec4 o;
-uniform sampler2D uPic; uniform vec2 uRes, uLight, uShine; uniform vec3 uGlass[5]; uniform float uTime, uInvert;
+uniform sampler2D uPic; uniform vec2 uRes, uLight, uShine; uniform vec3 uGlass[5]; uniform float uTime, uInvert, uWash;
 vec3 prism(float x){ return .5 + .5 * cos(6.2831 * (vec3(0., .33, .67) + x)); }
 void main(){
   vec3 n = normalize(vN); if (n.z < 0.) n = -n;
@@ -201,6 +201,8 @@ void main(){
   if (uSea > .5) a *= ss(-.004, .004, vHigh);
   if (uMirror > .5) a *= .5 * exp(-vHigh * .22);
   c = min(c, 1.);
+  // glass that is still flying off as Zero arrives takes no colour with it
+  if (uWash > .5) c = vec3(dot(c, vec3(.2126, .7152, .0722)));
   float behind = parting(vFlat) < 0. ? uWorlds.x : uWorlds.y;
   if (abs(behind - uInvert) > .5) c = 1. - c;
   o = vec4(c * a, a);
@@ -238,11 +240,12 @@ void main(){
 `
 
 export const FIGURE_VS = `${HEAD}
-uniform vec4 uBox; uniform float uRoll, uAspect; out vec2 vUv, vAt;
+uniform vec4 uBox; uniform float uRoll, uAspect, uPad; out vec2 vUv, vAt;
 void main(){
-  vec2 q = vec2(gl_VertexID & 1, gl_VertexID >> 1);
-  vUv = vec2(q.x, 1. - q.y);
-  vec2 p = (q * 2. - 1.) * uBox.zw;
+  // uPad: room round the picture for what swings or drifts out of it, as a share of its half size
+  vec2 q = (vec2(gl_VertexID & 1, gl_VertexID >> 1) * 2. - 1.) * (1. + uPad);
+  vUv = vec2(.5 + .5 * q.x, .5 - .5 * q.y);
+  vec2 p = q * uBox.zw;
   float s = sin(uRoll), c = cos(uRoll);
   p = vec2(p.x * c - p.y * s, p.x * s + p.y * c) + uBox.xy;
   vAt = p;
@@ -259,12 +262,45 @@ void main(){
 export const FIGURE_FS = `${HEAD}${NOISE}${PARTING}
 in vec2 vUv, vAt; out vec4 o;
 uniform sampler2D uRelief; uniform vec2 uWorlds; uniform float uShape, uInvert, uBlow; uniform vec4 uReliefBox; uniform vec2 uLean; uniform vec3 uLamp, uLampInk, uEdge, uCalm;
-uniform sampler2D uTex; uniform int uAtlas; uniform float uPre, uTime, uAlive, uPrism, uFlash, uAtlasSplit, uShare, uGold; uniform vec2 uAtlasMatte;
+uniform sampler2D uTex; uniform int uAtlas; uniform float uPre, uTime, uAlive, uPrism, uFlash, uAtlasSplit, uShare, uGold, uWash; uniform vec2 uAtlasMatte;
 uniform vec4 uRoot[3]; uniform vec4 uFlow[3];
 uniform sampler2D uMap, uLids; uniform vec4 uMove, uLidBox; uniform vec2 uLid;
+// her arms: which pixels they are, where they turn, by how much now and a moment ago, and the star in her open eye
+uniform sampler2D uLimbs; uniform int uArms; uniform vec2 uJoint[6]; uniform vec3 uBend[2], uWas[2]; uniform vec4 uStar;
 vec4 still(vec2 uv){
   vec4 c = texture(uTex, uv);
   if (uPre > .5) c.rgb = vec3(c.a) - c.rgb;
+  return c;
+}
+vec2 spun(vec2 p, vec2 c, float a){ float s = sin(a), k = cos(a); p -= c; return vec2(p.x * k - p.y * s, p.x * s + p.y * k) + c; }
+/** How much of each joint's turn a point of the arm has taken: none at the seam of the shoulder, all of it past the joint. */
+vec3 given(vec2 q, vec2 S, vec2 E, vec2 W, vec2 u, vec2 f){ return vec3(ss(.04, .62, dot(q - S, u) / dot(u, u)), ss(-.3, .34, dot(q - E, f) / dot(f, f)), ss(-.2, .14, dot(q - W, f) / dot(f, f))); }
+/** Where in the painting the arm that now covers \`uv\` comes from. Bones turn and never stretch; cloth gives between them. */
+vec2 bone(vec2 uv, int i, vec3 bend){
+  float side = i == 0 ? 1. : -1.; vec2 asp = vec2(uMove.w > 0. ? 1. / uMove.w : 1., 1.), p = uv * asp, q = p;
+  vec2 S = uJoint[i * 3] * asp, E = uJoint[i * 3 + 1] * asp, W = uJoint[i * 3 + 2] * asp, u = E - S, f = W - E;
+  // at rest they turn by a hair, so a point is as good as where it came from; a swing is found in four steps
+  bool rest = abs(bend.x) + abs(bend.y) + abs(bend.z) < .05; vec3 w = rest ? given(p, S, E, W, u, f) : vec3(1.); int n = rest ? 1 : 4;
+  for (int k = 0; k < n; k++) {
+    q = spun(p, S, bend.x * w.x * side); q = spun(q, E, bend.y * w.y * side); q = spun(q, W, bend.z * w.z * side);
+    w = given(q, S, E, W, u, f);
+  }
+  return q / asp;
+}
+/** Her body without its arms, then her left arm, then her right one. Not turned, this is the painting, pixel for pixel. */
+vec4 posed(vec2 uv, vec2 off){
+  vec2 b = uv - off; float m = texture(uLimbs, b).r; vec4 c = still(b) * (1. - m);
+  for (int i = 1; i >= 0; i--) {
+    // no arm reaches here: too far from the shoulder it hangs from
+    vec2 to = (uv - uJoint[i * 3]) * vec2(uMove.w > 0. ? 1. / uMove.w : 1., 1.); if (dot(to, to) > .42 || uv.y < uJoint[i * 3].y - .06) continue;
+    vec4 arm = vec4(0.); float blur = length(uBend[i] - uWas[i]); int n = blur > .02 ? 9 : 1;
+    for (int j = 0; j < n; j++) {
+      vec2 q = bone(uv, i, mix(uBend[i], uWas[i], n > 1 ? (float(j) + hash(vAt * 713. + float(i))) / 9. : 0.));
+      if ((q.x - .5) * (i == 0 ? -1. : 1.) > 0.) arm += still(q) * texture(uLimbs, q).r;
+    }
+    arm /= float(n);
+    c = arm + c * min(1., (1. - arm.a) / max(c.a, 1e-4));
+  }
   return c;
 }
 vec4 film(vec2 uv){
@@ -322,7 +358,7 @@ void main(){
       off += (vec2(-f.y, f.x) * sin(ph) + f * .35 * sin(ph * .7 + 1.3)) * w;
       off += vec2(-f.y, f.x) * (noise(uv * 9. + uTime * .5) - .5) * w * .7;
     }
-    vec4 c = still(uv - off * uAlive);
+    vec4 c = uArms == 1 ? posed(uv, off * uAlive) : still(uv - off * uAlive);
     vec2 eye = (uv - uLidBox.xy) / max(uLidBox.zw, vec2(1e-5));
     if (uLid.x > -.5 && eye.x > 0. && eye.x < 1. && eye.y > 0. && eye.y < 1.) {
       vec4 l = texture(uLids, vec2((eye.x + uLid.x) / uLid.y, eye.y)); c.rgb = c.rgb * (1. - l.a) + l.rgb * c.a;
@@ -348,6 +384,18 @@ void main(){
     u += hue * sweep * ss(.36, .85, l) * min(1., cool) * prism * .4;
     o = vec4(u * c.a, c.a);
     if (uShape > .5) o = light(o, uv);
+    if (uStar.w > .003) {
+      // the diamond inside her iris: four points, longer up and down, white at the heart and gold at the tips
+      vec2 q = abs((uv - uStar.xy) * vec2(uMove.w > 0. ? 1. / uMove.w : 1., 1.)) / uStar.z;
+      float gem = pow(pow(q.x * 1.7, .62) + pow(q.y, .62), 1.613), ray = exp(-min(q.x * 9., q.y * 9.)) * exp(-max(q.x, q.y) * .62);
+      o.rgb += (vec3(1., .97, .88) * ss(1.05, .55, gem) * min(1., uStar.w) + vec3(1., .78, .34) * ray * max(0., uStar.w - .45) * .8) * o.a;
+      o.rgb = min(o.rgb, vec3(o.a));
+    }
+  }
+  // Zero's wash, after every light that falls on her: grayscale(1) brightness(1.55) contrast(1.06), as CSS does it
+  if (uWash > .5 && o.a > 0.) {
+    float g = min(1., dot(o.rgb / o.a, vec3(.2126, .7152, .0722)) * 1.55);
+    o.rgb = vec3(clamp((g - .5) * 1.06 + .5, 0., 1.)) * o.a;
   }
   o.rgb += uFlash * o.a;
   o *= uShare;
@@ -404,7 +452,7 @@ void main(){
 export const FINAL_FS = `${HEAD}${NOISE}${PARTING}
 in vec2 vUv; out vec4 o;
 uniform sampler2D uPic, uNear, uFar; uniform vec2 uWipe; uniform float uVeil;
-uniform float uAspect, uTime, uBloom, uWater, uBase, uImpact, uGrain, uRing, uScrim, uScrimRest, uScrimOpen, uScrimEnd, uLift, uScrimFade, uScrimTop, uShade, uShadeTo; uniform vec2 uShake, uRes; uniform vec3 uGround, uPaper, uPaperOld;
+uniform float uAspect, uTime, uBloom, uWash, uWater, uBase, uImpact, uGrain, uRing, uScrim, uScrimRest, uScrimOpen, uScrimEnd, uLift, uScrimFade, uScrimTop, uShade, uShadeTo; uniform vec2 uShake, uRes; uniform vec3 uGround, uPaper, uPaperOld;
 uniform float uDoor, uDoorReach; uniform vec3 uDoorCut, uDoorInk, uDoorLight;
 uniform float uTrace, uTraceDark, uSide; uniform vec4 uTraceAt, uFaceAt;
 void main(){
@@ -420,8 +468,8 @@ void main(){
     vec2 m = vec2(uv.x + wob * .5 + wave * .006, 2. * base - uv.y + wob + wave * .012);
     vec4 mirror = texture(uPic, m);
     float keep = exp(-below * 4.4) * .7;
-    vec3 deep = uGround * .75;
-    c = vec4(mix(texture(uPic, uv).rgb, deep + mirror.rgb * keep + vec3(.02, .05, .06) * max(0., wave), uWater), mirror.a);
+    vec3 deep = uGround * mix(.75, 1., uWash);
+    c = vec4(mix(texture(uPic, uv).rgb, deep + mirror.rgb * keep * mix(1., .35, uWash) + mix(vec3(.02, .05, .06), vec3(.045), uWash) * max(0., wave), uWater), mirror.a);
   } else c = texture(uPic, uv);
   vec3 b = texture(uNear, uv).rgb * .62 + texture(uFar, uv).rgb * .75;
   // glow is measured on the side of the inversion this world is painted on; across the cut it would light her twice
@@ -432,7 +480,8 @@ void main(){
   vec3 room = max(vec3(0.), 1. - c.rgb); c.rgb += b * room * room;
 
   vec2 v = vUv * 2. - 1.;
-  c.rgb *= 1. - .3 * ss(.55, 1.5, length(v * vec2(.85, .9)));
+  // a washed world is printed flat: the corners stay its charcoal
+  c.rgb *= 1. - .3 * (1. - uWash) * ss(.55, 1.5, length(v * vec2(.85, .9)));
   if (uImpact > .5) {
     // one drawn frame: ink, paper and the line of the cut
     float l = dot(c.rgb, vec3(.3, .59, .11));
@@ -440,7 +489,7 @@ void main(){
     float ang = atan(q.y, q.x), rad = length(q);
     float rays = step(.58, noise(vec2(ang * 34., 3.))) * ss(.42, 1.1, rad + .25 * noise(vec2(ang * 12., 8.)));
     float ink = max(ss(.27, .31, l), rays);
-    c.rgb = vec3(ink) * vec3(.94, .97, 1.);
+    c.rgb = vec3(ink) * mix(vec3(.94, .97, 1.), vec3(.96), uWash);
     c.a = 1. - c.a;
   }
   if (uWipe.x > .5) {

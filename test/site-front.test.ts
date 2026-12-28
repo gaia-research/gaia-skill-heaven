@@ -619,6 +619,114 @@ describe("the footage", () => {
   });
 });
 
+// #455: Zero's washed black and white was lost once in a rebuild of the front page
+describe("Zero is washed", () => {
+  const WASH = "grayscale(1) brightness(1.55) contrast(1.06)";
+  const channels = (rgb: readonly number[]) => rgb.map((c) => Math.round(c * 255));
+  const chroma = (rgb: readonly number[]) => Math.max(...channels(rgb)) - Math.min(...channels(rgb));
+
+  it("on the stage: her picture washed, charcoal under her, no coloured light, and only here", async () => {
+    const { WORLDS } = await load<{ WORLDS: Record<Surface, { wash: number; ground: number[]; key: number[]; word: number[]; wordDeep: number[]; glass: number[][] }> }>("stage/worlds.ts");
+    expect(Object.entries(WORLDS).filter(([, w]) => w.wash).map(([id]) => id)).toEqual(["zero"]);
+    const zero = WORLDS.zero;
+    expect(channels(zero.ground)).toEqual([0x1b, 0x1a, 0x1c]);
+    for (const tone of [zero.ground, zero.key, zero.word, zero.wordDeep, ...zero.glass]) expect(chroma(tone)).toBeLessThanOrEqual(10);
+    // the three steps of the CSS filter, in its order
+    expect(code("src/front/stage/glsl.ts")).toMatch(/dot\(o\.rgb \/ o\.a, vec3\(\.2126, \.7152, \.0722\)\) \* 1\.55\);\s*o\.rgb = vec3\(clamp\(\(g - \.5\) \* 1\.06 \+ \.5/);
+    // no glass behind her, so no wings
+    const { default: pack } = await load<{ default: { wings?: Partial<Record<Surface, unknown>> } }>("pack-v6/index.ts");
+    expect(pack.wings?.zero).toBeUndefined();
+  });
+
+  it("in the page: charcoal, bone and the muted accent, her sword washed with her, and the same filter without 3D", () => {
+    const css = site("src/front/front.css");
+    expect(css).toMatch(/\.fall\[data-world='zero'\] \{ --ground: #1b1a1c; --ink: #eeebe6;[^}]*--accent: #8b8890; \}/);
+    expect(css).toMatch(/\.fall\[data-world='zero'\] :is\(\.line__sword, \.drawn__sword\) \{ filter: grayscale\(1\); \}/);
+    const page = code("src/front/Front.tsx");
+    expect(page).toContain(`const ZERO_WASH = '${WASH}'`);
+    expect(page).toContain("world === 'zero' ? ZERO_WASH");
+  });
+
+  it("is washed on the pages behind too", () => {
+    expect(site("src/site/site.css")).toContain("html:has(.sx[data-world='zero']) { background: #1b1a1c; }");
+    expect(site("src/pages/sword.css")).toContain(".sx [data-world='zero'] .line__sword { filter: grayscale(1); }");
+  });
+});
+
+// #456: Ultra v7 arrives with crossed blades. All of it is a function of the seconds since the blow.
+describe("Ultra's entrance", async () => {
+  type P = readonly [number, number];
+  type Limb = Record<"shoulder" | "elbow" | "wrist" | "guard" | "point", P>;
+  type Three = readonly [number, number, number];
+  const crown = await load<{
+    CROWN: { crossed: Three; calm: number; back: readonly [number, number] };
+    arms(s: number, now: number, wind?: number): { right: Three; left: Three };
+    carried(p: P, limb: Limb, bend: Three, side: 1 | -1, shape: number): P;
+    crossing(right: Limb, left: Limb, shape: number): P;
+    dolly(s: number): { zoom: number; tilt: number };
+    burn(s: number, now: number, pass: number, wind?: number): { level: number; front: number; power: number; halo: number };
+    unfolded(s: number, far: number): number;
+  }>("stage/crown.ts");
+  const { default: pack } = await load<{ default: { stills: Record<Surface, { limbs?: { right: Limb; left: Limb }; aura?: { top: number }; rect: { w: number; h: number } }> } }>("pack-v6/index.ts");
+  const { limbs, aura, rect } = pack.stills.ultra;
+  const shape = (rect.w * 0.75) / rect.h;
+  const long = (a: P, b: P) => Math.hypot((a[0] - b[0]) * shape, a[1] - b[1]);
+
+  it("belongs to Ultra alone", () => {
+    for (const s of ["zero", "heaven", "hell"] as Surface[]) expect([pack.stills[s].limbs, pack.stills[s].aura]).toEqual([undefined, undefined]);
+  });
+
+  it("turns joints and never stretches a bone or a blade", () => {
+    for (const [limb, side] of [[limbs!.right, 1], [limbs!.left, -1]] as const) {
+      for (const s of [0, 0.15, 0.2, 0.3, 0.5, 1, 9]) {
+        const bend = crown.arms(s, s)[side === 1 ? "right" : "left"];
+        const elbow = crown.carried(limb.elbow, limb, [bend[0], 0, 0], side, shape);
+        const wrist = crown.carried(limb.wrist, limb, [bend[0], bend[1], 0], side, shape);
+        const [guard, point] = [limb.guard, limb.point].map((p) => crown.carried(p, limb, bend, side, shape)) as [P, P];
+        expect(long(limb.shoulder, elbow)).toBeCloseTo(long(limb.shoulder, limb.elbow), 6);
+        expect(long(elbow, wrist)).toBeCloseTo(long(limb.elbow, limb.wrist), 6);
+        expect(long(wrist, guard)).toBeCloseTo(long(limb.wrist, limb.guard), 6);
+        expect(long(guard, point)).toBeCloseTo(long(limb.guard, limb.point), 6);
+      }
+    }
+  });
+
+  it("crosses both blades in front of her, right where the old world is cut", () => {
+    const { right, left } = limbs!;
+    const [x, y] = crown.crossing(right, left, shape);
+    expect(x).toBeGreaterThan(0.46);
+    expect(x).toBeLessThan(0.54);
+    expect(y).toBeGreaterThan(right.guard[1]);
+    // each point has passed to the other side of her
+    expect(crown.carried(right.point, right, crown.CROWN.crossed, 1, shape)[0]).toBeGreaterThan(0.7);
+    expect(crown.carried(left.point, left, crown.CROWN.crossed, -1, shape)[0]).toBeLessThan(0.3);
+  });
+
+  it("comes to rest as she was painted, whoever asks for no movement included", () => {
+    for (const s of [4, 60, 1e3]) {
+      const { right, left } = crown.arms(s, 7);
+      for (const a of [...right, ...left]) expect(Math.abs(a)).toBeLessThan(0.012);
+      expect(crown.dolly(s)).toEqual({ zoom: 1, tilt: -0 });
+      expect(crown.unfolded(s, 1)).toBeCloseTo(1, 2);
+    }
+  });
+
+  it("lights the steel from the guard down, storms, and sinks to a slow burn that never goes out", () => {
+    expect(crown.burn(0, 0, 0).front).toBe(0);
+    expect(crown.burn(1, 1, 1)).toMatchObject({ front: 1, level: 2 });
+    for (let now = 0; now < 90; now += 0.37) {
+      const b = crown.burn(crown.CROWN.calm + 2 + now, now, now % 11);
+      expect(b.level).toBeGreaterThanOrEqual(0);
+      expect(b.level).toBeLessThanOrEqual(2);
+      expect(b.power).toBeLessThan(1.2);
+    }
+  });
+
+  it("keeps the smoke out of the air that belongs to the glass", () => {
+    expect(aura!.top).toBeGreaterThan(0.34);
+  });
+});
+
 describe("what a visit costs and who it serves", () => {
   it("runs nothing and fetches no footage for a visitor who asks for less motion", () => {
     const front = code("src/front/Front.tsx");
@@ -691,6 +799,8 @@ describe("rollback and approved art", () => {
     const allowed = [
       ...states.flatMap((s) => ["", "-s", "-flow", "-relief"].map((k) => `lucy-${s}${k}.webp`)),
       "lucy-heaven-eyes.webp", "lucy-heaven-lids.webp", "lucy-ultra-lids.webp",
+      // the three approved smokes of her blades in one picture, and which part of it her arms are
+      "lucy-ultra-aura.webp", "lucy-ultra-limbs.webp",
       // drawn wings: lines, not pictures
       "glass-heaven.fpk", "glass-hell.fpk", "glass-ultra.fpk",
     ].map((f) => at + f);

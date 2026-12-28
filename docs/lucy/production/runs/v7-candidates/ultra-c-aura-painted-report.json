@@ -1,0 +1,980 @@
+{
+  "a": {
+    "name": "Ember Veil",
+    "raw_dimensions": [
+      1040,
+      1512
+    ],
+    "raw_bytes": 679774,
+    "raw_sha256": "5bcf473623fa951102b4bf2ff96ef07ccd8e2a389acc9e395ee485754df70712",
+    "figure_sha256": "923d724ec53d5f2e114ee871038488e84052c901a34dec8272bf15aff6f4948f",
+    "fit": {
+      "size": [
+        1018,
+        1360
+      ],
+      "offset": [
+        19,
+        88
+      ],
+      "opacity": [
+        0.52,
+        0.41
+      ]
+    },
+    "aura_sha256": "bf5fcdbc6bd536e051c9561bfb63432ce3aa004ad4b5799aa441bc6abf18d735",
+    "composite_sha256": "7a9bafc08bc2c9b2fee646930d6b53913756a25cc99e37a3bd8595cf7d11382b",
+    "preview_sha256": "ef202820842c1926eb9b6575ed6f57b2b888e3c97fd0dc9eb338926f6efaad9a",
+    "glass_reserved_pixels_with_aura": 0,
+    "opaque_figure_pixels_unchanged": 255168,
+    "new_effect_pixels_cleared_for_boundary_crossing": 0,
+    "extreme_chroma_corrected_pixels": 682,
+    "aura_alpha_positive": 196775,
+    "matte_composite": {
+      "width": 1056,
+      "height": 1489,
+      "transparent_pixels": 1017592,
+      "opaque_pixels": 255452,
+      "fractional_alpha_pixels": 299340,
+      "border_foreground_pixels": 0,
+      "new_border_foreground_pixels": 0,
+      "hidden_rgb_pixels": 0,
+      "strong_green_exterior_pixels": 0,
+      "strong_magenta_exterior_pixels": 0,
+      "strong_green_interior_boundary_pixels": 0,
+      "strong_magenta_interior_boundary_pixels": 0,
+      "new_strong_green_exterior_pixels": 0,
+      "new_strong_magenta_exterior_pixels": 0,
+      "new_strong_green_interior_boundary_pixels": 0,
+      "exact_inverted_hell_mode": false,
+      "allow_canvas_contact": false,
+      "source_native_prism": false,
+      "foreground_bbox": [
+        33,
+        8,
+        1027,
+        1432
+      ],
+      "semantic_regions": [
+        {
+          "name": "face-core",
+          "box": [
+            480,
+            298,
+            576,
+            368
+          ],
+          "expected": "present",
+          "reason": null,
+          "minimum_foreground_pixels": 64,
+          "minimum_alpha_128_fraction": 0.35,
+          "minimum_alpha_192_fraction": 0.7,
+          "minimum_alpha_240_fraction": 0.0,
+          "minimum_median_alpha": 224,
+          "area_pixels": 6720,
+          "foreground_pixels": 6720,
+          "alpha_128_fraction": 1.0,
+          "alpha_192_fraction": 1.0,
+          "alpha_240_fraction": 1.0,
+          "median_nonzero_alpha": 255,
+          "pass": true
+        },
+        {
+          "name": "head",
+          "box": [
+            456,
+            244,
+            607,
+            377
+          ],
+          "expected": "present",
+          "reason": null,
+          "minimum_foreground_pixels": 64,
+          "minimum_alpha_128_fraction": 0.35,
+          "minimum_alpha_192_fraction": 0.0,
+          "minimum_alpha_240_fraction": 0.0,
+          "minimum_median_alpha": 128,
+          "area_pixels": 20083,
+          "foreground_pixels": 20083,
+          "alpha_128_fraction": 1.0,
+          "alpha_192_fraction": 1.0,
+          "alpha_240_fraction": 0.9964148782552408,
+          "median_nonzero_alpha": 255,
+          "pass": true
+        },
+        {
+          "name": "hair",
+          "box": [
+            422,
+            141,
+            602,
+            235
+          ],
+          "expected": "present",
+          "reason": null,
+          "minimum_foreground_pixels": 64,
+          "minimum_alpha_128_fraction": 0.15,
+          "minimum_alpha_192_fraction": 0.0,
+          "minimum_alpha_240_fraction": 0.0,
+          "minimum_median_alpha": 64,
+          "area_pixels": 16920,
+          "foreground_pixels": 16920,
+          "alpha_128_fraction": 0.9642434988179669,
+          "alpha_192_fraction": 0.9563238770685579,
+          "alpha_240_fraction": 0.9356973995271868,
+          "median_nonzero_alpha": 255,
+          "pass": true
+        },
+        {
+          "name": "torso",
+          "box": [
+            471,
+            479,
+            585,
+            581
+          ],
+          "expected": "present",
+          "reason": null,
+          "minimum_foreground_pixels": 64,
+          "minimum_alpha_128_fraction": 0.35,
+          "minimum_alpha_192_fraction": 0.0,
+          "minimum_alpha_240_fraction": 0.0,
+          "minimum_median_alpha": 0,
+          "area_pixels": 11628,
+          "foreground_pixels": 11628,
+          "alpha_128_fraction": 1.0,
+          "alpha_192_fraction": 1.0,
+          "alpha_240_fraction": 1.0,
+          "median_nonzero_alpha": 255,
+          "pass": true
+        },
+        {
+          "name": "left-arm-hand",
+          "box": [
+            774,
+            679,
+            804,
+            734
+          ],
+          "expected": "present",
+          "reason": null,
+          "minimum_foreground_pixels": 64,
+          "minimum_alpha_128_fraction": 0.35,
+          "minimum_alpha_192_fraction": 0.0,
+          "minimum_alpha_240_fraction": 0.0,
+          "minimum_median_alpha": 0,
+          "area_pixels": 1650,
+          "foreground_pixels": 1650,
+          "alpha_128_fraction": 0.9896969696969697,
+          "alpha_192_fraction": 0.9654545454545455,
+          "alpha_240_fraction": 0.9309090909090909,
+          "median_nonzero_alpha": 255,
+          "pass": true
+        },
+        {
+          "name": "right-arm-hand",
+          "box": [
+            221,
+            680,
+            249,
+            734
+          ],
+          "expected": "present",
+          "reason": null,
+          "minimum_foreground_pixels": 64,
+          "minimum_alpha_128_fraction": 0.35,
+          "minimum_alpha_192_fraction": 0.0,
+          "minimum_alpha_240_fraction": 0.0,
+          "minimum_median_alpha": 0,
+          "area_pixels": 1512,
+          "foreground_pixels": 1508,
+          "alpha_128_fraction": 0.9682539682539683,
+          "alpha_192_fraction": 0.9616402116402116,
+          "alpha_240_fraction": 0.9285714285714286,
+          "median_nonzero_alpha": 255,
+          "pass": true
+        },
+        {
+          "name": "left-leg-foot",
+          "box": [
+            512,
+            1334,
+            545,
+            1404
+          ],
+          "expected": "present",
+          "reason": null,
+          "minimum_foreground_pixels": 64,
+          "minimum_alpha_128_fraction": 0.35,
+          "minimum_alpha_192_fraction": 0.0,
+          "minimum_alpha_240_fraction": 0.0,
+          "minimum_median_alpha": 0,
+          "area_pixels": 2310,
+          "foreground_pixels": 2155,
+          "alpha_128_fraction": 0.8181818181818182,
+          "alpha_192_fraction": 0.7904761904761904,
+          "alpha_240_fraction": 0.7082251082251082,
+          "median_nonzero_alpha": 255,
+          "pass": true
+        },
+        {
+          "name": "right-leg-foot",
+          "box": [
+            449,
+            1276,
+            477,
+            1337
+          ],
+          "expected": "present",
+          "reason": null,
+          "minimum_foreground_pixels": 64,
+          "minimum_alpha_128_fraction": 0.35,
+          "minimum_alpha_192_fraction": 0.0,
+          "minimum_alpha_240_fraction": 0.0,
+          "minimum_median_alpha": 0,
+          "area_pixels": 1708,
+          "foreground_pixels": 1708,
+          "alpha_128_fraction": 0.9988290398126464,
+          "alpha_192_fraction": 0.997072599531616,
+          "alpha_240_fraction": 0.9935597189695551,
+          "median_nonzero_alpha": 255,
+          "pass": true
+        },
+        {
+          "name": "weapons",
+          "box": [
+            159,
+            862,
+            174,
+            890
+          ],
+          "expected": "present",
+          "reason": null,
+          "minimum_foreground_pixels": 64,
+          "minimum_alpha_128_fraction": 0.35,
+          "minimum_alpha_192_fraction": 0.0,
+          "minimum_alpha_240_fraction": 0.0,
+          "minimum_median_alpha": 0,
+          "area_pixels": 420,
+          "foreground_pixels": 420,
+          "alpha_128_fraction": 1.0,
+          "alpha_192_fraction": 1.0,
+          "alpha_240_fraction": 1.0,
+          "median_nonzero_alpha": 255,
+          "pass": true
+        },
+        {
+          "name": "second-weapon",
+          "box": [
+            860,
+            867,
+            871,
+            893
+          ],
+          "expected": "present",
+          "reason": null,
+          "minimum_foreground_pixels": 64,
+          "minimum_alpha_128_fraction": 0.35,
+          "minimum_alpha_192_fraction": 0.0,
+          "minimum_alpha_240_fraction": 0.0,
+          "minimum_median_alpha": 0,
+          "area_pixels": 286,
+          "foreground_pixels": 286,
+          "alpha_128_fraction": 1.0,
+          "alpha_192_fraction": 1.0,
+          "alpha_240_fraction": 1.0,
+          "median_nonzero_alpha": 255,
+          "pass": true
+        },
+        {
+          "name": "wings",
+          "box": [
+            0,
+            0,
+            1056,
+            1489
+          ],
+          "expected": "source-external",
+          "reason": "Immutable separate stage glass wings",
+          "minimum_foreground_pixels": 64,
+          "minimum_alpha_128_fraction": 0.0,
+          "minimum_alpha_192_fraction": 0.0,
+          "minimum_alpha_240_fraction": 0.0,
+          "minimum_median_alpha": 0,
+          "area_pixels": 0,
+          "foreground_pixels": 0,
+          "alpha_128_fraction": 0.0,
+          "alpha_192_fraction": 0.0,
+          "alpha_240_fraction": 0.0,
+          "median_nonzero_alpha": 0,
+          "pass": true,
+          "declared_exception": true
+        }
+      ],
+      "checks": {
+        "has_transparency": true,
+        "has_opaque_foreground": true,
+        "has_fractional_alpha": true,
+        "foreground_not_on_canvas_border": true,
+        "zero_hidden_rgb_after_export": true,
+        "zero_strong_green_exterior_fringe": true,
+        "zero_strong_magenta_exterior_fringe": true,
+        "zero_strong_green_interior_boundary_spill": true,
+        "all_semantic_regions_occupied": true
+      },
+      "pass": true
+    }
+  },
+  "b": {
+    "name": "Solar Bloom",
+    "raw_dimensions": [
+      1056,
+      1490
+    ],
+    "raw_bytes": 1519694,
+    "raw_sha256": "9a39de620350e8de507dd79aa20907ffb24651055f4899623c9d2c191d6ca786",
+    "figure_sha256": "923d724ec53d5f2e114ee871038488e84052c901a34dec8272bf15aff6f4948f",
+    "fit": {
+      "size": [
+        1004,
+        1328
+      ],
+      "offset": [
+        26,
+        110
+      ],
+      "opacity": [
+        0.43,
+        0.42
+      ]
+    },
+    "aura_sha256": "7325a19e3c02dfcdf000b25f4ec0374f743b1cf34aa96e8837fc6f441f3aedd6",
+    "composite_sha256": "2f1325071dbc2b94c21a999fab544e1b02b3f4c27b108e81f5611916eab5259b",
+    "preview_sha256": "8b096bff08aafff6402b5115be3e543e04f4fd44f6d55c0a0d87ea98bb8b125f",
+    "glass_reserved_pixels_with_aura": 0,
+    "opaque_figure_pixels_unchanged": 255168,
+    "new_effect_pixels_cleared_for_boundary_crossing": 0,
+    "extreme_chroma_corrected_pixels": 912,
+    "aura_alpha_positive": 507041,
+    "matte_composite": {
+      "width": 1056,
+      "height": 1489,
+      "transparent_pixels": 748953,
+      "opaque_pixels": 255168,
+      "fractional_alpha_pixels": 568263,
+      "border_foreground_pixels": 0,
+      "new_border_foreground_pixels": 0,
+      "hidden_rgb_pixels": 0,
+      "strong_green_exterior_pixels": 0,
+      "strong_magenta_exterior_pixels": 0,
+      "strong_green_interior_boundary_pixels": 0,
+      "strong_magenta_interior_boundary_pixels": 0,
+      "new_strong_green_exterior_pixels": 0,
+      "new_strong_magenta_exterior_pixels": 0,
+      "new_strong_green_interior_boundary_pixels": 0,
+      "exact_inverted_hell_mode": false,
+      "allow_canvas_contact": false,
+      "source_native_prism": false,
+      "foreground_bbox": [
+        26,
+        8,
+        1030,
+        1432
+      ],
+      "semantic_regions": [
+        {
+          "name": "face-core",
+          "box": [
+            480,
+            298,
+            576,
+            368
+          ],
+          "expected": "present",
+          "reason": null,
+          "minimum_foreground_pixels": 64,
+          "minimum_alpha_128_fraction": 0.35,
+          "minimum_alpha_192_fraction": 0.7,
+          "minimum_alpha_240_fraction": 0.0,
+          "minimum_median_alpha": 224,
+          "area_pixels": 6720,
+          "foreground_pixels": 6720,
+          "alpha_128_fraction": 1.0,
+          "alpha_192_fraction": 1.0,
+          "alpha_240_fraction": 1.0,
+          "median_nonzero_alpha": 255,
+          "pass": true
+        },
+        {
+          "name": "head",
+          "box": [
+            456,
+            244,
+            607,
+            377
+          ],
+          "expected": "present",
+          "reason": null,
+          "minimum_foreground_pixels": 64,
+          "minimum_alpha_128_fraction": 0.35,
+          "minimum_alpha_192_fraction": 0.0,
+          "minimum_alpha_240_fraction": 0.0,
+          "minimum_median_alpha": 128,
+          "area_pixels": 20083,
+          "foreground_pixels": 20083,
+          "alpha_128_fraction": 1.0,
+          "alpha_192_fraction": 1.0,
+          "alpha_240_fraction": 0.9964148782552408,
+          "median_nonzero_alpha": 255,
+          "pass": true
+        },
+        {
+          "name": "hair",
+          "box": [
+            422,
+            141,
+            602,
+            235
+          ],
+          "expected": "present",
+          "reason": null,
+          "minimum_foreground_pixels": 64,
+          "minimum_alpha_128_fraction": 0.15,
+          "minimum_alpha_192_fraction": 0.0,
+          "minimum_alpha_240_fraction": 0.0,
+          "minimum_median_alpha": 64,
+          "area_pixels": 16920,
+          "foreground_pixels": 16920,
+          "alpha_128_fraction": 0.9642434988179669,
+          "alpha_192_fraction": 0.9563238770685579,
+          "alpha_240_fraction": 0.9356973995271868,
+          "median_nonzero_alpha": 255,
+          "pass": true
+        },
+        {
+          "name": "torso",
+          "box": [
+            471,
+            479,
+            585,
+            581
+          ],
+          "expected": "present",
+          "reason": null,
+          "minimum_foreground_pixels": 64,
+          "minimum_alpha_128_fraction": 0.35,
+          "minimum_alpha_192_fraction": 0.0,
+          "minimum_alpha_240_fraction": 0.0,
+          "minimum_median_alpha": 0,
+          "area_pixels": 11628,
+          "foreground_pixels": 11628,
+          "alpha_128_fraction": 1.0,
+          "alpha_192_fraction": 1.0,
+          "alpha_240_fraction": 1.0,
+          "median_nonzero_alpha": 255,
+          "pass": true
+        },
+        {
+          "name": "left-arm-hand",
+          "box": [
+            774,
+            679,
+            804,
+            734
+          ],
+          "expected": "present",
+          "reason": null,
+          "minimum_foreground_pixels": 64,
+          "minimum_alpha_128_fraction": 0.35,
+          "minimum_alpha_192_fraction": 0.0,
+          "minimum_alpha_240_fraction": 0.0,
+          "minimum_median_alpha": 0,
+          "area_pixels": 1650,
+          "foreground_pixels": 1650,
+          "alpha_128_fraction": 0.9945454545454545,
+          "alpha_192_fraction": 0.9781818181818182,
+          "alpha_240_fraction": 0.9345454545454546,
+          "median_nonzero_alpha": 255,
+          "pass": true
+        },
+        {
+          "name": "right-arm-hand",
+          "box": [
+            221,
+            680,
+            249,
+            734
+          ],
+          "expected": "present",
+          "reason": null,
+          "minimum_foreground_pixels": 64,
+          "minimum_alpha_128_fraction": 0.35,
+          "minimum_alpha_192_fraction": 0.0,
+          "minimum_alpha_240_fraction": 0.0,
+          "minimum_median_alpha": 0,
+          "area_pixels": 1512,
+          "foreground_pixels": 1512,
+          "alpha_128_fraction": 0.9695767195767195,
+          "alpha_192_fraction": 0.9629629629629629,
+          "alpha_240_fraction": 0.9338624338624338,
+          "median_nonzero_alpha": 255,
+          "pass": true
+        },
+        {
+          "name": "left-leg-foot",
+          "box": [
+            512,
+            1334,
+            545,
+            1404
+          ],
+          "expected": "present",
+          "reason": null,
+          "minimum_foreground_pixels": 64,
+          "minimum_alpha_128_fraction": 0.35,
+          "minimum_alpha_192_fraction": 0.0,
+          "minimum_alpha_240_fraction": 0.0,
+          "minimum_median_alpha": 0,
+          "area_pixels": 2310,
+          "foreground_pixels": 2155,
+          "alpha_128_fraction": 0.8181818181818182,
+          "alpha_192_fraction": 0.7904761904761904,
+          "alpha_240_fraction": 0.7082251082251082,
+          "median_nonzero_alpha": 255,
+          "pass": true
+        },
+        {
+          "name": "right-leg-foot",
+          "box": [
+            449,
+            1276,
+            477,
+            1337
+          ],
+          "expected": "present",
+          "reason": null,
+          "minimum_foreground_pixels": 64,
+          "minimum_alpha_128_fraction": 0.35,
+          "minimum_alpha_192_fraction": 0.0,
+          "minimum_alpha_240_fraction": 0.0,
+          "minimum_median_alpha": 0,
+          "area_pixels": 1708,
+          "foreground_pixels": 1708,
+          "alpha_128_fraction": 0.9988290398126464,
+          "alpha_192_fraction": 0.997072599531616,
+          "alpha_240_fraction": 0.9935597189695551,
+          "median_nonzero_alpha": 255,
+          "pass": true
+        },
+        {
+          "name": "weapons",
+          "box": [
+            159,
+            862,
+            174,
+            890
+          ],
+          "expected": "present",
+          "reason": null,
+          "minimum_foreground_pixels": 64,
+          "minimum_alpha_128_fraction": 0.35,
+          "minimum_alpha_192_fraction": 0.0,
+          "minimum_alpha_240_fraction": 0.0,
+          "minimum_median_alpha": 0,
+          "area_pixels": 420,
+          "foreground_pixels": 420,
+          "alpha_128_fraction": 1.0,
+          "alpha_192_fraction": 1.0,
+          "alpha_240_fraction": 1.0,
+          "median_nonzero_alpha": 255,
+          "pass": true
+        },
+        {
+          "name": "second-weapon",
+          "box": [
+            860,
+            867,
+            871,
+            893
+          ],
+          "expected": "present",
+          "reason": null,
+          "minimum_foreground_pixels": 64,
+          "minimum_alpha_128_fraction": 0.35,
+          "minimum_alpha_192_fraction": 0.0,
+          "minimum_alpha_240_fraction": 0.0,
+          "minimum_median_alpha": 0,
+          "area_pixels": 286,
+          "foreground_pixels": 286,
+          "alpha_128_fraction": 1.0,
+          "alpha_192_fraction": 1.0,
+          "alpha_240_fraction": 1.0,
+          "median_nonzero_alpha": 255,
+          "pass": true
+        },
+        {
+          "name": "wings",
+          "box": [
+            0,
+            0,
+            1056,
+            1489
+          ],
+          "expected": "source-external",
+          "reason": "Immutable separate stage glass wings",
+          "minimum_foreground_pixels": 64,
+          "minimum_alpha_128_fraction": 0.0,
+          "minimum_alpha_192_fraction": 0.0,
+          "minimum_alpha_240_fraction": 0.0,
+          "minimum_median_alpha": 0,
+          "area_pixels": 0,
+          "foreground_pixels": 0,
+          "alpha_128_fraction": 0.0,
+          "alpha_192_fraction": 0.0,
+          "alpha_240_fraction": 0.0,
+          "median_nonzero_alpha": 0,
+          "pass": true,
+          "declared_exception": true
+        }
+      ],
+      "checks": {
+        "has_transparency": true,
+        "has_opaque_foreground": true,
+        "has_fractional_alpha": true,
+        "foreground_not_on_canvas_border": true,
+        "zero_hidden_rgb_after_export": true,
+        "zero_strong_green_exterior_fringe": true,
+        "zero_strong_magenta_exterior_fringe": true,
+        "zero_strong_green_interior_boundary_spill": true,
+        "all_semantic_regions_occupied": true
+      },
+      "pass": true
+    }
+  },
+  "c": {
+    "name": "Golden Tempest",
+    "raw_dimensions": [
+      1056,
+      1490
+    ],
+    "raw_bytes": 1532198,
+    "raw_sha256": "7f0c4fccfaac664d20799be481715677ab9f835616d920fbc56bf9dce736513d",
+    "figure_sha256": "923d724ec53d5f2e114ee871038488e84052c901a34dec8272bf15aff6f4948f",
+    "fit": {
+      "size": [
+        1024,
+        1335
+      ],
+      "offset": [
+        16,
+        110
+      ],
+      "opacity": [
+        0.43,
+        0.46
+      ]
+    },
+    "aura_sha256": "6367c621fc673dd096f620028bdb12dc6ca8ff80cb1c6cf613b56d367018ada9",
+    "composite_sha256": "29e799e204f299070fe06318eae21aaae76632454a2a270ef28606ac2c5c9728",
+    "preview_sha256": "fc857ca58dbd07a450d24f4f0c95dcad7b654cb6de0d5cd000ad169d187ba123",
+    "glass_reserved_pixels_with_aura": 0,
+    "opaque_figure_pixels_unchanged": 255168,
+    "new_effect_pixels_cleared_for_boundary_crossing": 1,
+    "extreme_chroma_corrected_pixels": 1077,
+    "aura_alpha_positive": 460545,
+    "matte_composite": {
+      "width": 1056,
+      "height": 1489,
+      "transparent_pixels": 760123,
+      "opaque_pixels": 255168,
+      "fractional_alpha_pixels": 557093,
+      "border_foreground_pixels": 0,
+      "new_border_foreground_pixels": 0,
+      "hidden_rgb_pixels": 0,
+      "strong_green_exterior_pixels": 0,
+      "strong_magenta_exterior_pixels": 0,
+      "strong_green_interior_boundary_pixels": 0,
+      "strong_magenta_interior_boundary_pixels": 0,
+      "new_strong_green_exterior_pixels": 0,
+      "new_strong_magenta_exterior_pixels": 0,
+      "new_strong_green_interior_boundary_pixels": 0,
+      "exact_inverted_hell_mode": false,
+      "allow_canvas_contact": false,
+      "source_native_prism": false,
+      "foreground_bbox": [
+        16,
+        8,
+        1034,
+        1432
+      ],
+      "semantic_regions": [
+        {
+          "name": "face-core",
+          "box": [
+            480,
+            298,
+            576,
+            368
+          ],
+          "expected": "present",
+          "reason": null,
+          "minimum_foreground_pixels": 64,
+          "minimum_alpha_128_fraction": 0.35,
+          "minimum_alpha_192_fraction": 0.7,
+          "minimum_alpha_240_fraction": 0.0,
+          "minimum_median_alpha": 224,
+          "area_pixels": 6720,
+          "foreground_pixels": 6720,
+          "alpha_128_fraction": 1.0,
+          "alpha_192_fraction": 1.0,
+          "alpha_240_fraction": 1.0,
+          "median_nonzero_alpha": 255,
+          "pass": true
+        },
+        {
+          "name": "head",
+          "box": [
+            456,
+            244,
+            607,
+            377
+          ],
+          "expected": "present",
+          "reason": null,
+          "minimum_foreground_pixels": 64,
+          "minimum_alpha_128_fraction": 0.35,
+          "minimum_alpha_192_fraction": 0.0,
+          "minimum_alpha_240_fraction": 0.0,
+          "minimum_median_alpha": 128,
+          "area_pixels": 20083,
+          "foreground_pixels": 20083,
+          "alpha_128_fraction": 1.0,
+          "alpha_192_fraction": 1.0,
+          "alpha_240_fraction": 0.9964148782552408,
+          "median_nonzero_alpha": 255,
+          "pass": true
+        },
+        {
+          "name": "hair",
+          "box": [
+            422,
+            141,
+            602,
+            235
+          ],
+          "expected": "present",
+          "reason": null,
+          "minimum_foreground_pixels": 64,
+          "minimum_alpha_128_fraction": 0.15,
+          "minimum_alpha_192_fraction": 0.0,
+          "minimum_alpha_240_fraction": 0.0,
+          "minimum_median_alpha": 64,
+          "area_pixels": 16920,
+          "foreground_pixels": 16920,
+          "alpha_128_fraction": 0.9642434988179669,
+          "alpha_192_fraction": 0.9563238770685579,
+          "alpha_240_fraction": 0.9356973995271868,
+          "median_nonzero_alpha": 255,
+          "pass": true
+        },
+        {
+          "name": "torso",
+          "box": [
+            471,
+            479,
+            585,
+            581
+          ],
+          "expected": "present",
+          "reason": null,
+          "minimum_foreground_pixels": 64,
+          "minimum_alpha_128_fraction": 0.35,
+          "minimum_alpha_192_fraction": 0.0,
+          "minimum_alpha_240_fraction": 0.0,
+          "minimum_median_alpha": 0,
+          "area_pixels": 11628,
+          "foreground_pixels": 11628,
+          "alpha_128_fraction": 1.0,
+          "alpha_192_fraction": 1.0,
+          "alpha_240_fraction": 1.0,
+          "median_nonzero_alpha": 255,
+          "pass": true
+        },
+        {
+          "name": "left-arm-hand",
+          "box": [
+            774,
+            679,
+            804,
+            734
+          ],
+          "expected": "present",
+          "reason": null,
+          "minimum_foreground_pixels": 64,
+          "minimum_alpha_128_fraction": 0.35,
+          "minimum_alpha_192_fraction": 0.0,
+          "minimum_alpha_240_fraction": 0.0,
+          "minimum_median_alpha": 0,
+          "area_pixels": 1650,
+          "foreground_pixels": 1650,
+          "alpha_128_fraction": 1.0,
+          "alpha_192_fraction": 0.9715151515151516,
+          "alpha_240_fraction": 0.9193939393939394,
+          "median_nonzero_alpha": 255,
+          "pass": true
+        },
+        {
+          "name": "right-arm-hand",
+          "box": [
+            221,
+            680,
+            249,
+            734
+          ],
+          "expected": "present",
+          "reason": null,
+          "minimum_foreground_pixels": 64,
+          "minimum_alpha_128_fraction": 0.35,
+          "minimum_alpha_192_fraction": 0.0,
+          "minimum_alpha_240_fraction": 0.0,
+          "minimum_median_alpha": 0,
+          "area_pixels": 1512,
+          "foreground_pixels": 1508,
+          "alpha_128_fraction": 0.968915343915344,
+          "alpha_192_fraction": 0.9616402116402116,
+          "alpha_240_fraction": 0.9292328042328042,
+          "median_nonzero_alpha": 255,
+          "pass": true
+        },
+        {
+          "name": "left-leg-foot",
+          "box": [
+            512,
+            1334,
+            545,
+            1404
+          ],
+          "expected": "present",
+          "reason": null,
+          "minimum_foreground_pixels": 64,
+          "minimum_alpha_128_fraction": 0.35,
+          "minimum_alpha_192_fraction": 0.0,
+          "minimum_alpha_240_fraction": 0.0,
+          "minimum_median_alpha": 0,
+          "area_pixels": 2310,
+          "foreground_pixels": 2235,
+          "alpha_128_fraction": 0.832034632034632,
+          "alpha_192_fraction": 0.7974025974025974,
+          "alpha_240_fraction": 0.70995670995671,
+          "median_nonzero_alpha": 255,
+          "pass": true
+        },
+        {
+          "name": "right-leg-foot",
+          "box": [
+            449,
+            1276,
+            477,
+            1337
+          ],
+          "expected": "present",
+          "reason": null,
+          "minimum_foreground_pixels": 64,
+          "minimum_alpha_128_fraction": 0.35,
+          "minimum_alpha_192_fraction": 0.0,
+          "minimum_alpha_240_fraction": 0.0,
+          "minimum_median_alpha": 0,
+          "area_pixels": 1708,
+          "foreground_pixels": 1708,
+          "alpha_128_fraction": 0.9988290398126464,
+          "alpha_192_fraction": 0.997072599531616,
+          "alpha_240_fraction": 0.9935597189695551,
+          "median_nonzero_alpha": 255,
+          "pass": true
+        },
+        {
+          "name": "weapons",
+          "box": [
+            159,
+            862,
+            174,
+            890
+          ],
+          "expected": "present",
+          "reason": null,
+          "minimum_foreground_pixels": 64,
+          "minimum_alpha_128_fraction": 0.35,
+          "minimum_alpha_192_fraction": 0.0,
+          "minimum_alpha_240_fraction": 0.0,
+          "minimum_median_alpha": 0,
+          "area_pixels": 420,
+          "foreground_pixels": 420,
+          "alpha_128_fraction": 1.0,
+          "alpha_192_fraction": 1.0,
+          "alpha_240_fraction": 1.0,
+          "median_nonzero_alpha": 255,
+          "pass": true
+        },
+        {
+          "name": "second-weapon",
+          "box": [
+            860,
+            867,
+            871,
+            893
+          ],
+          "expected": "present",
+          "reason": null,
+          "minimum_foreground_pixels": 64,
+          "minimum_alpha_128_fraction": 0.35,
+          "minimum_alpha_192_fraction": 0.0,
+          "minimum_alpha_240_fraction": 0.0,
+          "minimum_median_alpha": 0,
+          "area_pixels": 286,
+          "foreground_pixels": 286,
+          "alpha_128_fraction": 1.0,
+          "alpha_192_fraction": 1.0,
+          "alpha_240_fraction": 1.0,
+          "median_nonzero_alpha": 255,
+          "pass": true
+        },
+        {
+          "name": "wings",
+          "box": [
+            0,
+            0,
+            1056,
+            1489
+          ],
+          "expected": "source-external",
+          "reason": "Immutable separate stage glass wings",
+          "minimum_foreground_pixels": 64,
+          "minimum_alpha_128_fraction": 0.0,
+          "minimum_alpha_192_fraction": 0.0,
+          "minimum_alpha_240_fraction": 0.0,
+          "minimum_median_alpha": 0,
+          "area_pixels": 0,
+          "foreground_pixels": 0,
+          "alpha_128_fraction": 0.0,
+          "alpha_192_fraction": 0.0,
+          "alpha_240_fraction": 0.0,
+          "median_nonzero_alpha": 0,
+          "pass": true,
+          "declared_exception": true
+        }
+      ],
+      "checks": {
+        "has_transparency": true,
+        "has_opaque_foreground": true,
+        "has_fractional_alpha": true,
+        "foreground_not_on_canvas_border": true,
+        "zero_hidden_rgb_after_export": true,
+        "zero_strong_green_exterior_fringe": true,
+        "zero_strong_magenta_exterior_fringe": true,
+        "zero_strong_green_interior_boundary_spill": true,
+        "all_semantic_regions_occupied": true
+      },
+      "pass": true
+    }
+  }
+}

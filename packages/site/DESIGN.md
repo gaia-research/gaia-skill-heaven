@@ -40,12 +40,19 @@ The world she is in owns every colour on the page. Six tokens per world, set on
 
 ```
           ground    ink       ink-2     hair (rules)            accent
-zero      #050608   #e6edf1   #9db0b9   rgba(190,220,230,.18)   #37d6e0
+zero      #1b1a1c   #eeebe6   #b4b1ad   rgba(238,235,230,.18)   #8b8890
 heaven    #05060b   #eef2fb   #aab4c9   rgba(214,226,255,.20)   #7fdcff
 hell      #f4f2ee   #111317   #474b55   rgba(17,19,23,.24)      #7a4408
 ultra     #070503   #fff6e3   #cdbd9c   rgba(255,220,150,.24)   #ffc857
 ```
 
+- **Zero is washed.** Black and white on charcoal, and nothing else in colour: her
+  picture goes through `grayscale(1) brightness(1.55) contrast(1.06)` (in the
+  stage's figure shader, and as CSS where there is no 3D), the light round her is
+  grey, her sword on the line is grey, and her bright hair throws a soft white
+  halo. No glass, no coloured light, no shadow cast under her. The pages behind
+  the front page do the same: Zero's tokens in `site/site.css`, its sword there, and
+  its pictures in `assets/shots`, which the washed stage takes.
 - **Hell is a true negative.** The stage paints everything un-inverted and turns
   the finished picture over in its last pass. Nothing is ever corrected back,
   and no CSS filter inverts a picture. Hell carries no UI red.
@@ -103,8 +110,9 @@ WebGL2 without a scene library (`src/front/stage/`).
   nothing behind it bent. A pane seen from its edge fades, it does not break
   into dots.
 - **Her pictures** are `src/front/pack-v6/`: four paintings with what moves them,
-  her eyes, the drawn wings and the sword of the line. The owner approved them for
-  this page on 24 December 2026. The character canon stays v5.
+  her eyes, the drawn wings and the sword of the line. The owner approved the first set for
+  this page on 24 December 2026. Zero, Heaven and Ultra are the v7 paintings chosen on
+  28 December (#456); Hell is still the first set, file for file. The character canon stays v5.
 - **The cut.** One blow: 120 ms of breath, one inked frame of 46 ms, a slit, and
   the old world parts along the blade's own line over 0.72 s. Hell opens
   outward, Heaven and Zero lock shut over her in 0.38 s, Ultra crosses two blades.
@@ -112,6 +120,21 @@ WebGL2 without a scene library (`src/front/stage/`).
   comes no more often than that frame. The type flips as
   the edge passes it. **Never two inked frames within a second**, however fast
   somebody presses.
+- **Ultra arrives.** She is the only state with an entrance of her own (`stage/crown.ts`, a
+  function of the seconds since the blow, so it can be interrupted at any frame). She stands
+  close to the lens with both blades crossed, and the old world opens along those very lines,
+  from the point where the steel crosses. She flings them apart, the light runs down the steel
+  from guard to point, the smoke leaves it, the camera falls back, and the glass unfolds behind
+  her, coverts first. The page is hers to use the whole time: it takes no longer than any other
+  cut. Her arms are cut out of the painting by one small mask and turned about shoulder, elbow
+  and wrist. Bones never stretch, and with no turn it is the painting, pixel for pixel.
+- **Smoke, glass, hair and steel are four things.** The smoke (`stage/aura.ts`) is the three
+  approved paintings of it, and it runs through them: Golden Tempest as she arrives, then
+  between Ember Veil and Solar Bloom, and up again when light passes through the glass. It
+  comes off the steel, follows the sword a moment late, has no outline and no strand, and
+  never rises above her hips: that air belongs to the wings. Her own light is a low one along
+  her outline, and lowest round her head.
+- **The star in her eye** is lit by the stage: the canon gives Ultra's open eye a diamond.
 - **At rest she lives.** The painting itself moves: a small map says which way
   each lock and each hem swings and how far along the wave it is. Skin, face,
   hands and steel hold still. She blinks with painted lids, now and then, never
@@ -263,10 +286,11 @@ nobody has shown it (`/tested`). Nothing is rounded.
 ### The ground and the four worlds
 
 Six colours make a world, the same six as on the front page: `--ground --ink --ink-2
---hair --veil --accent`. A test keeps the four equal in `site/site.css` and
-`front/front.css`. The document stands on washed charcoal `#1b1a1c` with bone ink
-`#eeebe6`, never on black, so it reads as print against her stage. On `/modes` the whole
-page, bar and foot included, stands in the world of the mode.
+--hair --veil --accent`. A test keeps the four worlds equal in `site/site.css`
+and `front/front.css`. The document
+stands on washed charcoal `#1b1a1c` with bone ink `#eeebe6`, never on black, so it reads
+as print against her stage. On `/modes` the whole page, bar and foot included, stands in
+the world of the mode.
 
 `--ok` (mint) says checked and `--open` (amber) says not proven or not real, always beside
 their word. `--pit` is the ground of what a program printed, where that is not a pane.

@@ -9,6 +9,7 @@
 .sx [data-world='heaven'] .line__sword [data-in~='heaven'],
 .sx [data-world='hell'] .line__sword [data-in~='hell'],
 .sx [data-world='ultra'] .line__sword [data-in~='ultra'] { opacity: 1; }
+.sx [data-world='zero'] .line__sword { filter: grayscale(1); }
 .sx .line__blade { left: 0; top: 12px; width: 100%; height: 38px; }
 .sx .line__hilt { left: -96px; top: -6px; width: 126px; height: 76px; }
 .sx .line__lacquer { left: 0; top: 13px; width: calc(100% + 34px); height: 39px; }

@@ -28,7 +28,7 @@ const SIZES = [
 const GLASS = [['heaven', 1], ['heaven', 3], ['heaven', 4], ['heaven', 5], ['heaven', 8], ['ultra', 2], ['ultra', 3], ['ultra', 4], ['ultra', 5]]
 
 const up = async () => { try { return (await fetch(base)).ok } catch { return false } }
-const server = (await up()) ? null : spawn(process.execPath, [createRequire(import.meta.url).resolve('vite/bin/vite.js'), '--port', String(port), '--strictPort', '--host', '127.0.0.1', '--open', 'false'], { cwd: site, stdio: 'ignore' })
+const server = (await up()) ? null : spawn(process.execPath, [join(dirname(createRequire(join(site, 'package.json')).resolve('vite/package.json')), 'bin/vite.js'), '--port', String(port), '--strictPort', '--host', '127.0.0.1', '--open', 'false'], { cwd: site, stdio: 'ignore' })
 for (let i = 0; i < 80 && !(await up()); i += 1) await new Promise((r) => setTimeout(r, 250))
 
 const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] })
@@ -46,7 +46,7 @@ try {
       stage.hush(true)
       // the stage saves pixels for a running picture; one that stands still may have all of them
       stage.sharp = 'yes'
-      const to = { portrait: (s, i, x) => stage.setPortrait(s, i, x), glass: (s, t) => stage.setGlass(s, t), still: (s, i) => stage.setStill(s, PACK.stills[s], i) }
+      const to = { portrait: (s, i, x) => stage.setPortrait(s, i, x), glass: (s, t) => stage.setGlass(s, t), aura: (s, i) => stage.setAura(s, i), still: (s, i) => stage.setStill(s, PACK.stills[s], i) }
       const have = new Set(), pictures = []
       stage.resize(w, h, 1)
       for (const [id, shot] of Object.entries(shape === 'face' ? FACES : SHOTS)) {
