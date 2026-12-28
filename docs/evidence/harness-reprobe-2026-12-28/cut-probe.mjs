@@ -1,5 +1,5 @@
-// Usage: node cut-probe.mjs <path-to-claude-zero.mjs> <dir-holding-the-claude-binary>   (stub API on 127.0.0.1, dummy key, throwaway HOME; no login, no model call)
 #!/usr/bin/env node
+// Usage: node cut-probe.mjs <path-to-claude-zero.mjs> <dir-holding-the-claude-binary>   (stub API on 127.0.0.1, dummy key, throwaway HOME; no login, no model call)
 // Credential-free #123 S6/S6b cell: claude-zero launcher against a stub Messages API that
 // answers its first turn with a tool_use for `summon`, then reads the tool_result the CLI produced.
 import { spawn } from "node:child_process";

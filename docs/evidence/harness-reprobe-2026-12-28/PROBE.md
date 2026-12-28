@@ -47,7 +47,7 @@ Hard signals only: the request body a stub of the Messages API recorded, the CLI
 | The knob | `CLAUDE_CODE_DISABLE_BUNDLED_SKILLS=1` | 14 built-in skills in the request drop to 1 | 14 drop to 1 (`plugin-authoring`) | **the knob still suppresses bundled skills** |
 | Benchmark floor (T9b) | T2 + `--setting-sources project` + knob + empty strict MCP | none, no Skill tool | none, no Skill tool | floor holds |
 | Curated, built-in plugin off | curated + `cc-plugin-plugin-authoring@builtin` disabled | curated set only | curated set only | pass |
-| Built-in plugins at init | `system:init` | 7 on `2.1.353` | the same 7 (`cc-plugin-agents-md`, `-telemetry`, `-privacy`, `-plugin-authoring`, `-flag-gate`, `-flag`, `-verbs`) | no change |
+| Built-in plugins at init | `system:init` | 7 (first seen on `2.1.353`, [12-21 record](../harness-reprobe-2026-12-21/PROBE.md)) | the same 7 (`cc-plugin-agents-md`, `-telemetry`, `-privacy`, `-plugin-authoring`, `-flag-gate`, `-flag`, `-verbs`) | no change |
 | #123 S0 | `claude plugin details skill-heaven@gaia-skill-heaven` after a marketplace install into a throwaway config dir | `Hooks (0)`, one MCP server | `Hooks (0)`, `MCP servers (1) skill-summon` | pass |
 | #123 S6 / S6b | [`cut-probe.mjs`](cut-probe.mjs): the `claude-zero` launcher, a stub API that answers one turn with a `summon` tool call, the `tool_result` read back | S6: refused, no hook event. S6b: answered, no hook event (run again here as a control) | the same, on both versions | pass |
 | `node scripts/release-acceptance.mjs --no-live` | phases 1 to 4 and 6 | not run | 64 of 64 checks | pass; phase 4 reads the installed Arbor data as 22 subjects and 3 edges, which the script now expects |
