@@ -26,12 +26,12 @@ const ALT: Record<ShotId, string> = {
   zero: 'Lucy at rest, eyes closed, both hands on a katana that is barely drawn.',
   heaven: 'Lucy falling, eyes open, her hair streaming upward, one katana raised in front of wings of broken glass.',
   hell: 'Lucy as a photographic negative on white, eyes closed, a single red tear, her katana lowered.',
-  ultra: 'Lucy leaping with two burning katanas, one golden eye open, the other closed over a red tear.',
+  ultra: 'Lucy facing you, arms spread, golden smoke rising from the katana in each hand, one golden eye open, the other closed over a red tear.',
   start: 'Lucy kneeling with her eyes closed beside a door that stands open a crack and lets in a line of light.',
   commands: 'Lucy’s katana cutting across a slash of glass as tall as the picture.',
   tested: 'Lucy’s open hand under a crystal that is held up to the light.',
   console: 'Lucy’s eyes, close up, looking straight at you.',
-  gaia: 'Lucy, close up, eyes closed, light in all colours running through her hair.',
+  gaia: 'Lucy in black and white, close up, eyes closed, light running through her hair.',
 }
 
 /**

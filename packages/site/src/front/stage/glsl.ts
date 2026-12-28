@@ -8,14 +8,14 @@
  */
 
 /** `ss` is smoothstep with its two edges in either order; the built-in one leaves that undefined. */
-const HEAD = `#version 300 es
+export const HEAD = `#version 300 es
 precision highp float;
 precision highp int;
 precision highp sampler2D;
 float ss(float a, float b, float x){ x = clamp((x - a) / (b - a), 0., 1.); return x * x * (3. - 2. * x); }
 `
 
-const NOISE = `
+export const NOISE = `
 float hash(vec2 p){ p = fract(p * vec2(234.34, 435.345)); p += dot(p, p + 34.23); return fract(p.x * p.y); }
 float noise(vec2 p){
   vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
@@ -33,7 +33,7 @@ vec3 ray(vec2 p){ return turn(uTurn, normalize(vec3((p - uLens.yz) / uLens.x, -1
 `
 
 /** Signed distance to the edge of the new world: below zero the new one shows. Shared, so type and picture agree. */
-const PARTING = `
+export const PARTING = `
 uniform int uMode; uniform vec3 uCut; uniform float uOpen, uReach;
 float parting(vec2 p){
   vec2 q = p - uCut.xy;
@@ -240,11 +240,12 @@ void main(){
 `
 
 export const FIGURE_VS = `${HEAD}
-uniform vec4 uBox; uniform float uRoll, uAspect; out vec2 vUv, vAt;
+uniform vec4 uBox; uniform float uRoll, uAspect, uPad; out vec2 vUv, vAt;
 void main(){
-  vec2 q = vec2(gl_VertexID & 1, gl_VertexID >> 1);
-  vUv = vec2(q.x, 1. - q.y);
-  vec2 p = (q * 2. - 1.) * uBox.zw;
+  // uPad: room round the picture for what swings or drifts out of it, as a share of its half size
+  vec2 q = (vec2(gl_VertexID & 1, gl_VertexID >> 1) * 2. - 1.) * (1. + uPad);
+  vUv = vec2(.5 + .5 * q.x, .5 - .5 * q.y);
+  vec2 p = q * uBox.zw;
   float s = sin(uRoll), c = cos(uRoll);
   p = vec2(p.x * c - p.y * s, p.x * s + p.y * c) + uBox.xy;
   vAt = p;
@@ -264,9 +265,42 @@ uniform sampler2D uRelief; uniform vec2 uWorlds; uniform float uShape, uInvert, 
 uniform sampler2D uTex; uniform int uAtlas; uniform float uPre, uTime, uAlive, uPrism, uFlash, uAtlasSplit, uShare, uGold, uWash; uniform vec2 uAtlasMatte;
 uniform vec4 uRoot[3]; uniform vec4 uFlow[3];
 uniform sampler2D uMap, uLids; uniform vec4 uMove, uLidBox; uniform vec2 uLid;
+// her arms: which pixels they are, where they turn, by how much now and a moment ago, and the star in her open eye
+uniform sampler2D uLimbs; uniform int uArms; uniform vec2 uJoint[6]; uniform vec3 uBend[2], uWas[2]; uniform vec4 uStar;
 vec4 still(vec2 uv){
   vec4 c = texture(uTex, uv);
   if (uPre > .5) c.rgb = vec3(c.a) - c.rgb;
+  return c;
+}
+vec2 spun(vec2 p, vec2 c, float a){ float s = sin(a), k = cos(a); p -= c; return vec2(p.x * k - p.y * s, p.x * s + p.y * k) + c; }
+/** How much of each joint's turn a point of the arm has taken: none at the seam of the shoulder, all of it past the joint. */
+vec3 given(vec2 q, vec2 S, vec2 E, vec2 W, vec2 u, vec2 f){ return vec3(ss(.04, .62, dot(q - S, u) / dot(u, u)), ss(-.3, .34, dot(q - E, f) / dot(f, f)), ss(-.2, .14, dot(q - W, f) / dot(f, f))); }
+/** Where in the painting the arm that now covers \`uv\` comes from. Bones turn and never stretch; cloth gives between them. */
+vec2 bone(vec2 uv, int i, vec3 bend){
+  float side = i == 0 ? 1. : -1.; vec2 asp = vec2(uMove.w > 0. ? 1. / uMove.w : 1., 1.), p = uv * asp, q = p;
+  vec2 S = uJoint[i * 3] * asp, E = uJoint[i * 3 + 1] * asp, W = uJoint[i * 3 + 2] * asp, u = E - S, f = W - E;
+  // at rest they turn by a hair, so a point is as good as where it came from; a swing is found in four steps
+  bool rest = abs(bend.x) + abs(bend.y) + abs(bend.z) < .05; vec3 w = rest ? given(p, S, E, W, u, f) : vec3(1.); int n = rest ? 1 : 4;
+  for (int k = 0; k < n; k++) {
+    q = spun(p, S, bend.x * w.x * side); q = spun(q, E, bend.y * w.y * side); q = spun(q, W, bend.z * w.z * side);
+    w = given(q, S, E, W, u, f);
+  }
+  return q / asp;
+}
+/** Her body without its arms, then her left arm, then her right one. Not turned, this is the painting, pixel for pixel. */
+vec4 posed(vec2 uv, vec2 off){
+  vec2 b = uv - off; float m = texture(uLimbs, b).r; vec4 c = still(b) * (1. - m);
+  for (int i = 1; i >= 0; i--) {
+    // no arm reaches here: too far from the shoulder it hangs from
+    vec2 to = (uv - uJoint[i * 3]) * vec2(uMove.w > 0. ? 1. / uMove.w : 1., 1.); if (dot(to, to) > .42 || uv.y < uJoint[i * 3].y - .06) continue;
+    vec4 arm = vec4(0.); float blur = length(uBend[i] - uWas[i]); int n = blur > .02 ? 9 : 1;
+    for (int j = 0; j < n; j++) {
+      vec2 q = bone(uv, i, mix(uBend[i], uWas[i], n > 1 ? (float(j) + hash(vAt * 713. + float(i))) / 9. : 0.));
+      if ((q.x - .5) * (i == 0 ? -1. : 1.) > 0.) arm += still(q) * texture(uLimbs, q).r;
+    }
+    arm /= float(n);
+    c = arm + c * min(1., (1. - arm.a) / max(c.a, 1e-4));
+  }
   return c;
 }
 vec4 film(vec2 uv){
@@ -324,7 +358,7 @@ void main(){
       off += (vec2(-f.y, f.x) * sin(ph) + f * .35 * sin(ph * .7 + 1.3)) * w;
       off += vec2(-f.y, f.x) * (noise(uv * 9. + uTime * .5) - .5) * w * .7;
     }
-    vec4 c = still(uv - off * uAlive);
+    vec4 c = uArms == 1 ? posed(uv, off * uAlive) : still(uv - off * uAlive);
     vec2 eye = (uv - uLidBox.xy) / max(uLidBox.zw, vec2(1e-5));
     if (uLid.x > -.5 && eye.x > 0. && eye.x < 1. && eye.y > 0. && eye.y < 1.) {
       vec4 l = texture(uLids, vec2((eye.x + uLid.x) / uLid.y, eye.y)); c.rgb = c.rgb * (1. - l.a) + l.rgb * c.a;
@@ -350,6 +384,13 @@ void main(){
     u += hue * sweep * ss(.36, .85, l) * min(1., cool) * prism * .4;
     o = vec4(u * c.a, c.a);
     if (uShape > .5) o = light(o, uv);
+    if (uStar.w > .003) {
+      // the diamond inside her iris: four points, longer up and down, white at the heart and gold at the tips
+      vec2 q = abs((uv - uStar.xy) * vec2(uMove.w > 0. ? 1. / uMove.w : 1., 1.)) / uStar.z;
+      float gem = pow(pow(q.x * 1.7, .62) + pow(q.y, .62), 1.613), ray = exp(-min(q.x * 9., q.y * 9.)) * exp(-max(q.x, q.y) * .62);
+      o.rgb += (vec3(1., .97, .88) * ss(1.05, .55, gem) * min(1., uStar.w) + vec3(1., .78, .34) * ray * max(0., uStar.w - .45) * .8) * o.a;
+      o.rgb = min(o.rgb, vec3(o.a));
+    }
   }
   // Zero's wash, after every light that falls on her: grayscale(1) brightness(1.55) contrast(1.06), as CSS does it
   if (uWash > .5 && o.a > 0.) {
