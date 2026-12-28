@@ -1,0 +1,18 @@
+name: tmp epipe probe
+on: { push: { branches: [claude/epipe-exit-code] } }
+permissions: { contents: read }
+jobs:
+  probe:
+    strategy: { fail-fast: false, matrix: { os: [macos-latest, ubuntu-latest] } }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci
+      - run: node probe/raw.mjs
+      - run: |
+          export EP="$RUNNER_TEMP/ep"; mkdir -p "$EP/bin" "$EP/home"
+          printf '#!/bin/sh\nhead -c 3000000 /dev/zero | tr "\\0" x\n' > "$EP/bin/claude"; chmod +x "$EP/bin/claude"
+          node probe/drive.mjs "$PWD/packages/core/bin/skill-zero.mjs"
