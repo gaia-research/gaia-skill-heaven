@@ -542,7 +542,8 @@ if (isMain) {
   });
 
   const finishWithStdoutError = (code: number, err: NodeJS.ErrnoException): never => {
-    if (err.code === "EPIPE") {
+    // macOS can report a reader that has gone as ENOTCONN, since Node's pipes to a child are sockets.
+    if (err.code === "EPIPE" || err.code === "ENOTCONN") {
       process.exit(code !== 0 ? code : 141);
     }
     console.error(`skill-zero: stdout write failed: ${err.message}`);
