@@ -49,6 +49,9 @@ export interface DoorSpec {
   manifestFile: string | null;
   /** what the door says on stderr at zero when /summon is not there (no plugin folder, or never), or why it is not checked */
   saysNoSummon: RegExp | string;
+  /** true when a plugin installed in the harness also loads in the door's own session, so the door sends
+   *  people to install it rather than to the plain harness (pi-zero: --no-skills leaves extensions on, #443) */
+  pluginLoadsBeside?: boolean;
   /** true when the door mounts the summon MCP itself and honours SKILL_HEAVEN_ZERO_CUTS */
   zeroCutEnv: boolean;
   /** extra argv the curated (`low`) rung needs beyond --skill (agy refuses without it) */
@@ -113,6 +116,7 @@ export const DOORS: DoorSpec[] = [
     manifestEnv: "PI_ZERO_PROFILE",
     manifestFile: "pi-zero-profile.json",
     saysNoSummon: /\/summon is not added by this launcher: its own Pi extension adds only \/skill-zero and \/skill-hell/,
+    pluginLoadsBeside: true,
     zeroCutEnv: false,
     commands: { kind: "pi-extension", absent: { summon: PI_ABSENT, "skill-heaven": PI_ABSENT, "skill-ultra": PI_ABSENT } },
     commandPrefix: "/",

@@ -33,7 +33,9 @@ disposable session directory.
 and `/skill-hell`. At `zero` it says so on stderr when it starts, and `--help`
 says so too (#443). For `/summon`, install the Skill Heaven plugin in Pi with
 `pi install <plugin folder> --approve` (the folder is the one the
-[Agent Plugin install](../../README.md) prints) and start plain `pi`. `floor`,
+[Agent Plugin install](../../README.md) prints). The installed plugin then also
+loads in a `pi-zero` session, because the door turns skills off, not extensions
+(probed on Pi 1.10.0). `floor`,
 `low`, `med` and `native` say nothing about it.
 
 ## Session commands

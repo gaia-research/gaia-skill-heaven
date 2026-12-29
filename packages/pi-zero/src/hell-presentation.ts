@@ -29,13 +29,15 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
 /**
- * How to get /summon in Pi, said by the launcher at `zero` and by `/skill-hell <need>` (#443).
- * This door never adds it: it comes from the Skill Heaven plugin installed in Pi. The command
- * is the README's Pi row; the plugin folder is the path the Agent Plugin install prints.
+ * How to get /summon in Pi, said by the launcher at `zero`, by `--help` and by `/skill-hell <need>` (#443).
+ * This door never adds it: it comes from the Skill Heaven plugin installed in Pi, which then also
+ * loads in a pi-zero session (the door passes --no-skills, not --no-extensions; probed on Pi 1.10.0,
+ * RPC get_commands). The command is the README's Pi row; the folder is the one the README's Agent
+ * Plugin install script prints.
  */
 export const SUMMON_ROUTE =
   "install the Skill Heaven plugin in Pi with `pi install <plugin folder> --approve` " +
-  "(the folder is in the README's Agent Plugin install steps), then start plain `pi`";
+  "(<plugin folder> is the path the README's Agent Plugin install script prints); it then loads in pi-zero too";
 
 /** The shape summon returns. Trust fields are OPTIONAL and tree-provided: a tree
  *  publishes what it has and we render what it published. Never require them. */

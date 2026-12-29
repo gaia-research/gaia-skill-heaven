@@ -1,6 +1,5 @@
-import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
 import { parseArgs, run } from "../src/cli.js";
 import { SUMMON_ROUTE } from "../src/hell-presentation.js";
@@ -156,7 +155,8 @@ describe("/summon is not added by this door, and it says so (#443)", () => {
       expect(code).toBe(0);
       expect(err).toContain(SAID);
       expect(err).toContain(ROUTE);
-      expect(err).toContain("then start plain `pi`");
+      expect(err).toContain("it then loads in pi-zero too");
+      expect(err).not.toContain("start plain `pi`");
       expect(err.split("\n").filter((line) => line.includes("/summon"))).toHaveLength(1);
     }
   });
@@ -177,14 +177,46 @@ describe("/summon is not added by this door, and it says so (#443)", () => {
     const { code, out } = captureStdout(() => run(["--help"]));
     expect(code).toBe(0);
     expect(out).toContain("/summon <what you need>. pi-zero cannot add it:");
-    expect(out).toContain("start plain `pi` with the plugin installed in Pi");
+    expect(out).toContain("install the plugin in Pi (`pi install <plugin folder> --approve`); it then loads in pi-zero too");
+    expect(out).not.toContain("start plain `pi`");
   });
 
-  it("/skill-hell <need> sends people to the same route", () => {
-    const ext = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "..", "extension", "pi-zero.ts"), "utf8");
-    const notice = ext.slice(ext.indexOf("const SUMMON_BY_INTENT_UNAVAILABLE"), ext.indexOf("function renderPosture"));
-    expect(notice).toContain("For /summon, ${SUMMON_ROUTE}.");
-    expect(notice).not.toContain("a harness that already has the Skill Heaven plugin");
+  it("/skill-hell <need> answers with the same route", async () => {
+    // A fake pi host: it records what the extension registers, then a summon-by-intent
+    // request runs the real /skill-hell handler. A computed path keeps tsc out of the
+    // extension, which pi type-checks against its own SDK (see hell-presentation.ts).
+    const extension = join(dirname(fileURLToPath(import.meta.url)), "..", "extension", "pi-zero.ts");
+    const { default: piZeroExtension } = (await import(pathToFileURL(extension).href)) as {
+      default: (pi: unknown) => void;
+    };
+    const listeners: Record<string, Array<() => void>> = {};
+    const commands = new Map<string, (args: string, ctx: unknown) => Promise<void>>();
+    piZeroExtension({
+      registerEntryRenderer: () => undefined,
+      on: (event: string, fn: () => void) => (listeners[event] ??= []).push(fn),
+      getCommands: () => [...commands.keys()].map((name) => ({ name })),
+      registerCommand: (name: string, spec: { handler: (args: string, ctx: unknown) => Promise<void> }) =>
+        commands.set(name, spec.handler),
+      appendEntry: () => undefined,
+    });
+    // The second session_start listener is the one that registers the commands.
+    for (const fn of listeners.session_start ?? []) {
+      try {
+        fn();
+      } catch {
+        // the first listener restores a widget from a session this fake does not have
+      }
+    }
+    expect([...commands.keys()].sort()).toEqual(["skill-hell", "skill-zero"]);
+    const notices: Array<[string, string]> = [];
+    await commands.get("skill-hell")!("find me a linter", {
+      ui: { notify: (message: string, level: string) => notices.push([message, level]), setWidget: () => undefined },
+    });
+    expect(notices).toHaveLength(1);
+    const [message, level] = notices[0]!;
+    expect(level).toBe("error");
+    expect(message).toContain(`For /summon, ${SUMMON_ROUTE}.`);
     expect(SUMMON_ROUTE).toContain(ROUTE);
+    expect(message).not.toContain("start plain `pi`");
   });
 });
