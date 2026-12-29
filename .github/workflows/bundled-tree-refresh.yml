@@ -37,7 +37,10 @@ jobs:
         id: refresh
         run: |
           set -euo pipefail
-          TAG=$(gh api repos/gaia-research/gaia-skill-tree/releases/latest --jq .tag_name)
+          # Gaia publishes most releases as prereleases, which releases/latest leaves out.
+          # Take the newest one, as check-index-freshness.ts does.
+          TAG=$(gh api 'repos/gaia-research/gaia-skill-tree/releases?per_page=10' --jq 'map(select(.draft | not))[0].tag_name // empty')
+          [ -n "$TAG" ] || { echo "::error::gaia-skill-tree has no release"; exit 1; }
           git clone --quiet --depth 1 --branch "$TAG" https://github.com/gaia-research/gaia-skill-tree "$RUNNER_TEMP/tree"
           npx tsx packages/core/scripts/refresh-bundled-tree.ts --tree "$RUNNER_TEMP/tree"
           npx tsx packages/skill-summon/scripts/check-bundled-index.ts

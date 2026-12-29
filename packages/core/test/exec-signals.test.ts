@@ -234,10 +234,11 @@ syncBuiltinESMExports();
     const { child, done } = start(["-p", "x"], { STUB_BIG: "1" });
     child.stdout.once("data", () => child.stdout.destroy());
     const r = await done;
-    expect(r.code).toBe(141);
+    expect({ code: r.code, stderr: r.stderr }).toMatchObject({ code: 141, stderr: expect.not.stringContaining("write failed") });
   }, 30_000);
 
-  it("exits non-zero and reports error when stdout fails with a non-EPIPE write error", async () => {
+  // Fails the driver's final flush of stdout with the given error code.
+  const failStdout = (code: string, message: string) => {
     const hook = join(root, "stdout-err-hook.mjs");
     writeFileSync(
       hook,
@@ -246,7 +247,7 @@ syncBuiltinESMExports();
   process.stdout.write = (chunk, ...rest) => {
     const cb = typeof rest[rest.length - 1] === "function" ? rest[rest.length - 1] : undefined;
     if (chunk === "" && cb) {
-      const err = Object.assign(new Error("no space left on device"), { code: "ENOSPC" });
+      const err = Object.assign(new Error(${JSON.stringify(message)}), { code: ${JSON.stringify(code)} });
       queueMicrotask(() => cb(err));
       return false;
     }
@@ -255,7 +256,17 @@ syncBuiltinESMExports();
 }
 `,
     );
-    const r = await start(["-p", "x"], { STUB_QUICK: "1", NODE_OPTIONS: `--import ${hook}` }).done;
+    return start(["-p", "x"], { STUB_QUICK: "1", NODE_OPTIONS: `--import ${hook}` }).done;
+  };
+
+  it("exits 141 when macOS reports the closed reader as ENOTCONN", async () => {
+    const r = await failStdout("ENOTCONN", "write ENOTCONN");
+    expect(r.code).toBe(141);
+    expect(r.stderr).not.toContain("stdout write failed");
+  }, 30_000);
+
+  it("exits non-zero and reports error when stdout fails for another reason", async () => {
+    const r = await failStdout("ENOSPC", "no space left on device");
     expect(r.code).toBe(1);
     expect(r.stderr).toContain("stdout write failed");
   }, 30_000);
