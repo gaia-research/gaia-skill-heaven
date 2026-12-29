@@ -6,7 +6,7 @@
   "description": "The public site of Skill Heaven: the front page and the short pages behind it. Vite + React + TS. Not a product package.",
   "scripts": {
     "dev": "vite",
-    "build": "tsc -b && vite build",
+    "build": "tsc -b && vite build && node scripts/build-guides.mjs && node scripts/check-guides.mjs",
     "preview": "vite preview",
     "e2e": "node scripts/e2e-atmosphere.mjs",
     "e2e:front": "node scripts/e2e-front.mjs",

@@ -809,6 +809,7 @@ export function Front() {
               <Link to="/landing">How it works</Link>
               <Link to="/start">Install</Link>
               <Link to="/live">What shipped</Link>
+              <a href="./guides/">Developer guides</a>
               <Link to="/console">Console</Link>
               <Link to="/instrument">Four modes</Link>
               <a href={SITE.repoUrl} target="_blank" rel="noreferrer">GitHub</a>
