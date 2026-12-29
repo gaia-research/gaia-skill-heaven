@@ -112,7 +112,7 @@ export const DOORS: DoorSpec[] = [
     harness: "pi",
     manifestEnv: "PI_ZERO_PROFILE",
     manifestFile: "pi-zero-profile.json",
-    saysNoSummon: "the prototype adapter has no /summon to lose; session-commands-mounted records that",
+    saysNoSummon: /\/summon is not added by this launcher: its own Pi extension adds only \/skill-zero and \/skill-hell/,
     zeroCutEnv: false,
     commands: { kind: "pi-extension", absent: { summon: PI_ABSENT, "skill-heaven": PI_ABSENT, "skill-ultra": PI_ABSENT } },
     commandPrefix: "/",

@@ -27,7 +27,7 @@ says nothing about how a real harness behaves; see [COMPAT-MATRIX.md](COMPAT-MAT
 | `session-commands-mcp-tools` | pass | pass | pass | n/a | pass | pass |
 | `session-commands-only-at-zero` | n/a | n/a | pass | n/a | pass | pass |
 | `session-copy-is-real` | n/a | n/a | pass | n/a | pass | pass |
-| `summon-missing-is-said` | n/a | n/a | pass | pass | pass | pass |
+| `summon-missing-is-said` | n/a | pass | pass | pass | pass | pass |
 | `statusline-from-receipt` | pass | n/a | n/a | n/a | pass | n/a |
 | `statusline-neutralises-untrusted` | pass | n/a | n/a | n/a | pass | n/a |
 | `concurrent-sessions-isolated` | pass | pass | pass | pass | pass | pass |
@@ -50,7 +50,6 @@ says nothing about how a real harness behaves; see [COMPAT-MATRIX.md](COMPAT-MAT
 - `pi-zero` / `zero-cut-env`: door does not mount the summon MCP itself, so SKILL_HEAVEN_ZERO_CUTS has nothing to configure (verified: --print never mentions it)
 - `pi-zero` / `session-commands-only-at-zero`: the door mounts its commands by argv and names the rungs that have them; `upper-rungs-route-live` checks that
 - `pi-zero` / `session-copy-is-real`: the door does not copy the plugin folder into the session
-- `pi-zero` / `summon-missing-is-said`: the prototype adapter has no /summon to lose; session-commands-mounted records that
 - `pi-zero` / `statusline-from-receipt`: the door wires no statusline: its plan has no settings file or statusline hook for this host
 - `pi-zero` / `statusline-neutralises-untrusted`: the door wires no statusline: its plan has no settings file or statusline hook for this host
 - `pi-zero` / `discovery-failure-refuses`: the door runs no pre-launch skill enumeration, so there is no probe that could fail (verified: one harness invocation per launch)

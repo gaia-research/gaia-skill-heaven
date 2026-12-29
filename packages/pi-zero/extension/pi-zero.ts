@@ -19,6 +19,7 @@ import {
   renderSummonedCard,
   quoteData,
   HELL_RUNGS,
+  SUMMON_ROUTE,
 } from "../src/hell-presentation.js";
 import type {
   ExtensionAPI,
@@ -84,8 +85,7 @@ const SUMMON_BY_INTENT_UNAVAILABLE =
   "the deprecated external gaia-mcp package; this extension has not been rewired " +
   "to the in-repo summon engine and will be superseded by pi-heaven, built on the " +
   "plugins/skill-heaven Agent Plugin. Name a rung (high|xhigh|max) here to see its " +
-  "discovery reference, or use " +
-  "/summon in a harness that already has the Skill Heaven plugin installed.";
+  `discovery reference. For /summon, ${SUMMON_ROUTE}.`;
 
 function renderPosture(manifest: LaunchManifest | null, loadedSkillCount: number, error?: string): string {
   if (!manifest) {

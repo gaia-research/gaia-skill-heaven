@@ -8,12 +8,22 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { HEAVEN_LEVELS, SUMMON_ONLY_LEVELS, liveRungHelp, liveRungRoute, materialize, POSTURES, type Posture, prepareHarness, harnessStatus, holdSignals, runSteps, runStepsSync, type Steps } from "skill-zero";
+import { HEAVEN_LEVELS, SUMMON_ONLY_LEVELS, liveRungHelp, liveRungRoute, summonHelp, materialize, POSTURES, type Posture, prepareHarness, harnessStatus, holdSignals, runSteps, runStepsSync, type Steps } from "skill-zero";
+import { SUMMON_ROUTE } from "./hell-presentation.js";
 import { LIVE_RUNGS, planLaunch, resolveLevelAlias } from "./launcher.js";
 
 const PROFILE_ENV = "PI_ZERO_PROFILE";
 const PROFILE_FILE = "pi-zero-profile.json";
 const BUNDLED_EXTENSION = join(dirname(fileURLToPath(import.meta.url)), "..", "extension", "pi-zero.ts");
+
+// This door never adds /summon: its own extension registers only /skill-zero and /skill-hell
+// (#443). /summon comes from the Skill Heaven plugin, installed in Pi itself.
+const NO_SUMMON = { ...LIVE_RUNGS, at: [] };
+
+/** What pi-zero says at `zero`, where people expect /summon (N12): that it does not add it, and how to get it. */
+export const SUMMON_NOT_ADDED =
+  "/summon is not added by this launcher: its own Pi extension adds only /skill-zero and /skill-hell. " +
+  `For /summon, ${SUMMON_ROUTE}.`;
 
 function piArgsWithDoor(posture: string, piArgs: string[]): string[] {
   // The benchmark floor is intentionally doorless. Do not add the extension
@@ -104,6 +114,7 @@ function helpText(): string {
     "Usage: pi-zero [--level <level>] [options] [-- <pi args...>]",
     "",
     `  --level <level>    Heaven rung: ${HEAVEN_LEVELS.join("|")} (default: zero)`,
+    ...summonHelp(NO_SUMMON),
     ...liveRungHelp(LIVE_RUNGS),
     "  --level native     Explicitly keep the user's native setup",
     "  --skill <path>     Skill for low/curated (repeatable)",
@@ -162,6 +173,9 @@ function* steps(argv: string[]): Steps<number> {
     );
     return 2;
   }
+
+  // Said at zero only: floor is the doorless benchmark arm, native is the user's own Pi.
+  if (posture === "product-floor") process.stderr.write(`pi-zero: ${SUMMON_NOT_ADDED}\n`);
 
   const model = args.model;
 

@@ -1,7 +1,9 @@
+import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { parseArgs, run } from "../src/cli.js";
+import { SUMMON_ROUTE } from "../src/hell-presentation.js";
 
 /** A real skill dir with real bytes — core's own compile fixture. */
 const FIXTURE = join(
@@ -137,5 +139,52 @@ describe("run", () => {
     const plan = JSON.parse(out);
     expect(plan.posture).toBe("curated");
     expect(plan.skillCount).toBe(1);
+  });
+});
+
+describe("/summon is not added by this door, and it says so (#443)", () => {
+  const SAID = "/summon is not added by this launcher: its own Pi extension adds only /skill-zero and /skill-hell";
+  const ROUTE = "install the Skill Heaven plugin in Pi with `pi install <plugin folder> --approve`";
+
+  it("says it on stderr at zero, by default and by --level zero, and still composes the plan", () => {
+    for (const argv of [["--print"], ["--level", "zero", "--print"]]) {
+      let code = -1;
+      const { err } = captureStderr(() => {
+        code = captureStdout(() => run(argv)).code;
+        return code;
+      });
+      expect(code).toBe(0);
+      expect(err).toContain(SAID);
+      expect(err).toContain(ROUTE);
+      expect(err).toContain("then start plain `pi`");
+      expect(err.split("\n").filter((line) => line.includes("/summon"))).toHaveLength(1);
+    }
+  });
+
+  it("says nothing about /summon at floor, native, low or med", () => {
+    for (const argv of [
+      ["--posture", "floor", "--print"],
+      ["--level", "native", "--print"],
+      ["--level", "med", "--print"],
+      ["--level", "low", "--skill", FIXTURE, "--print"],
+    ]) {
+      const { err } = captureStderr(() => captureStdout(() => run(argv)).code);
+      expect(err, argv.join(" ")).not.toContain("/summon");
+    }
+  });
+
+  it("--help names /summon and says pi-zero cannot add it", () => {
+    const { code, out } = captureStdout(() => run(["--help"]));
+    expect(code).toBe(0);
+    expect(out).toContain("/summon <what you need>. pi-zero cannot add it:");
+    expect(out).toContain("start plain `pi` with the plugin installed in Pi");
+  });
+
+  it("/skill-hell <need> sends people to the same route", () => {
+    const ext = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "..", "extension", "pi-zero.ts"), "utf8");
+    const notice = ext.slice(ext.indexOf("const SUMMON_BY_INTENT_UNAVAILABLE"), ext.indexOf("function renderPosture"));
+    expect(notice).toContain("For /summon, ${SUMMON_ROUTE}.");
+    expect(notice).not.toContain("a harness that already has the Skill Heaven plugin");
+    expect(SUMMON_ROUTE).toContain(ROUTE);
   });
 });
