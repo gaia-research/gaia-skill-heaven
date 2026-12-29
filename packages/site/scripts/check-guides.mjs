@@ -35,5 +35,13 @@ for (const path of paths) {
     for (const p of paths.slice(1)) assert.ok(html.includes(`href="./${p}"`), 'homepage guide discovery: ' + p)
   }
 }
+const modes = await readFile(join(dist, 'guides/skill-entropy-modes/index.html'), 'utf8')
+for (const requirement of [
+  'Human-led manual summon',
+  'separate optional Skill Zero launcher starts a new session',
+  'operator approval is required before work begins',
+  'Work outside the approved plan needs additional operator approval',
+  'Without a goal, Ultra is reference only',
+]) assert.ok(modes.includes(requirement), 'mode contract: ' + requirement)
 assert.ok((await stat(join(dist, 'share/skill-heaven-logo.png'))).size > 0)
 console.log('SEO deploy-output check: six canonical, linked indexable pages; five JavaScript-free guides; unique metadata and existing share image.')

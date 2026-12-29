@@ -37,10 +37,10 @@ const guides = [
     description: 'Compare the four Skill Heaven modes on one entropy ladder and learn what each changes about automated skill selection, with provisional research boundaries.',
     body: `<p>Skill entropy describes how much skill variety and volume enters an agent session. Skill Heaven uses one ladder: zero, low, med, high, xhigh, max and ultra. A rung describes a direction, not a fixed skill count or a cap.</p>
 <h2>Choose a direction</h2><dl>
-<dt><code>/skill-zero</code> — zero</dt><dd>Human-led: start from the nearest achievable clean catalogue, then ask for skills by name or need.</dd>
+<dt><code>/skill-zero</code> — zero</dt><dd>Human-led manual summon: ask for a skill by name or need. The separate optional Skill Zero launcher starts a new session from the nearest achievable clean catalogue.</dd>
 <dt><code>/skill-heaven</code> — low to med</dt><dd>Converge: narrow the gap first; the agent can suggest skills, and you choose whether to summon one.</dd>
 <dt><code>/skill-hell</code> — high to max</dt><dd>Explore: search around the gap and let the agent summon relevant skills as needed.</dd>
-<dt><code>/skill-ultra</code> — ultra</dt><dd>Pick the direction and position on the same line, gap by gap. Check the current harness-specific capability before assuming full support.</dd>
+<dt><code>/skill-ultra</code> — ultra</dt><dd>With a goal, the provisioned campaign controller proposes a plan; operator approval is required before work begins. Then it steps through per-phase converge or explore rungs, gap by gap. Work outside the approved plan needs additional operator approval. Without a goal, Ultra is reference only. Check the current harness-specific capability before assuming full support.</dd>
 </dl>
 <h2>What is actually proven?</h2><p>The tool is live, while the research on quality and cost across the entropy curve remains provisional. Heaven and Hell use relevance ranking; the proposed stamp-based routing is not built. A mode is not an efficacy guarantee, a fixed count, a permission override or a measured token-saving result.</p><p>Explore <a href="../../#/modes">the interactive mode demonstration</a>, <a href="../../#/tested">what has been tested</a> and the <a href="${repo}/blob/main/docs/LADDER-FLOW.md">published ladder specification</a>.</p>`
   },
