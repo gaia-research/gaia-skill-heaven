@@ -55,7 +55,9 @@ const BAND_COMMANDS: ReadonlyArray<{ command: string; rungs: readonly Rung[]; fa
  * - Heaven and Hell: a first word the band holds is the rung and the rest is the
  *   request (`/skill-hell max audit the login flow`). A longer text that starts
  *   any other way is all request, so the band opens where it opens by default. A
- *   single word the band does not hold is refused: `null`.
+ *   single word naming another band's rung is a redirect: `null`. Any other single
+ *   word is a request in Heaven, which opens on its default (#439), and refused in
+ *   Hell, so a typo never arms model-led discovery: `null`.
  * - Ultra: any text is a campaign goal, except another rung's name (a redirect)
  *   and `status` / `stop …`, which speak to a campaign and select nothing.
  * - Zero: always `zero`. `all` changes what is cut, not where the session sits.
@@ -74,7 +76,8 @@ export function selectionFromCommand(text: string): EntropyReading | null {
     return selected("ultra");
   }
   if (isRung(first) && entry.rungs.includes(first)) return selected(first);
-  return alone ? null : selected(entry.fallback);
+  if (alone && (isRung(first) || entry.command === "skill-hell")) return null;
+  return selected(entry.fallback);
 }
 
 /** The typed rung command without the request after it: what a receipt may show
