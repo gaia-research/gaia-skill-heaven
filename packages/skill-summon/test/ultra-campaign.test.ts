@@ -484,9 +484,11 @@ describe("Skill Ultra resume", () => {
   async function inOwnTempDir(run: (sessionsFor: (harnessSessionId: string | undefined) => Promise<string[]>) => Promise<void>) {
     const { mkdtemp, realpath } = await import("node:fs/promises");
     const { tmpdir } = await import("node:os");
-    const saved = { t: process.env.TMPDIR, s: process.env.SKILL_SUMMON_SESSION, h: process.env.CLAUDE_CODE_SESSION_ID };
+    // os.tmpdir() reads TMPDIR on POSIX and TEMP, then TMP, on Windows.
+    const keys = ["TMPDIR", "TEMP", "TMP", "SKILL_SUMMON_SESSION", "CLAUDE_CODE_SESSION_ID"] as const;
+    const saved = Object.fromEntries(keys.map((key) => [key, process.env[key]]));
     const base = await realpath(await mkdtemp(path.join(tmpdir(), "ultra-meta-resume-")));
-    process.env.TMPDIR = base;
+    for (const key of ["TMPDIR", "TEMP", "TMP"] as const) process.env[key] = base;
     delete process.env.SKILL_SUMMON_SESSION;
     delete process.env.CLAUDE_CODE_SESSION_ID;
     const sessionsFor = async (harnessSessionId: string | undefined) => {
@@ -501,9 +503,9 @@ describe("Skill Ultra resume", () => {
     try {
       await run(sessionsFor);
     } finally {
-      for (const [key, value] of [["TMPDIR", saved.t], ["SKILL_SUMMON_SESSION", saved.s], ["CLAUDE_CODE_SESSION_ID", saved.h]] as const) {
-        if (value === undefined) delete process.env[key];
-        else process.env[key] = value;
+      for (const key of keys) {
+        if (saved[key] === undefined) delete process.env[key];
+        else process.env[key] = saved[key];
       }
       await rm(base, { recursive: true, force: true });
     }
