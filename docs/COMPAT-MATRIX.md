@@ -34,8 +34,8 @@ release, so neither has a prerelease cell.
 |---|---|---|---|
 | `2.1.357` | pinned, **blocking** | **Yes.** Probed live 2026-12-23: [docs/evidence/claude-live-2026-12-23/PROBE.md](evidence/claude-live-2026-12-23/PROBE.md); fresh-install receipt in [RELEASE-ACCEPTANCE.md](RELEASE-ACCEPTANCE.md) | Verified by the probe above, not by CI. The previous pin, `2.1.318`, was probed 2026-11-04: [docs/evidence/hooks-123/PROBE.md](evidence/hooks-123/PROBE.md) |
 | `stable` | informational (`continue-on-error`) | **Yes, 2026-12-23 (`2.1.352`)**: the #123 cells, [docs/evidence/claude-live-2026-12-23/PROBE.md](evidence/claude-live-2026-12-23/PROBE.md) | Verified by that probe for `2.1.352` only, not by CI |
-| `latest` | informational (`continue-on-error`) | **Yes, 2026-12-23 (`2.1.357`)**: the #123 cells, an interactive session and live release acceptance, [same record](evidence/claude-live-2026-12-23/PROBE.md) | Verified by that probe for `2.1.357` only. Session-level behaviour for `latest` is unverified by CI, and `latest` moves |
-| `next` | prerelease channel, informational (`continue-on-error`) | No. On 2026-12-23 it was the same build as `latest` (`2.1.357`) | Unverified |
+| `latest` | informational (`continue-on-error`) | **Partly, 2026-12-28 (`2.1.358`), credential-free**: [docs/evidence/harness-reprobe-2026-12-28/PROBE.md](evidence/harness-reprobe-2026-12-28/PROBE.md). On 2026-12-23 (`2.1.357`) the #123 cells, an interactive session and live release acceptance were run signed in, [same record](evidence/claude-live-2026-12-23/PROBE.md) | `2.1.358`: no live session cell has been run, so the pin stays at `2.1.357`. Session-level behaviour for `latest` is unverified by CI, and `latest` moves |
+| `next` | prerelease channel, informational (`continue-on-error`) | Partly. On 2026-12-28 it was the same build as `latest` (`2.1.358`), probed as above; on 2026-12-23 it was `2.1.357` | Unverified in a session |
 
 The pinned version is `RECEIPT.claude` in `packages/site/src/release.ts`.
 `/skill-heaven` prints it in Claude Code, with the session's own version when that differs.
@@ -63,6 +63,16 @@ recording stub of the API, and the listing was read from the request it sent. Fu
 | Skills from MCP servers stay out of the floor and curated routes | **not verified** | the vendor turns them off with a custom API address |
 | Any of this in a signed-in session | **not verified** in this record | [claude-live-2026-12-23](evidence/claude-live-2026-12-23/PROBE.md) covers the product floor on `2.1.357` |
 
+### Skill loading, re-checked 2026-12-28 (`2.1.358`)
+
+Same method as above (stub API, no login, no model call): 18 of the 19 cells of the 2026-12-23 probe on `2.1.358` are
+identical to the `2.1.356` results. The 19th, `product-floor`, differs because the five commands have since been marked
+user-only (#341), and a control on `2.1.357` shows the same. The knob still takes the request listing from 14 built-in skills to 1 (`plugin-authoring`),
+the benchmark floor (T9b) lists no skill, and turning off `cc-plugin-plugin-authoring` leaves the curated set only.
+The #123 cut cells S0, S6 and S6b were run against the stub too, and agree with the signed-in `2.1.357` record.
+Full record, and the cells still unprobed (live release acceptance phase 5; S1, S1p and the console cells L1 to L5):
+[evidence/harness-reprobe-2026-12-28/PROBE.md](evidence/harness-reprobe-2026-12-28/PROBE.md).
+
 ## What each CI cell checks
 
 | Cell | Command | Checks | Does not check |
@@ -80,15 +90,15 @@ What actually varies with the Claude Code version in CI is the first four rows.
 ## pi and codex
 
 Both install from npm, so a pinned install is exact and cheap. The pins are the versions
-recorded in [evidence/harness-reprobe-2026-12-21/PROBE.md](evidence/harness-reprobe-2026-12-21/PROBE.md) (Linux, credential-free,
+recorded in [evidence/harness-reprobe-2026-12-28/PROBE.md](evidence/harness-reprobe-2026-12-28/PROBE.md) (Linux, credential-free,
 no model call); `test/compat-matrix.test.ts` fails if the workflow pin and that record diverge.
-The earlier pins (pi `1.5.0`, codex `0.166.0`) are recorded in [evidence/linux-41/PROBE.md](evidence/linux-41/PROBE.md).
+The earlier pins (pi `1.10.0` and codex `0.179.0`, probed 2026-12-21: [evidence/harness-reprobe-2026-12-21/PROBE.md](evidence/harness-reprobe-2026-12-21/PROBE.md); pi `1.5.0` and codex `0.166.0`: [evidence/linux-41/PROBE.md](evidence/linux-41/PROBE.md)) stay on record.
 
 | Harness | npm package | Version | Role in CI | Session-level behaviour |
 |---|---|---|---|---|
-| pi | `@earendil-works/pi-coding-agent` | `1.10.0` | pinned, **blocking** | Not verified in CI |
+| pi | `@earendil-works/pi-coding-agent` | `1.12.0` | pinned, **blocking** | Not verified in CI |
 | pi | same | `latest` | informational (`continue-on-error`) | Unverified |
-| codex | `@openai/codex` | `0.179.0` | pinned, **blocking** | Not verified in CI |
+| codex | `@openai/codex` | `0.180.0` | pinned, **blocking** | Not verified in CI |
 | codex | same | `latest` | informational (`continue-on-error`) | Unverified |
 | codex | same | `alpha` (`0.181.0-alpha.10` on 2026-12-23) | prerelease channel, informational (`continue-on-error`) | Unverified |
 
@@ -102,10 +112,11 @@ Checked by `scripts/compat-check.mjs <pi|codex> [--pin <version>]` (throwaway HO
 | `codex app-server --stdio` answers the door's `skills/list` request with skill data | structural | n/a | yes | that the clean-room composition suppresses skills (needs a model session) |
 | the plugin installs and the five typed commands send their skill's text ([below](#typed-commands-real-program-stand-in-model)) | structural | yes | yes | that a real model follows the text |
 
-Observed locally on Linux (Node 22, throwaway npm prefix, 2026-12-21, no model call): pi `1.10.0`
-and codex `0.179.0` pass all checks. codex `0.179.0` lists one more bundled skill than
-`0.166.0` (`create-statusline`); the door's `skills.config` cut disables it like the other five.
-See [evidence/harness-reprobe-2026-12-21/PROBE.md](evidence/harness-reprobe-2026-12-21/PROBE.md)
+Observed locally on Linux (Node 22, throwaway npm prefix, 2026-12-28, no model call): pi `1.12.0`
+and codex `0.180.0` pass all checks, and codex `0.180.0` lists the same six bundled skills as `0.179.0`; the
+door's `skills.config` cut disables all six. The earlier record (2026-12-21) found pi `1.10.0` and codex `0.179.0`
+passing the same cells, and codex `0.179.0` listing one more bundled skill than `0.166.0` (`create-statusline`).
+See [evidence/harness-reprobe-2026-12-28/PROBE.md](evidence/harness-reprobe-2026-12-28/PROBE.md)
 for each cell and for what stayed unprobed (pi context drop, a live codex turn).
 
 ## grok and agy
@@ -116,10 +127,10 @@ throwaway HOME. The CI cells run the same commands.
 | Harness | Install route | Pinned version | Role in CI | Session-level behaviour |
 |---|---|---|---|---|
 | grok | npm `@xai-official/grok` | `1.0.116` | pinned, **blocking** | Not verified in CI |
-| grok | same | `latest` (= `1.0.116` on 2026-12-21) | informational | Unverified |
-| grok | same | `alpha` (`1.0.119` on 2026-12-23) | prerelease channel, informational | Unverified |
+| grok | same | `latest` (= `1.0.116` on 2026-12-21 and 2026-12-28) | informational | Unverified |
+| grok | same | `alpha` (`1.0.122` on 2026-12-28, installed and run through `compat-check.mjs grok`: 13 of 13 pass; `1.0.119` on 2026-12-23) | prerelease channel, informational | Unverified |
 | agy | vendor release tarball, `sha512sum -c` against the vendor manifest | `1.5.2` | pinned, **blocking** | Not verified in CI |
-| agy | latest per the vendor manifest, same checksum check | `latest` (`1.6.1` in the 2026-12-21 CI run; not re-probed locally, see the reprobe record) | informational | Unverified |
+| agy | latest per the vendor manifest, same checksum check | `latest` (`1.6.4` in the 2026-12-28 CI run, `1.6.1` on 2026-12-21; not re-probed locally: the vendor manifest was unreachable from the probe host, see the 2026-12-28 record) | informational | Unverified |
 
 Exact probe commands:
 
@@ -166,8 +177,8 @@ typed words. There is no login and no real model: this is structural evidence, n
 
 | Harness | Version | Install | Typed through | Linux | Windows | macOS |
 |---|---|---|---|---|---|---|
-| pi | `1.10.0` | `pi install <plugin folder>` | `--mode rpc`, `pi -p` and `--mode json`, each with skills on and with `--no-skills` | CI, blocking | CI, blocking | CI, blocking |
-| codex | `0.179.0` | `codex plugin marketplace add`, then `codex plugin add` | `codex exec '$skill-heaven:<name>'` | CI, blocking | CI, blocking | CI, blocking |
+| pi | `1.12.0` | `pi install <plugin folder>` | `--mode rpc`, `pi -p` and `--mode json`, each with skills on and with `--no-skills` | CI, blocking | CI, blocking | CI, blocking |
+| codex | `0.180.0` | `codex plugin marketplace add`, then `codex plugin add` | `codex exec '$skill-heaven:<name>'` | CI, blocking | CI, blocking | CI, blocking |
 | grok | `1.0.116` | `grok plugin install <plugin folder> --trust` | `grok -p "/<name>"` | CI, blocking | CI, blocking | CI, blocking |
 
 The interactive terminal interfaces are not driven. Codex's was typed by hand once
@@ -236,8 +247,8 @@ Not added to CI. Observed 2026-11-06 on the probe host, each with a 25 to 60 sec
 | Harness | Command | Result |
 |---|---|---|
 | claude `2.1.318` | `claude -p "say ok"` | answered `ok`, using the cloud session's own credentials; those are not available to GitHub Actions |
-| pi `1.5.0` (observed 2026-11-06; not repeated on `1.10.0`) | `pi -p "say ok"` | `UnrecognizedClientException: The security token included in the request is invalid.` |
-| codex `0.166.0` (observed 2026-11-06; not repeated on `0.179.0`) | `codex exec "say ok"` | `401 Unauthorized: Missing bearer or basic authentication` |
+| pi `1.5.0` (observed 2026-11-06; not repeated on `1.12.0`) | `pi -p "say ok"` | `UnrecognizedClientException: The security token included in the request is invalid.` |
+| codex `0.166.0` (observed 2026-11-06; not repeated on `0.180.0`) | `codex exec "say ok"` | `401 Unauthorized: Missing bearer or basic authentication` |
 | grok `1.0.77` (observed 2026-11-06; not repeated on `1.0.116`) | `grok -p "say ok"` | `Not signed in` |
 | agy `1.5.1` | `agy -p "say ok"` | `Authentication required` (OAuth URL) |
 | hermes `0.22.7` | `hermes -z "say ok"` | no output within 25 s (timeout); treated as unauthenticated, not diagnosed |
@@ -266,9 +277,9 @@ claude plugin validate --strict ./plugins/skill-heaven
 claude plugin validate --strict ./plugins/skill-heaven-console
 claude plugin test ./plugins/skill-heaven-console
 node packages/claude-zero/bin/claude-zero.mjs --print > /dev/null
-# pi / codex (install the pin first, e.g. npm i -g @earendil-works/pi-coding-agent@1.10.0)
-node scripts/compat-check.mjs pi --pin 1.10.0
-node scripts/compat-check.mjs codex --pin 0.179.0
+# pi / codex (install the pin first, e.g. npm i -g @earendil-works/pi-coding-agent@1.12.0)
+node scripts/compat-check.mjs pi --pin 1.12.0
+node scripts/compat-check.mjs codex --pin 0.180.0
 # grok / agy (npm i -g @xai-official/grok@1.0.116; agy from the pinned tarball above)
 node scripts/compat-check.mjs grok --pin 1.0.116
 node scripts/compat-check.mjs agy --pin 1.5.2
