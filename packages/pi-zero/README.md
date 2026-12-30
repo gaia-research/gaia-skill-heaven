@@ -29,6 +29,15 @@ and compatibility use. `floor` stays the doorless benchmark placebo; every
 other launch loads the bundled extension and writes its profile only inside the
 disposable session directory.
 
+`pi-zero` does not add `/summon`: its extension registers only `/skill-zero`
+and `/skill-hell`. At `zero` it says so on stderr when it starts, and `--help`
+says so too (#443). For `/summon`, install the Skill Heaven plugin in Pi with
+`pi install <plugin folder> --approve` (the folder is the one the
+[Agent Plugin install](../../README.md) prints). The installed plugin then also
+loads in a `pi-zero` session, because the door turns skills off, not extensions
+(probed on Pi 1.10.0). `floor`,
+`low`, `med` and `native` say nothing about it.
+
 ## Session commands
 
 ### `/skill-zero`

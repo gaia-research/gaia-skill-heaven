@@ -66,7 +66,7 @@ export const SESSION_CELL_DOCS: Record<SessionCell, string> = {
   "session-commands-only-at-zero":
     "the plugin copy is in the `zero` plan and in no other: not at `floor` (the benchmark arm), `low` or `native`, and not without the argv it needs.",
   "summon-missing-is-said":
-    "with no plugin folder beside the launcher, or no way to add it, `zero` still launches, says on stderr that /summon is not there, and `--help` sends people to the harness with the plugin installed; `floor` and `native` say nothing.",
+    "with no plugin folder beside the launcher, or no way to add it, `zero` still launches, says on stderr that /summon is not there, and `--help` sends people to the harness with the plugin installed (or, where an installed plugin also loads in the door's session, says how to install it); `floor` and `native` say nothing.",
   "statusline-from-receipt":
     "the statusline command from the session settings, run while the session is live and given only the harness session id on stdin, renders the launcher manifest plus the receipt the bundled summon engine wrote for that id.",
   "statusline-neutralises-untrusted": "ANSI, OSC, control and bidi characters in a skill name never reach the statusline.",
@@ -473,7 +473,7 @@ const missingIsSaid: Check = async (sb, door) => {
     const r = await run(more);
     expect(r.code, r.stderr).toBe(0);
     expect(r.stderr).toMatch(saysNoSummon as RegExp);
-    expect(r.stderr).toContain(`\`${door.harness}\``);
+    expect(r.stderr).toContain(door.pluginLoadsBeside ? `\`${door.harness} install ` : `\`${door.harness}\``);
   }
   expect(launched(sb, door), "the door did not launch without the plugin").toBe(true);
   for (const quiet of [["--posture", "floor"], ["--level", "native"]]) {
@@ -481,7 +481,9 @@ const missingIsSaid: Check = async (sb, door) => {
   }
   const help = (await run(["--help"])).stdout;
   expect(help).toContain(`${door.commandPrefix}summon <what you need>. ${door.id} cannot add it`);
-  expect(help).toContain(`start plain \`${door.harness}\` with the plugin installed`);
+  expect(help).toContain(
+    door.pluginLoadsBeside ? `(\`${door.harness} install <plugin folder> --approve\`); it then loads in ${door.id} too` : `start plain \`${door.harness}\` with the plugin installed`,
+  );
 };
 
 // ---------------------------------------------------------------------------
