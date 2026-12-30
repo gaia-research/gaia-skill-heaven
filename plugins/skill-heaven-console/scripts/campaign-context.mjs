@@ -962,6 +962,10 @@ function readHarnessSessionId(env = process.env) {
   }
   return void 0;
 }
+var HARNESS_SESSION_ID_META_KEYS = Object.freeze({
+  "codex-mcp-client": "sessionId",
+  "antigravity-client": "antigravity.google/conversation_id"
+});
 var harnessSessionIdFor = (given) => given === void 0 ? readHarnessSessionId() : given ?? void 0;
 var INDEXED_SESSION_RETENTION_HOURS = 7 * 24;
 var commitReattachUnderClaim;

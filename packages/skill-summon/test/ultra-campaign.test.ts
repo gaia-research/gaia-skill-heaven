@@ -478,6 +478,135 @@ describe("Skill Ultra campaign tool", () => {
 });
 
 describe("Skill Ultra resume", () => {
+  // #446: outside Claude Code there is no CLAUDE_CODE_SESSION_ID. Codex and Antigravity send a conversation id with
+  // each call instead, equal across a resume (PROBE-P6), and the server binds the campaign to it on the first call.
+  // Each case runs in a temp folder of its own, so that it neither sees nor removes another test's sessions.
+  async function inOwnTempDir(run: (sessionsFor: (harnessSessionId: string | undefined) => Promise<string[]>) => Promise<void>) {
+    const { mkdtemp, realpath } = await import("node:fs/promises");
+    const { tmpdir } = await import("node:os");
+    // os.tmpdir() reads TMPDIR on POSIX and TEMP, then TMP, on Windows.
+    const keys = ["TMPDIR", "TEMP", "TMP", "SKILL_SUMMON_SESSION", "CLAUDE_CODE_SESSION_ID"] as const;
+    const saved = Object.fromEntries(keys.map((key) => [key, process.env[key]]));
+    const base = await realpath(await mkdtemp(path.join(tmpdir(), "ultra-meta-resume-")));
+    for (const key of ["TMPDIR", "TEMP", "TMP"] as const) process.env[key] = base;
+    delete process.env.SKILL_SUMMON_SESSION;
+    delete process.env.CLAUDE_CODE_SESSION_ID;
+    const sessionsFor = async (harnessSessionId: string | undefined) => {
+      const roots: string[] = [];
+      for (const name of await readdir(base)) {
+        if (!name.startsWith("skill-summon-session-")) continue;
+        const manifest = await readFile(path.join(base, name, "session.json"), "utf8").then(JSON.parse, () => undefined);
+        if (manifest && manifest.harnessSessionId === harnessSessionId) roots.push(path.join(base, name));
+      }
+      return roots;
+    };
+    try {
+      await run(sessionsFor);
+    } finally {
+      for (const key of keys) {
+        if (saved[key] === undefined) delete process.env[key];
+        else process.env[key] = saved[key];
+      }
+      await rm(base, { recursive: true, force: true });
+    }
+  }
+
+  async function serverRun(meta: Record<string, unknown> | undefined, ops: Record<string, unknown>[], clientName = "codex-mcp-client") {
+    const server = createSkillSummonMcpServer({ service: service(), elicit: async () => ({ action: "accept", content: { answer: "Approve" } }) });
+    const client = new Client({ name: clientName, version: "1.0.0" });
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+    await server.connect(serverTransport);
+    await client.connect(clientTransport);
+    let first = "";
+    try {
+      for (const args of ops) {
+        const r = (await client.callTool({ name: "campaign", arguments: args, ...(meta ? { _meta: meta } : {}) })) as Result;
+        first = text(r).split("\n")[0]!;
+      }
+    } finally {
+      await client.close();
+      await server.close();
+    }
+    return first;
+  }
+
+  /** The harness exits: the server's pid is dead, so a resume may take the session over. */
+  async function markExited(root: string) {
+    const manifestPath = path.join(root, "session.json");
+    const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
+    await writeFile(manifestPath, JSON.stringify({ ...manifest, pid: 2147483646 }));
+  }
+
+  for (const [harness, key, client] of [
+    ["Codex", "sessionId", "codex-mcp-client"],
+    ["Antigravity", "antigravity.google/conversation_id", "antigravity-client"],
+  ] as const) {
+    it(`finds the approved campaign again after a restart by the id ${harness} sends with each call`, async () => {
+      await inOwnTempDir(async (sessionsFor) => {
+        const conversation = `conv-${harness}`;
+        await serverRun({ [key]: conversation }, [PLAN_ARGS, { op: "approve" }], client);
+        const roots = await sessionsFor(`mcp-meta:${key}:${conversation}`);
+        expect(roots).toHaveLength(1);
+        await markExited(roots[0]!);
+
+        // Another conversation, or a call with no id, does not get it.
+        expect(await serverRun({ [key]: `${conversation}-other` }, [{ op: "status" }], client)).toBe("Ultra · no campaign");
+        expect(await serverRun(undefined, [{ op: "status" }], client)).toBe("Ultra · no campaign");
+
+        expect(await serverRun({ [key]: conversation }, [{ op: "status" }], client)).toMatch(/^Ultra · exploring · phase 1\/1 at high · unit 1\/2 · approved/);
+      });
+    });
+  }
+
+  it("binds to the id in the environment when there is one, not to the one in _meta", async () => {
+    await inOwnTempDir(async (sessionsFor) => {
+      process.env.CLAUDE_CODE_SESSION_ID = "claude-conversation";
+      await serverRun({ sessionId: "conv-env" }, [PLAN_ARGS]);
+      expect(await sessionsFor("claude-conversation")).toHaveLength(1);
+      expect(await sessionsFor("mcp-meta:sessionId:conv-env")).toHaveLength(0);
+    });
+  });
+
+  it("keeps the session named in SKILL_SUMMON_SESSION rather than binding a new one to the id in _meta", async () => {
+    await inOwnTempDir(async (sessionsFor) => {
+      const named = await openSession({ harnessSessionId: null });
+      process.env.SKILL_SUMMON_SESSION = named.root;
+      await serverRun({ sessionId: "conv-named" }, [PLAN_ARGS]);
+      expect(await sessionsFor("mcp-meta:sessionId:conv-named")).toHaveLength(0);
+      expect(await readdir(path.join(named.root, "campaign"))).toContain("plan.json");
+      await named.close();
+    });
+  });
+
+  it("trusts a _meta id only from the client it was probed on", async () => {
+    await inOwnTempDir(async (sessionsFor) => {
+      await serverRun({ sessionId: "conv-unprobed" }, [PLAN_ARGS], "hermes");
+      await serverRun({ "antigravity.google/conversation_id": "conv-wrong-key" }, [PLAN_ARGS], "codex-mcp-client");
+      expect(await sessionsFor("mcp-meta:sessionId:conv-unprobed")).toHaveLength(0);
+      expect(await sessionsFor("mcp-meta:antigravity.google/conversation_id:conv-wrong-key")).toHaveLength(0);
+      expect(await sessionsFor(undefined)).toHaveLength(2);
+    });
+  });
+
+  it("gives Grok no id from _meta, as it gives it none from the environment", async () => {
+    await inOwnTempDir(async (sessionsFor) => {
+      await serverRun({ sessionId: "conv-grok" }, [PLAN_ARGS], "grok-cli");
+      expect(await sessionsFor("mcp-meta:sessionId:conv-grok")).toHaveLength(0);
+      expect(await sessionsFor(undefined)).toHaveLength(1);
+    });
+  });
+
+  it("reads only a usable string from a known _meta key", async () => {
+    const { harnessSessionIdFromMeta } = await import("../src/summon/session.js");
+    expect(harnessSessionIdFromMeta({ sessionId: " abc " }, "codex-mcp-client")).toBe("mcp-meta:sessionId:abc");
+    expect(harnessSessionIdFromMeta({ "antigravity.google/conversation_id": "x" }, "antigravity-client")).toBe("mcp-meta:antigravity.google/conversation_id:x");
+    expect(harnessSessionIdFromMeta({ sessionId: "abc" }, undefined)).toBeUndefined();
+    expect(harnessSessionIdFromMeta({ sessionId: "abc" }, "grok-cli")).toBeUndefined();
+    for (const bad of [undefined, null, "abc", [], {}, { threadId: "t" }, { sessionId: 7 }, { sessionId: "" }, { sessionId: "a\nb" }, { sessionId: "x".repeat(257) }]) {
+      expect(harnessSessionIdFromMeta(bad, "codex-mcp-client")).toBeUndefined();
+    }
+  });
+
   it("re-attaches the session by harness session id and the campaign carries on from its trace", async () => {
     const saved = { s: process.env.SKILL_SUMMON_SESSION, h: process.env.CLAUDE_CODE_SESSION_ID };
     delete process.env.SKILL_SUMMON_SESSION;
