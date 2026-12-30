@@ -27,7 +27,25 @@ none ─plan─► PLANNING ─approve─► RUNNING ─► DONE
 
 A change inside the approved plan never leaves RUNNING. After DONE or STOPPED, a
 new plan starts a fresh campaign in the same session. The campaign lives and ends
-with the session; a resume brings it back.
+with the session. A compaction alone never loses it, because the server keeps
+running. A resume brings it back only where the harness gives the server a
+conversation id that stays the same across the resume:
+
+| Harness | Id the server uses | After a resume |
+| --- | --- | --- |
+| Claude Code | `CLAUDE_CODE_SESSION_ID` in the environment | campaign back |
+| Codex | `_meta.sessionId`, sent with each tool call | campaign back |
+| Antigravity | `_meta["antigravity.google/conversation_id"]`, sent with each tool call | campaign back |
+| Pi | none is sent | campaign lost |
+| Grok | given none on purpose: it passes on the id of the Claude Code conversation that started it | campaign lost |
+| Hermes | not probed | lost, unless it sends one of the ids above |
+
+An id from the environment wins over one sent with a call. An id sent with a call
+is read from the first tool call, before the server looks for a session, so the
+campaign is bound to it from the start. The Codex and Antigravity ids were seen
+equal across a resume in `docs/evidence/ultra-126/PROBE-P6.md` (3 of 3 each); a
+resume of a real Codex or Antigravity session through this binding has not been
+run yet.
 
 ## The five operations
 

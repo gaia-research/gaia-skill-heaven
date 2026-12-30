@@ -28,7 +28,15 @@ import { z } from "zod";
 
 import type { GaiaService } from "../service.js";
 import type { NamedSkill } from "../domain/types.js";
-import { lostNamedSession, openSession, resolveSession, type OfflineCopy, type SummonSession } from "../summon/session.js";
+import {
+  harnessSessionIdFromMeta,
+  lostNamedSession,
+  openSession,
+  readHarnessSessionId,
+  resolveSession,
+  type OfflineCopy,
+  type SummonSession,
+} from "../summon/session.js";
 import {
   DEFAULT_LIMIT,
   summon,
@@ -313,6 +321,9 @@ export function createSkillSummonMcpServer({
     untold.add(loss);
   };
 
+  /** The harness session id sent in the first tool call's `_meta`, if any (#446). */
+  let metaSessionId: string | undefined;
+
   /** Calls that run, and those whose reply settled losses. */
   const calls = new Map<RequestId, { cancelled: boolean; settled: Loss[] }>();
   // The SDK ignores a cancel that comes after the reply. But the client can have dropped that reply, so what it said
@@ -321,6 +332,11 @@ export function createSkillSummonMcpServer({
   server.connect = (transport) => {
     const before = transport.onmessage;
     transport.onmessage = (message, extra) => {
+      // A harness that puts no session id in the environment may send a stable one with each call (#446). The first
+      // tool call carries it before any session is looked for, so a resume can find its campaign again.
+      if (metaSessionId === undefined && "method" in message && message.method === "tools/call") {
+        metaSessionId = harnessSessionIdFromMeta((message.params as { _meta?: unknown } | undefined)?._meta);
+      }
       const cancel = CancelledNotificationSchema.safeParse(message);
       const call = cancel.data?.params.requestId === undefined ? undefined : calls.get(cancel.data.params.requestId);
       if (call !== undefined) {
@@ -343,7 +359,10 @@ export function createSkillSummonMcpServer({
     // Grok passes on the id of the Claude Code conversation from whose shell it was started, and reads the server from
     // the same `.mcp.json` as Claude Code, so only the name tells them apart. It is known since `initialize`, and no
     // session is looked for before the first call that needs one.
-    const harnessSessionId = server.server.getClientVersion()?.name.startsWith("grok-") ? null : undefined;
+    // Otherwise the id in the environment wins; without one, the id sent with the first tool call is used (#446).
+    const harnessSessionId = server.server.getClientVersion()?.name.startsWith("grok-")
+      ? null
+      : (readHarnessSessionId() ?? metaSessionId);
     // A session that is gone is followed by a new one, not by the one in SKILL_SUMMON_SESSION or an older one.
     if (losses.some((loss) => loss.what === "folder")) {
       const session = await openSession({ onFolder, harnessSessionId }).finally(() => isGone?.());

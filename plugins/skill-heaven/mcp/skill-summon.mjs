@@ -18384,6 +18384,22 @@ function readHarnessSessionId(env = process.env) {
   }
   return void 0;
 }
+var HARNESS_SESSION_ID_META_KEYS = Object.freeze([
+  "sessionId",
+  "antigravity.google/conversation_id"
+]);
+var MAX_META_SESSION_ID_LENGTH = 256;
+function harnessSessionIdFromMeta(meta) {
+  if (typeof meta !== "object" || meta === null || Array.isArray(meta)) return void 0;
+  for (const key of HARNESS_SESSION_ID_META_KEYS) {
+    const raw = meta[key];
+    if (typeof raw !== "string") continue;
+    const value = raw.trim();
+    if (!value || value.length > MAX_META_SESSION_ID_LENGTH || /[\u0000-\u001f\u007f]/.test(value)) continue;
+    return `mcp-meta:${key}:${value}`;
+  }
+  return void 0;
+}
 var harnessSessionIdFor = (given) => given === void 0 ? readHarnessSessionId() : given ?? void 0;
 var INDEXED_SESSION_RETENTION_HOURS = 7 * 24;
 async function sessionRootKey(root) {
@@ -35606,11 +35622,15 @@ function createSkillSummonMcpServer({
     losses.push(loss);
     untold.add(loss);
   };
+  let metaSessionId;
   const calls = /* @__PURE__ */ new Map();
   const connect = server.connect.bind(server);
   server.connect = (transport) => {
     const before = transport.onmessage;
     transport.onmessage = (message, extra) => {
+      if (metaSessionId === void 0 && "method" in message && message.method === "tools/call") {
+        metaSessionId = harnessSessionIdFromMeta(message.params?._meta);
+      }
       const cancel = CancelledNotificationSchema.safeParse(message);
       const call = cancel.data?.params.requestId === void 0 ? void 0 : calls.get(cancel.data.params.requestId);
       if (call !== void 0) {
@@ -35629,7 +35649,7 @@ function createSkillSummonMcpServer({
     const onFolder = (root) => {
       isGone = watchFolder(root);
     };
-    const harnessSessionId = server.server.getClientVersion()?.name.startsWith("grok-") ? null : void 0;
+    const harnessSessionId = server.server.getClientVersion()?.name.startsWith("grok-") ? null : readHarnessSessionId() ?? metaSessionId;
     if (losses.some((loss) => loss.what === "folder")) {
       const session2 = await openSession({ onFolder, harnessSessionId }).finally(() => isGone?.());
       return { session: session2, created: true, isGone };

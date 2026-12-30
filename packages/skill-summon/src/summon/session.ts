@@ -74,6 +74,35 @@ export function readHarnessSessionId(
   return undefined;
 }
 
+/**
+ * Per-call `_meta` keys that carry a conversation id stable across a resume, for harnesses that put no session
+ * id in the server's environment (#446). Each was probed equal across a resume, 3/3 (docs/evidence/ultra-126/PROBE-P6.md):
+ * Codex sends `sessionId` (= its thread id), Antigravity `antigravity.google/conversation_id`. Pi sends none; Hermes
+ * and Grok were not probed (Grok is refused an id in the server on purpose).
+ */
+export const HARNESS_SESSION_ID_META_KEYS = Object.freeze([
+  "sessionId",
+  "antigravity.google/conversation_id",
+] as const);
+
+const MAX_META_SESSION_ID_LENGTH = 256;
+
+/**
+ * The harness session id carried in a call's `_meta`, namespaced by its key so that it can never be taken for an id
+ * from the environment or from another harness's key. Undefined when no known key holds a usable value.
+ */
+export function harnessSessionIdFromMeta(meta: unknown): string | undefined {
+  if (typeof meta !== "object" || meta === null || Array.isArray(meta)) return undefined;
+  for (const key of HARNESS_SESSION_ID_META_KEYS) {
+    const raw = (meta as Record<string, unknown>)[key];
+    if (typeof raw !== "string") continue;
+    const value = raw.trim();
+    if (!value || value.length > MAX_META_SESSION_ID_LENGTH || /[\u0000-\u001f\u007f]/.test(value)) continue;
+    return `mcp-meta:${key}:${value}`;
+  }
+  return undefined;
+}
+
 const harnessSessionIdFor = (given: string | null | undefined): string | undefined =>
   given === undefined ? readHarnessSessionId() : (given ?? undefined);
 
