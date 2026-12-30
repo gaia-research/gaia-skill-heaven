@@ -59,7 +59,9 @@ describe("onlyUnacquired", () => {
 
   it("still counts an informational cell that never started, and a pinned cell that failed", () => {
     const stuck = { id: 3, name: "agy latest (informational)", conclusion: "cancelled", runner_name: "" };
-    expect(onlyUnacquired([stuck], {})).toBe(false);
+    expect(onlyUnacquired([unacquired(2), stuck], { 2: [missingRunner] })).toBe(false);
+    const midName = { id: 5, name: "x (informational) y", conclusion: "failure", runner_name: "GitHub Actions 3" };
+    expect(onlyUnacquired([unacquired(2), midName], { 2: [missingRunner] })).toBe(false);
     const pinned = { id: 4, name: "codex 0.179.0 (pinned, blocking)", conclusion: "failure", runner_name: "GitHub Actions 3" };
     expect(onlyUnacquired([unacquired(2), pinned], { 2: [missingRunner] })).toBe(false);
   });
