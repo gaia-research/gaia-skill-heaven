@@ -335,7 +335,10 @@ export function createSkillSummonMcpServer({
       // A harness that puts no session id in the environment may send a stable one with each call (#446). The first
       // tool call carries it before any session is looked for, so a resume can find its campaign again.
       if (metaSessionId === undefined && "method" in message && message.method === "tools/call") {
-        metaSessionId = harnessSessionIdFromMeta((message.params as { _meta?: unknown } | undefined)?._meta);
+        metaSessionId = harnessSessionIdFromMeta(
+          (message.params as { _meta?: unknown } | undefined)?._meta,
+          server.server.getClientVersion()?.name,
+        );
       }
       const cancel = CancelledNotificationSchema.safeParse(message);
       const call = cancel.data?.params.requestId === undefined ? undefined : calls.get(cancel.data.params.requestId);
@@ -359,16 +362,18 @@ export function createSkillSummonMcpServer({
     // Grok passes on the id of the Claude Code conversation from whose shell it was started, and reads the server from
     // the same `.mcp.json` as Claude Code, so only the name tells them apart. It is known since `initialize`, and no
     // session is looked for before the first call that needs one.
-    // Otherwise the id in the environment wins; without one, the id sent with the first tool call is used (#446).
-    const harnessSessionId = server.server.getClientVersion()?.name.startsWith("grok-")
-      ? null
-      : (readHarnessSessionId() ?? metaSessionId);
+    const isGrok = server.server.getClientVersion()?.name.startsWith("grok-") === true;
     // A session that is gone is followed by a new one, not by the one in SKILL_SUMMON_SESSION or an older one.
     if (losses.some((loss) => loss.what === "folder")) {
+      const harnessSessionId = isGrok ? null : (readHarnessSessionId() ?? metaSessionId);
       const session = await openSession({ onFolder, harnessSessionId }).finally(() => isGone?.());
       return { session, created: true, isGone: isGone! };
     }
     const reason = await lostNamedSession();
+    // Otherwise the id in the environment wins. Without one, a session named in SKILL_SUMMON_SESSION that can be used
+    // is kept as it is; failing that, the id a probed client sent with the first tool call is used (#446).
+    const keepsNamed = Boolean(process.env.SKILL_SUMMON_SESSION?.trim()) && reason === undefined;
+    const harnessSessionId = isGrok ? null : (readHarnessSessionId() ?? (keepsNamed ? undefined : metaSessionId));
     const { session } = await resolveSession({ onFolder, harnessSessionId, ignoreNamed: reason !== undefined }).finally(() => isGone?.());
     if (reason !== undefined) lose({ what: "named", where: reason, campaign: false });
     return { session, created: isGone !== undefined, isGone: isGone ?? watchFolder(session.root) };

@@ -75,32 +75,32 @@ export function readHarnessSessionId(
 }
 
 /**
- * Per-call `_meta` keys that carry a conversation id stable across a resume, for harnesses that put no session
- * id in the server's environment (#446). Each was probed equal across a resume, 3/3 (docs/evidence/ultra-126/PROBE-P6.md):
- * Codex sends `sessionId` (= its thread id), Antigravity `antigravity.google/conversation_id`. Pi sends none; Hermes
- * and Grok were not probed (Grok is refused an id in the server on purpose).
+ * Per-call `_meta` keys that carry a conversation id stable across a resume, for harnesses that put no session id
+ * in the server's environment (#446), by the client name each harness gives in `initialize`. Each was probed equal
+ * across a resume, 3/3 (docs/evidence/ultra-126/PROBE-P6.md): Codex sends `sessionId` (= its thread id), Antigravity
+ * `antigravity.google/conversation_id`. Only those clients are trusted with those keys: an unprobed client could send
+ * a value that is not unique and so take over another conversation's campaign. Pi sends none; Hermes was not probed;
+ * Grok is refused an id in the server on purpose.
  */
-export const HARNESS_SESSION_ID_META_KEYS = Object.freeze([
-  "sessionId",
-  "antigravity.google/conversation_id",
-] as const);
+export const HARNESS_SESSION_ID_META_KEYS: Readonly<Record<string, string>> = Object.freeze({
+  "codex-mcp-client": "sessionId",
+  "antigravity-client": "antigravity.google/conversation_id",
+});
 
 const MAX_META_SESSION_ID_LENGTH = 256;
 
 /**
- * The harness session id carried in a call's `_meta`, namespaced by its key so that it can never be taken for an id
- * from the environment or from another harness's key. Undefined when no known key holds a usable value.
+ * The harness session id a probed client carries in a call's `_meta`, namespaced by its key so that it can never be
+ * taken for an id from the environment. Undefined for any other client, or when the key holds no usable value.
  */
-export function harnessSessionIdFromMeta(meta: unknown): string | undefined {
-  if (typeof meta !== "object" || meta === null || Array.isArray(meta)) return undefined;
-  for (const key of HARNESS_SESSION_ID_META_KEYS) {
-    const raw = (meta as Record<string, unknown>)[key];
-    if (typeof raw !== "string") continue;
-    const value = raw.trim();
-    if (!value || value.length > MAX_META_SESSION_ID_LENGTH || /[\u0000-\u001f\u007f]/.test(value)) continue;
-    return `mcp-meta:${key}:${value}`;
-  }
-  return undefined;
+export function harnessSessionIdFromMeta(meta: unknown, clientName: string | undefined): string | undefined {
+  const key = clientName === undefined ? undefined : HARNESS_SESSION_ID_META_KEYS[clientName];
+  if (key === undefined || typeof meta !== "object" || meta === null || Array.isArray(meta)) return undefined;
+  const raw = (meta as Record<string, unknown>)[key];
+  if (typeof raw !== "string") return undefined;
+  const value = raw.trim();
+  if (!value || value.length > MAX_META_SESSION_ID_LENGTH || /[\u0000-\u001f\u007f]/.test(value)) return undefined;
+  return `mcp-meta:${key}:${value}`;
 }
 
 const harnessSessionIdFor = (given: string | null | undefined): string | undefined =>

@@ -18384,21 +18384,19 @@ function readHarnessSessionId(env = process.env) {
   }
   return void 0;
 }
-var HARNESS_SESSION_ID_META_KEYS = Object.freeze([
-  "sessionId",
-  "antigravity.google/conversation_id"
-]);
+var HARNESS_SESSION_ID_META_KEYS = Object.freeze({
+  "codex-mcp-client": "sessionId",
+  "antigravity-client": "antigravity.google/conversation_id"
+});
 var MAX_META_SESSION_ID_LENGTH = 256;
-function harnessSessionIdFromMeta(meta) {
-  if (typeof meta !== "object" || meta === null || Array.isArray(meta)) return void 0;
-  for (const key of HARNESS_SESSION_ID_META_KEYS) {
-    const raw = meta[key];
-    if (typeof raw !== "string") continue;
-    const value = raw.trim();
-    if (!value || value.length > MAX_META_SESSION_ID_LENGTH || /[\u0000-\u001f\u007f]/.test(value)) continue;
-    return `mcp-meta:${key}:${value}`;
-  }
-  return void 0;
+function harnessSessionIdFromMeta(meta, clientName) {
+  const key = clientName === void 0 ? void 0 : HARNESS_SESSION_ID_META_KEYS[clientName];
+  if (key === void 0 || typeof meta !== "object" || meta === null || Array.isArray(meta)) return void 0;
+  const raw = meta[key];
+  if (typeof raw !== "string") return void 0;
+  const value = raw.trim();
+  if (!value || value.length > MAX_META_SESSION_ID_LENGTH || /[\u0000-\u001f\u007f]/.test(value)) return void 0;
+  return `mcp-meta:${key}:${value}`;
 }
 var harnessSessionIdFor = (given) => given === void 0 ? readHarnessSessionId() : given ?? void 0;
 var INDEXED_SESSION_RETENTION_HOURS = 7 * 24;
@@ -35629,7 +35627,10 @@ function createSkillSummonMcpServer({
     const before = transport.onmessage;
     transport.onmessage = (message, extra) => {
       if (metaSessionId === void 0 && "method" in message && message.method === "tools/call") {
-        metaSessionId = harnessSessionIdFromMeta(message.params?._meta);
+        metaSessionId = harnessSessionIdFromMeta(
+          message.params?._meta,
+          server.server.getClientVersion()?.name
+        );
       }
       const cancel = CancelledNotificationSchema.safeParse(message);
       const call = cancel.data?.params.requestId === void 0 ? void 0 : calls.get(cancel.data.params.requestId);
@@ -35649,12 +35650,15 @@ function createSkillSummonMcpServer({
     const onFolder = (root) => {
       isGone = watchFolder(root);
     };
-    const harnessSessionId = server.server.getClientVersion()?.name.startsWith("grok-") ? null : readHarnessSessionId() ?? metaSessionId;
+    const isGrok = server.server.getClientVersion()?.name.startsWith("grok-") === true;
     if (losses.some((loss) => loss.what === "folder")) {
-      const session2 = await openSession({ onFolder, harnessSessionId }).finally(() => isGone?.());
+      const harnessSessionId2 = isGrok ? null : readHarnessSessionId() ?? metaSessionId;
+      const session2 = await openSession({ onFolder, harnessSessionId: harnessSessionId2 }).finally(() => isGone?.());
       return { session: session2, created: true, isGone };
     }
     const reason = await lostNamedSession();
+    const keepsNamed = Boolean(process.env.SKILL_SUMMON_SESSION?.trim()) && reason === void 0;
+    const harnessSessionId = isGrok ? null : readHarnessSessionId() ?? (keepsNamed ? void 0 : metaSessionId);
     const { session } = await resolveSession({ onFolder, harnessSessionId, ignoreNamed: reason !== void 0 }).finally(() => isGone?.());
     if (reason !== void 0) lose({ what: "named", where: reason, campaign: false });
     return { session, created: isGone !== void 0, isGone: isGone ?? watchFolder(session.root) };

@@ -535,20 +535,23 @@ describe("Skill Ultra resume", () => {
     await writeFile(manifestPath, JSON.stringify({ ...manifest, pid: 2147483646 }));
   }
 
-  for (const [harness, key] of [["Codex", "sessionId"], ["Antigravity", "antigravity.google/conversation_id"]] as const) {
+  for (const [harness, key, client] of [
+    ["Codex", "sessionId", "codex-mcp-client"],
+    ["Antigravity", "antigravity.google/conversation_id", "antigravity-client"],
+  ] as const) {
     it(`finds the approved campaign again after a restart by the id ${harness} sends with each call`, async () => {
       await inOwnTempDir(async (sessionsFor) => {
         const conversation = `conv-${harness}`;
-        await serverRun({ [key]: conversation }, [PLAN_ARGS, { op: "approve" }]);
+        await serverRun({ [key]: conversation }, [PLAN_ARGS, { op: "approve" }], client);
         const roots = await sessionsFor(`mcp-meta:${key}:${conversation}`);
         expect(roots).toHaveLength(1);
         await markExited(roots[0]!);
 
         // Another conversation, or a call with no id, does not get it.
-        expect(await serverRun({ [key]: `${conversation}-other` }, [{ op: "status" }])).toBe("Ultra · no campaign");
-        expect(await serverRun(undefined, [{ op: "status" }])).toBe("Ultra · no campaign");
+        expect(await serverRun({ [key]: `${conversation}-other` }, [{ op: "status" }], client)).toBe("Ultra · no campaign");
+        expect(await serverRun(undefined, [{ op: "status" }], client)).toBe("Ultra · no campaign");
 
-        expect(await serverRun({ [key]: conversation }, [{ op: "status" }])).toMatch(/^Ultra · exploring · phase 1\/1 at high · unit 1\/2 · approved/);
+        expect(await serverRun({ [key]: conversation }, [{ op: "status" }], client)).toMatch(/^Ultra · exploring · phase 1\/1 at high · unit 1\/2 · approved/);
       });
     });
   }
@@ -562,6 +565,27 @@ describe("Skill Ultra resume", () => {
     });
   });
 
+  it("keeps the session named in SKILL_SUMMON_SESSION rather than binding a new one to the id in _meta", async () => {
+    await inOwnTempDir(async (sessionsFor) => {
+      const named = await openSession({ harnessSessionId: null });
+      process.env.SKILL_SUMMON_SESSION = named.root;
+      await serverRun({ sessionId: "conv-named" }, [PLAN_ARGS]);
+      expect(await sessionsFor("mcp-meta:sessionId:conv-named")).toHaveLength(0);
+      expect(await readdir(path.join(named.root, "campaign"))).toContain("plan.json");
+      await named.close();
+    });
+  });
+
+  it("trusts a _meta id only from the client it was probed on", async () => {
+    await inOwnTempDir(async (sessionsFor) => {
+      await serverRun({ sessionId: "conv-unprobed" }, [PLAN_ARGS], "hermes");
+      await serverRun({ "antigravity.google/conversation_id": "conv-wrong-key" }, [PLAN_ARGS], "codex-mcp-client");
+      expect(await sessionsFor("mcp-meta:sessionId:conv-unprobed")).toHaveLength(0);
+      expect(await sessionsFor("mcp-meta:antigravity.google/conversation_id:conv-wrong-key")).toHaveLength(0);
+      expect(await sessionsFor(undefined)).toHaveLength(2);
+    });
+  });
+
   it("gives Grok no id from _meta, as it gives it none from the environment", async () => {
     await inOwnTempDir(async (sessionsFor) => {
       await serverRun({ sessionId: "conv-grok" }, [PLAN_ARGS], "grok-cli");
@@ -572,10 +596,12 @@ describe("Skill Ultra resume", () => {
 
   it("reads only a usable string from a known _meta key", async () => {
     const { harnessSessionIdFromMeta } = await import("../src/summon/session.js");
-    expect(harnessSessionIdFromMeta({ sessionId: " abc " })).toBe("mcp-meta:sessionId:abc");
-    expect(harnessSessionIdFromMeta({ "antigravity.google/conversation_id": "x" })).toBe("mcp-meta:antigravity.google/conversation_id:x");
+    expect(harnessSessionIdFromMeta({ sessionId: " abc " }, "codex-mcp-client")).toBe("mcp-meta:sessionId:abc");
+    expect(harnessSessionIdFromMeta({ "antigravity.google/conversation_id": "x" }, "antigravity-client")).toBe("mcp-meta:antigravity.google/conversation_id:x");
+    expect(harnessSessionIdFromMeta({ sessionId: "abc" }, undefined)).toBeUndefined();
+    expect(harnessSessionIdFromMeta({ sessionId: "abc" }, "grok-cli")).toBeUndefined();
     for (const bad of [undefined, null, "abc", [], {}, { threadId: "t" }, { sessionId: 7 }, { sessionId: "" }, { sessionId: "a\nb" }, { sessionId: "x".repeat(257) }]) {
-      expect(harnessSessionIdFromMeta(bad)).toBeUndefined();
+      expect(harnessSessionIdFromMeta(bad, "codex-mcp-client")).toBeUndefined();
     }
   });
 
