@@ -258,6 +258,15 @@ checks, typed commands included. Claude Code, agy and hermes are not installed t
 tests. A Linux-only record is in
 [evidence/linux-41/PROBE.md](evidence/linux-41/PROBE.md).
 
+GitHub's macOS runners are scarce, and a macOS job is sometimes cancelled before it starts
+("The job was not acquired by Runner of type hosted even after multiple attempts", #460). Nothing
+ran, so that cancel is not a result. `rerun-unacquired.yml` re-runs such a run once, and only
+when it is the first attempt, from this repository, still on the current commit of `main` or of
+its open pull request, and every job that did not pass never had a runner. A job that ran and
+failed is never re-run, and an informational cell that failed does not stop the re-run. A run
+opened by a bot with no pull request attached is not re-run. A macOS cell that is cancelled
+again after the re-run means "no runner", not "checked".
+
 ## Reproduce locally
 
 ```bash
