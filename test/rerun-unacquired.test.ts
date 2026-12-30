@@ -51,6 +51,23 @@ describe("onlyUnacquired", () => {
     expect(onlyUnacquired([unacquired(2)], {})).toBe(false);
   });
 
+  it("does not count an informational cell that ran, whatever its result", () => {
+    const info = (id: number, conclusion: string) => ({ id, name: "codex alpha (informational)", conclusion, runner_name: "GitHub Actions 3" });
+    expect(onlyUnacquired([unacquired(2), info(3, "failure")], { 2: [missingRunner] })).toBe(true);
+    expect(onlyUnacquired([unacquired(2), info(3, "cancelled")], { 2: [missingRunner] })).toBe(true);
+  });
+
+  it("still counts an informational cell that never started, and a pinned cell that failed", () => {
+    const stuck = { id: 3, name: "agy latest (informational)", conclusion: "cancelled", runner_name: "" };
+    expect(onlyUnacquired([stuck], {})).toBe(false);
+    const pinned = { id: 4, name: "codex 0.179.0 (pinned, blocking)", conclusion: "failure", runner_name: "GitHub Actions 3" };
+    expect(onlyUnacquired([unacquired(2), pinned], { 2: [missingRunner] })).toBe(false);
+  });
+
+  it("treats a neutral job as passed", () => {
+    expect(onlyUnacquired([{ id: 1, name: "x", conclusion: "neutral" }, unacquired(2)], { 2: [missingRunner] })).toBe(true);
+  });
+
   it("refuses a job that has no conclusion yet", () => {
     expect(onlyUnacquired([{ id: 1, name: "x", conclusion: null }], {})).toBe(false);
   });
@@ -94,7 +111,7 @@ describe("maybeRerun", () => {
     expect(await attempt(g)).toBe(true);
   });
 
-  it("re-runs a cancelled run (the run ends cancelled when its only job never started)", async () => {
+  it("also accepts a run that GitHub reports as cancelled, on the same terms", async () => {
     expect(await attempt(fakeGithub({ run: { conclusion: "cancelled" } }))).toBe(true);
   });
 
@@ -150,6 +167,22 @@ describe("maybeRerun", () => {
     expect(g.rerun()).toEqual([]);
   });
 
+  it("reads every page of jobs, so a real failure past the first hundred still stops the re-run", async () => {
+    const calls: Call[] = [];
+    const filler = Array.from({ length: 100 }, (_, i) => passed(1000 + i));
+    const failed = { id: 5000, name: "windows", conclusion: "failure", runner_name: "GitHub Actions 2" };
+    const api = async (method: string, path: string) => {
+      calls.push([method, path]);
+      if (/\/actions\/runs\/\d+$/.test(path)) return { run_attempt: 1, conclusion: "failure", event: "push", head_branch: "main", head_sha: "abc", head_repository: { full_name: SLUG } };
+      if (path.includes("/commits/")) return { sha: "abc" };
+      if (path.endsWith("&page=1")) return { jobs: [...filler.slice(0, 99), unacquired(2)] };
+      if (path.endsWith("&page=2")) return { jobs: [failed] };
+      return [missingRunner];
+    };
+    expect(await maybeRerun({ api, repo: SLUG, runId: "42", defaultBranch: "main", log: () => {} })).toBe(false);
+    expect(calls.some(([m]) => m === "POST")).toBe(false);
+  });
+
   it("only reads annotations for jobs that never started", async () => {
     const g = fakeGithub({ jobs: [passed(1), passed(5), unacquired(2)] });
     await attempt(g);
@@ -186,6 +219,7 @@ describe("the workflow that calls it", () => {
   });
 
   it("stops at the first re-run, so a re-run is never re-run again", () => {
-    expect(wf).toContain("github.event.workflow_run.run_attempt == 1");
+    const condition = /^    if: \$\{\{ (.+) \}\}$/m.exec(wf)![1];
+    expect(condition).toBe("github.event.workflow_run.run_attempt == 1 && (github.event.workflow_run.conclusion == 'failure' || github.event.workflow_run.conclusion == 'cancelled')");
   });
 });

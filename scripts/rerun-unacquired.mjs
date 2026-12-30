@@ -15,7 +15,9 @@
 //     so a newer commit never makes us queue for a runner that nobody needs any more;
 //   - every job that did not pass was cancelled with no runner and carries the
 //     "not acquired" annotation. A job that ran and failed, or was cancelled by a newer push,
-//     never matches, so a real failure is never re-run away.
+//     never matches, so a real failure is never re-run away. The one exception is an
+//     "(informational)" cell that ran: the workflows mark those continue-on-error, they never
+//     fail the run, and the API still reports them as failed, so they are not counted.
 //
 // It only ever re-runs; it never changes what a job requires or how a job is judged.
 //
@@ -42,6 +44,9 @@ export const NOT_ACQUIRED = "was not acquired by Runner";
  * @typedef {(method: "GET" | "POST", path: string) => Promise<any>} Api
  */
 
+/** The suffix the workflows give a cell that may fail without failing the run. */
+export const INFORMATIONAL = /\(informational\)$/;
+
 /** A job that never had a runner: it was cancelled and no machine ever picked it up. @param {Job} job */
 export const neverStarted = (job) => job.conclusion === "cancelled" && !job.runner_name;
 
@@ -51,7 +56,13 @@ export const neverStarted = (job) => job.conclusion === "cancelled" && !job.runn
  * @param {Record<number, Annotation[]>} annotations the annotations of each never-started job, by job id
  */
 export function onlyUnacquired(jobs, annotations) {
-  const problems = jobs.filter((job) => job.conclusion !== "success" && job.conclusion !== "skipped" && job.conclusion !== "neutral");
+  const problems = jobs.filter(
+    (job) =>
+      job.conclusion !== "success" &&
+      job.conclusion !== "skipped" &&
+      job.conclusion !== "neutral" &&
+      !(INFORMATIONAL.test(job.name) && !neverStarted(job)),
+  );
   return (
     problems.length > 0 &&
     problems.every((job) => neverStarted(job) && (annotations[job.id] ?? []).some((a) => a.message?.includes(NOT_ACQUIRED)))
