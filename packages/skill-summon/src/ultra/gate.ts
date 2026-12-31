@@ -138,10 +138,17 @@ function githubRepository(url: string | undefined): string | undefined {
  * (cut to `owner/repo`), `.git`, a trailing `/` or `/*` do not matter.
  */
 function normalizeExclusion(entry: string): string {
-  let e = entry.trim().toLowerCase().replace(/^@/, "");
-  const github = /^(?:(?:https?:\/\/)?(?:www\.)?github\.com\/|git@github\.com:)(.*)$/.exec(e);
-  if (github) e = github[1]!.split("/").filter(Boolean).slice(0, 2).join("/");
-  e = e.replace(/\/\*$/, "").replace(/\/+$/, "").replace(/\.git$/, "");
+  // String operations only: the entry is the person's text, relayed (no backtracking regex).
+  let e = entry.trim().toLowerCase();
+  if (e.startsWith("@")) e = e.slice(1);
+  const prefixes = ["https://www.github.com/", "http://www.github.com/", "https://github.com/", "http://github.com/", "www.github.com/", "github.com/", "git@github.com:"];
+  const prefix = prefixes.find((p) => e.startsWith(p));
+  if (prefix !== undefined) e = e.slice(prefix.length).split("/").filter(Boolean).slice(0, 2).join("/");
+  if (e.endsWith("/*")) e = e.slice(0, -2);
+  let end = e.length;
+  while (end > 0 && e[end - 1] === "/") end -= 1;
+  e = e.slice(0, end);
+  if (e.endsWith(".git")) e = e.slice(0, -4);
   return e;
 }
 

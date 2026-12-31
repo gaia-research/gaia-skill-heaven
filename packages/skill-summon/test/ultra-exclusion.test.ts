@@ -27,6 +27,13 @@ describe("matchExclusion", () => {
     expect(matchExclusion([], gstackReview)).toBeUndefined();
   });
 
+  it("stays linear on hostile input, such as a long run of slashes", () => {
+    const started = Date.now();
+    expect(matchExclusion([`garrytan${"/".repeat(200_000)}x`, `${"/".repeat(200_000)}`], gstackReview)).toBeUndefined();
+    expect(matchExclusion([`garrytan${"/".repeat(200_000)}`], gstackReview)).toBe(`garrytan${"/".repeat(200_000)}`);
+    expect(Date.now() - started).toBeLessThan(1_000);
+  });
+
   it("without a GitHub link, only the id and owner can match", () => {
     expect(matchExclusion(["gstack"], { id: "garrytan/review" })).toBeUndefined();
     expect(matchExclusion(["garrytan"], { id: "garrytan/review", github: "https://gitlab.com/garrytan/gstack" })).toBe("garrytan");
