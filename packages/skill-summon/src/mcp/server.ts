@@ -6,6 +6,7 @@ import {
   type SummonSurface,
 } from "skill-zero";
 import {
+  classifyCardLane,
   evaluateUltraGate,
   resolveGateCard,
   type GateRequestPath,
@@ -690,6 +691,8 @@ export function createSkillSummonMcpServer({
             : undefined);
 
         const liveCampaign = liveAtStart ?? { state: initialUltraState(), unreadable: false };
+        // `hell` is also what an omitted surface means. `any` is the person's own /summon; `heaven` admits human-led skills.
+        const hellUnasked = (surface ?? "hell") === "hell";
         type Refusal = {
           skillId: string; reason: string; code: string; humanLed?: true; folder?: string; savedCopy?: true;
           offlineCopy?: OfflineCopy; candidateId: string; suite: boolean;
@@ -713,8 +716,20 @@ export function createSkillSummonMcpServer({
           const pathFor = (id: string): GateRequestPath =>
             trustedBaseRequestPath === "person-requested" || confirmedSkillId === id ? "person-requested" : "automatic";
           const check = (candidate: SummonGateCandidate, isPrimary: boolean): SummonGateCheckResult => {
-            if (!tx.state) return { allow: true };
             const skillId = candidate.doc?.id ?? candidate.skill?.id;
+            if (!tx.state) {
+              // No campaign. Skill Hell still never brings in, unasked, a skill whose own file
+              // says only a person may start it (#432). Only that one rule: the campaign's
+              // source and folder rules do not apply to a plain summon.
+              if (!hellUnasked || !skillId || pathFor(skillId) !== "automatic") return { allow: true };
+              const lane = classifyCardLane({ doc: candidate.doc ?? null, skill: candidate.skill ?? null });
+              if (lane !== "human-led") return { allow: true };
+              const reason = `${skillId} is human-led: its own SKILL.md says only a person may start it, so Skill Hell does not bring it in. The person can ask for it by name with /summon.`;
+              if (candidate.resident !== true && (isPrimary || tx.refused === null)) {
+                tx.refused = { skillId, reason, code: "human-led", candidateId: candidate.candidateId ?? skillId, suite: (candidate.skill?.suiteComponents?.length ?? 0) > 0, humanLed: true };
+              }
+              return { allow: false, reason };
+            }
             if (!skillId) return { allow: true };
             const card = resolveGateCard({
               skillId,
@@ -778,12 +793,11 @@ export function createSkillSummonMcpServer({
                 }
               }),
             onBeforeMaterialize: async ({ candidates, ranking }) => {
-              if (!tx.state) return { allow: true };
               tx.source = ranking.source;
               tx.canonicalTree = ranking.canonicalTree;
               const primary = candidates[0];
-              if (!primary) return { allow: true };
-              tx.primaryId = primary.doc?.id ?? primary.skill?.id;
+              tx.primaryId = primary?.doc?.id ?? primary?.skill?.id;
+              if (!tx.state || !primary) return { allow: true };
               const gate = check(primary, true);
               if (!gate.allow || tx.unreadable) return gate;
               // Every delivered skill is recorded: refuse before delivery when the record has no room.
@@ -804,6 +818,7 @@ export function createSkillSummonMcpServer({
               tx.state === null || trustedBaseRequestPath === "person-requested" ||
               (resolveSummonRequestPath === undefined && effectiveElicit !== undefined),
             inspectPayloadInvocation: (skillId) => tx.state !== null && pathFor(skillId) === "automatic",
+            inspectPayloadLane: (skillId) => tx.state === null && hellUnasked && pathFor(skillId) === "automatic",
             canMaterializeSkill: (candidate) =>
               check(candidate, candidate.fromPayload === true && (candidate.doc?.id ?? candidate.skill?.id) === tx.primaryId),
             onAfterMaterialize: async (installed) => {
@@ -870,7 +885,7 @@ export function createSkillSummonMcpServer({
           ? null
           : attempt.unreadable ? UNREADABLE_DIGEST : ultraDigest(attempt.digestState);
         if (attempt.refused !== null && attempt.outcome.summoned.length === 0) {
-          return gateRefusalResult(attempt.refused, digest ?? ultraDigest(attempt.digestState), attempt.outcome.alternatives);
+          return gateRefusalResult(attempt.refused, digest ?? (attempt.gated ? ultraDigest(attempt.digestState) : null), attempt.outcome.alternatives);
         }
         const linkSkills = await resolveOutcomeLinks(service, attempt.outcome, describeSkill);
         const result = toolResult(attempt.outcome, linkSkills, digest);
@@ -964,7 +979,7 @@ async function loadLiveCampaign(sessionRoot: string): Promise<{ state: UltraStat
 
 function gateRefusalResult(
   refusal: { skillId: string; reason: string; code: string },
-  digest: string,
+  digest: string | null,
   alternatives: SummonOutcome["alternatives"] = [],
 ): CallToolResult {
   // The ranked alternatives survive a refusal, so the agent can still recommend from them (pi-reviewer on #304).
@@ -972,14 +987,14 @@ function gateRefusalResult(
   return {
     content: [
       { type: "text", text: refusal.reason },
-      { type: "text", text: digest },
+      ...(digest === null ? [] : [{ type: "text" as const, text: digest }]),
       ...(listed.length
         ? [{ type: "text" as const, text: `Ranked alternatives (not delivered): ${listed.map((a) => `${a.id}${a.withheld ? ` (withheld: ${a.withheld})` : a.admitted ? "" : " (not admitted)"}`).join(", ")}` }]
         : []),
     ],
     structuredContent: {
-      error: { name: "CampaignGateRefusal", code: refusal.code, message: refusal.reason, skillId: refusal.skillId, retryable: false },
-      digest,
+      error: { name: digest === null ? "SummonGateRefusal" : "CampaignGateRefusal", code: refusal.code, message: refusal.reason, skillId: refusal.skillId, retryable: false },
+      ...(digest === null ? {} : { digest }),
       alternatives: listed,
     },
     isError: true,

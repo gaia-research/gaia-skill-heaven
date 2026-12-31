@@ -117,6 +117,15 @@ uses the last saved copy of a skill whose repository cannot be reached. One from
 website or a GitHub repository you can summon once the campaign is finished or stopped.
 Anything else is allowed. Skills advise; nothing a skill says can approve or widen the plan.
 
+The flag is read from the skill's own `SKILL.md` as well as from the Tree's index, because the
+index does not always carry it (#432). When it drafts a plan, `campaign` fetches each skill the
+plan names, the way a summon would and with nothing installed, and marks one person-only if its
+file says so; one approval then covers it. A skill whose files cannot be read within about twenty seconds is
+planned unmarked, and the summon gate still refuses it with a reason that says the plan did not
+mark it. Outside a campaign, Skill Hell (`surface: "hell"`, which is also the default) applies the
+same rule to the file alone, and only that rule: it does not bring in a skill whose `SKILL.md` carries the flag, and
+says why. `/summon` by name (`surface: "any"`) and Skill Heaven still can.
+
 ## What is kept, and where
 
 All of it stays in the disposable session directory, under `campaign/`:
