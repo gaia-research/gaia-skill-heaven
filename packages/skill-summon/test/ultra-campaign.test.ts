@@ -485,6 +485,7 @@ describe("Skill Ultra campaign tool", () => {
     const { call } = await connect();
     const r = await call({ ...PLAN_ARGS, excluded: ["example"], phases: [{ ...PLAN_ARGS.phases[0], queries: ["example/model-tester"], skills: ["example/model-tester"] }] });
     expect(text(r)).toMatch(/example\/model-tester in phase 1 is something the person ruled out \("example" in excluded\)/);
+    expect(text(r)).toContain("stop this campaign and plan a new one without it");
     expect((await loadUltra(session.root)).state.state).toBe(UltraStates.none);
   });
 

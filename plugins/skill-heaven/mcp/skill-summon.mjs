@@ -31906,7 +31906,7 @@ function buildPlan(input, recon, notes, known, repositories = /* @__PURE__ */ ne
         }
         const ruledOut = matchExclusion(input.excluded, { id, github: repositories.get(id) });
         if (ruledOut !== void 0) {
-          return { ok: false, error: `${id} in phase ${i + 1} is something the person ruled out ("${ruledOut}" in excluded). Pick another skill, or ask the person and take it out of excluded.` };
+          return { ok: false, error: `${id} in phase ${i + 1} is something the person ruled out ("${ruledOut}" in excluded). Pick another skill. An exclusion holds for the whole campaign, through every redraft: if the person now wants it, stop this campaign and plan a new one without it.` };
         }
         add(id, typeof s === "string" ? "" : str(s.when), typeof s === "string" ? "" : str(s.why));
       }
