@@ -280,8 +280,8 @@ export async function executeCampaignTool(context: CampaignToolContext, rawArgs:
 
     if (op === "plan") {
       if (context.zeroCut === "all") return respond(op, state, "", {}, ZERO_CUT_REFUSAL);
-      const input = parsePlanInput(args);
-      if (!input.ok) return respond(op, state, "", {}, input.error);
+      const parsed = parsePlanInput(args);
+      if (!parsed.ok) return respond(op, state, "", {}, parsed.error);
       if (state.state === UltraStates.running) return respond(op, state, "", {}, "the campaign is running. Change it inside the plan with step amend; ask to widen with op widen.");
 
       return await withUltraLock(root, async () => {
@@ -291,9 +291,13 @@ export async function executeCampaignTool(context: CampaignToolContext, rawArgs:
         // Approved checks are never dropped by a redraft (INV-U15). Refused at intake, so recorded logs still replay.
         if (now.state.state === UltraStates.planning && now.state.approval) {
           const kept = [...new Set([...now.state.approvedAcceptance, ...(now.state.plan?.acceptanceCommands ?? [])])];
-          const dropped = kept.filter((c) => !input.acceptanceCommands.includes(c));
+          const dropped = kept.filter((c) => !parsed.acceptanceCommands.includes(c));
           if (dropped.length) return respond(op, now.state, "", {}, `a redraft keeps every check already approved; add back: ${dropped.map((c) => `\`${c}\``).join(", ")}.`);
         }
+        // What the person excluded is kept through every redraft of this campaign (#444): only
+        // stopping it, or finishing it, and planning a new one drops an exclusion.
+        const carried = now.state.state === UltraStates.planning ? (now.state.plan?.excluded ?? []) : [];
+        const input = { ...parsed, excluded: [...new Set([...carried, ...parsed.excluded])] };
         const known = new Map<string, ReconCard>();
         for (const p of now.state.plan?.phases ?? []) {
           for (const k of p.skills) known.set(k.id, { id: k.id, name: k.id, lane: k.humanLed ? "human-led" : "model-led", about: k.why });
@@ -318,7 +322,7 @@ export async function executeCampaignTool(context: CampaignToolContext, rawArgs:
 
     if (op === "approve") {
       if (state.state !== UltraStates.planning || !state.plan || !state.planSha256) return respond(op, state, "", {}, "there is no plan waiting for approval. Call op plan first.");
-      const form = await askApproval(context.elicit, state.plan.goal, state.plan.phases.length);
+      const form = await askApproval(context.elicit, state.plan.goal, state.plan.phases.length, state.plan.excluded ?? []);
       if (form.answer === null) return respond(op, state, "", {}, form.why);
       const appended = await appendUltra(root, {
         type: "approve",

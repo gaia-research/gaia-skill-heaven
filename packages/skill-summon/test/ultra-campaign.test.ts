@@ -444,6 +444,43 @@ describe("Skill Ultra campaign tool", () => {
     expect((await loadUltra(session.root)).state.summoned).toEqual([]);
   });
 
+  it("a redraft keeps what the person excluded, and the approval form names it (#444)", async () => {
+    const forms: string[] = [];
+    let answer = "Change";
+    const { call } = await connect({ elicit: async (request) => (forms.push(request.message), { action: "accept", content: { answer, words: "add a review phase" } }) });
+    const phase = { ...PLAN_ARGS.phases[0], queries: ["example/human-tester"], skills: ["example/human-tester"] };
+    await call({ ...PLAN_ARGS, excluded: ["example/model-tester"], phases: [phase] });
+    await call({ op: "approve" });
+    expect((await loadUltra(session.root)).state.changeRequest).toBe("add a review phase");
+    // The redraft leaves excluded out; the exclusion is kept anyway.
+    const redraft = await call({ ...PLAN_ARGS, phases: [phase, { ...phase, name: "Review" }] });
+    expect(text(redraft)).toContain("## Left out\nYou ruled these out. None of them is summoned while this campaign runs.\n- `example/model-tester`");
+    expect((await loadUltra(session.root)).state.plan?.excluded).toEqual(["example/model-tester"]);
+    answer = "Approve";
+    await call({ op: "approve" });
+    expect(forms.at(-1)).toContain("Left out, never summoned while it runs: example/model-tester.");
+    const r = await call({ query: "example/model-tester", surface: "hell" }, "summon");
+    expect(errorFields(r).error).toMatchObject({ code: "excluded", skillId: "example/model-tester" });
+  });
+
+  it("an excluded entry written as prose is refused at intake, naming it (#444)", async () => {
+    const { call } = await connect();
+    const r = await call({ ...PLAN_ARGS, excluded: ["gstack", "anything from gstack"] });
+    expect(text(r)).toMatch(/each excluded entry is an owner\/name, an owner, a skill name or a repository, with no spaces; not: "anything from gstack"/);
+    expect((await loadUltra(session.root)).state.state).toBe(UltraStates.none);
+  });
+
+  it("with an unreadable campaign record, a model-led skill is not summoned automatically either (#444)", async () => {
+    const { call } = await connect({ elicit: approveWith("Approve") });
+    await call({ ...PLAN_ARGS, excluded: ["example/model-tester"], phases: [{ ...PLAN_ARGS.phases[0], queries: ["example/human-tester"], skills: ["example/human-tester"] }] });
+    await call({ op: "approve" });
+    await writeFile(path.join(session.root, "campaign", "trace.jsonl"), "{broken\n");
+    const r = await call({ query: "example/model-tester", surface: "hell" }, "summon");
+    expect(r.isError).toBe(true);
+    expect(errorFields(r).error).toMatchObject({ code: "excluded", skillId: "example/model-tester" });
+    expect(String((errorFields(r).error as Record<string, unknown>).message)).toMatch(/cannot be read/);
+  });
+
   it("a plan that picks a skill the person excluded is refused and records nothing (#444)", async () => {
     const { call } = await connect();
     const r = await call({ ...PLAN_ARGS, excluded: ["example"], phases: [{ ...PLAN_ARGS.phases[0], queries: ["example/model-tester"], skills: ["example/model-tester"] }] });

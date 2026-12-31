@@ -170,6 +170,10 @@ export function parsePlanInput(args: Raw):
   const recoverLimit = bound("recoverLimit");
   const reopenLimit = bound("reopenLimit");
   const sessionRetention = bound("sessionRetention", " of hours");
+  const prose = strs(args.excluded).filter((e) => /\s/.test(e));
+  if (prose.length) {
+    problems.push(`each excluded entry is an owner/name, an owner, a skill name or a repository, with no spaces; not: ${prose.map((e) => `"${short(e, 40)}"`).join(", ")}.`);
+  }
   if (strs(args.acceptanceCommands).length === 0) {
     problems.push("plan needs acceptanceCommands: the checks that close each unit, run as written (they are never weakened).");
   }

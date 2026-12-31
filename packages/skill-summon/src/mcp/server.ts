@@ -736,6 +736,7 @@ export function createSkillSummonMcpServer({
               offlineAllowed: trustedBaseRequestPath === "person-requested" || confirmed?.offline === true,
               plannedSkills: (tx.state.plan?.phases ?? []).flatMap((p) => p.skills.map((k) => k.id)),
               excluded: tx.state.plan?.excluded,
+              exclusionsUnknown: tx.unreadable,
             });
             if (decision.allowed) return { allow: true };
             if (decision.code === "human-led" && tx.unreadable) {

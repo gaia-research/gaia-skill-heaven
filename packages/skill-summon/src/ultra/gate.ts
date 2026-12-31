@@ -58,6 +58,8 @@ export function evaluateUltraGate(input: {
   offlineAllowed?: boolean | undefined;
   /** What the person ruled out in the approved plan (#444). */
   excluded?: readonly string[] | undefined;
+  /** The campaign record cannot be read, so its exclusions are unknown: nothing comes in automatically. */
+  exclusionsUnknown?: boolean | undefined;
 }): UltraGateDecision {
   const { card, requestPath } = input;
   // First of all: no form is offered for something the person already ruled out (#444).
@@ -67,7 +69,7 @@ export function evaluateUltraGate(input: {
       return {
         allowed: false,
         code: "excluded",
-        reason: `${card.skillId} matches what the person excluded from this campaign ("${ruledOut}"), so it is not summoned. Do not offer it again; the person can ask for it by name, or ask to widen and choose Change to redraft the plan without the exclusion.`,
+        reason: `${card.skillId} matches what the person excluded from this campaign ("${ruledOut}"), so it is not summoned while the campaign runs. Do not offer it again. If the person changes their mind, it can come in once this campaign is finished or stopped.`,
       };
     }
   }
@@ -100,6 +102,13 @@ export function evaluateUltraGate(input: {
         reason: `${card.skillId} is human-led, and the approved plan does not name it. Ask the person at a converge question; if they pick it, pass it with their answer (step answers[].skill), or ask to widen the plan.`,
       };
     }
+    if (input.exclusionsUnknown === true) {
+      return {
+        allowed: false,
+        code: "excluded",
+        reason: `This session's campaign record cannot be read, so what the person excluded cannot be checked and ${card.skillId} is not summoned. The person can end the session and start a new campaign.`,
+      };
+    }
     if (card.payloadUninspectable !== undefined) {
       return { allowed: false, code: "payload-uninspectable", reason: `${card.skillId}'s SKILL.md could not be read (${card.payloadUninspectable}), so it is not summoned.` };
     }
@@ -124,25 +133,30 @@ function githubRepository(url: string | undefined): string | undefined {
   }
 }
 
-/** An exclusion entry as written: case, a GitHub prefix, `.git`, a trailing `/` or `/*` do not matter. */
+/**
+ * An exclusion entry as written: case, `@`, a GitHub URL or `git@github.com:` form
+ * (cut to `owner/repo`), `.git`, a trailing `/` or `/*` do not matter.
+ */
 function normalizeExclusion(entry: string): string {
-  let e = entry.trim().toLowerCase();
-  e = e.replace(/^https?:\/\/(www\.)?github\.com\//, "");
+  let e = entry.trim().toLowerCase().replace(/^@/, "");
+  const github = /^(?:(?:https?:\/\/)?(?:www\.)?github\.com\/|git@github\.com:)(.*)$/.exec(e);
+  if (github) e = github[1]!.split("/").filter(Boolean).slice(0, 2).join("/");
   e = e.replace(/\/\*$/, "").replace(/\/+$/, "").replace(/\.git$/, "");
   return e;
 }
 
 /**
  * The first exclusion entry a skill matches, as the person wrote it, or undefined (#444).
- * An entry matches the skill's id (`owner/name`), its owner, its repository (`owner/repo`
- * from `links.github`) or that repository's name, so "gstack" rules out every skill
- * delivered from garrytan/gstack. Prose that names none of these matches nothing.
+ * An entry matches the skill's id (`owner/name`), its owner, its name, its repository
+ * (`owner/repo` from `links.github`) or that repository's name, so "gstack" rules out
+ * every skill delivered from garrytan/gstack. Prose that names none of these matches nothing.
  */
 export function matchExclusion(excluded: readonly string[], skill: Readonly<{ id: string; github?: string | undefined }>): string | undefined {
   const id = skill.id.trim().toLowerCase();
   const owner = id.includes("/") ? id.split("/")[0]! : undefined;
   const repository = githubRepository(skill.github);
-  const names = new Set([id, owner, repository, repository?.split("/")[0], repository?.split("/")[1]].filter((n): n is string => Boolean(n)));
+  const name = id.includes("/") ? id.slice(id.indexOf("/") + 1) : undefined;
+  const names = new Set([id, owner, name, repository, repository?.split("/")[0], repository?.split("/")[1]].filter((n): n is string => Boolean(n)));
   return excluded.find((entry) => {
     const e = normalizeExclusion(entry);
     return e.length > 0 && names.has(e);

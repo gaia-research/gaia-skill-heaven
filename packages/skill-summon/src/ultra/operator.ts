@@ -58,10 +58,11 @@ async function ask<T extends string>(
   return { answer: choices[picked]!, ...(words ? { words } : {}) };
 }
 
-export function askApproval(elicit: ElicitationClient | undefined, goal: string, phases: number) {
+export function askApproval(elicit: ElicitationClient | undefined, goal: string, phases: number, excluded: readonly string[] = []) {
+  const leftOut = excluded.length ? ` Left out, never summoned while it runs: ${excluded.join(", ")}.` : "";
   return ask(
     elicit,
-    `Start this plan?\n\n${goal}\n\n${phases} phase${phases === 1 ? "" : "s"}. The whole plan is printed above in the conversation. Approve starts it. Change sends your words back so the plan is redrafted. Stop ends the campaign.`,
+    `Start this plan?\n\n${goal}\n\n${phases} phase${phases === 1 ? "" : "s"}.${leftOut} The whole plan is printed above in the conversation. Approve starts it. Change sends your words back so the plan is redrafted. Stop ends the campaign.`,
     "Start this plan?",
     { Approve: "approve", Change: "change", Stop: "stop" } as const,
     "What should change? (with Change)",

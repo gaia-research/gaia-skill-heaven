@@ -582,7 +582,7 @@ export function renderUltraPlan(plan: UltraPlan): string {
   lines.push("", "## Runs on its own", bullets(plan.automatic, "the work above, within the goal"));
   lines.push("", "## Needs you", bullets(plan.humanOnly, "nothing beyond this approval"));
   if (plan.excluded?.length) {
-    lines.push("", "## Left out", "You ruled these out. I do not summon them on my own; you can still ask for one by name.", bullets(plan.excluded.map((x) => `\`${x}\``), ""));
+    lines.push("", "## Left out", "You ruled these out. None of them is summoned while this campaign runs.", bullets(plan.excluded.map((x) => `\`${x}\``), ""));
   }
   lines.push("", "## Checks that close work", bullets(plan.acceptanceCommands.map((c) => `\`${c}\``), "none named; each unit closes on the agent's report"));
   lines.push(

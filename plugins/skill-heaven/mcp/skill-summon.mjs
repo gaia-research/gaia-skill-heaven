@@ -13824,7 +13824,7 @@ function renderUltraPlan(plan) {
   lines2.push("", "## Runs on its own", bullets(plan.automatic, "the work above, within the goal"));
   lines2.push("", "## Needs you", bullets(plan.humanOnly, "nothing beyond this approval"));
   if (plan.excluded?.length) {
-    lines2.push("", "## Left out", "You ruled these out. I do not summon them on my own; you can still ask for one by name.", bullets(plan.excluded.map((x) => `\`${x}\``), ""));
+    lines2.push("", "## Left out", "You ruled these out. None of them is summoned while this campaign runs.", bullets(plan.excluded.map((x) => `\`${x}\``), ""));
   }
   lines2.push("", "## Checks that close work", bullets(plan.acceptanceCommands.map((c) => `\`${c}\``), "none named; each unit closes on the agent's report"));
   lines2.push(
@@ -28284,7 +28284,7 @@ function evaluateUltraGate(input) {
       return {
         allowed: false,
         code: "excluded",
-        reason: `${card.skillId} matches what the person excluded from this campaign ("${ruledOut}"), so it is not summoned. Do not offer it again; the person can ask for it by name, or ask to widen and choose Change to redraft the plan without the exclusion.`
+        reason: `${card.skillId} matches what the person excluded from this campaign ("${ruledOut}"), so it is not summoned while the campaign runs. Do not offer it again. If the person changes their mind, it can come in once this campaign is finished or stopped.`
       };
     }
   }
@@ -28314,6 +28314,13 @@ function evaluateUltraGate(input) {
         reason: `${card.skillId} is human-led, and the approved plan does not name it. Ask the person at a converge question; if they pick it, pass it with their answer (step answers[].skill), or ask to widen the plan.`
       };
     }
+    if (input.exclusionsUnknown === true) {
+      return {
+        allowed: false,
+        code: "excluded",
+        reason: `This session's campaign record cannot be read, so what the person excluded cannot be checked and ${card.skillId} is not summoned. The person can end the session and start a new campaign.`
+      };
+    }
     if (card.payloadUninspectable !== void 0) {
       return { allowed: false, code: "payload-uninspectable", reason: `${card.skillId}'s SKILL.md could not be read (${card.payloadUninspectable}), so it is not summoned.` };
     }
@@ -28336,8 +28343,9 @@ function githubRepository(url) {
   }
 }
 function normalizeExclusion(entry) {
-  let e = entry.trim().toLowerCase();
-  e = e.replace(/^https?:\/\/(www\.)?github\.com\//, "");
+  let e = entry.trim().toLowerCase().replace(/^@/, "");
+  const github = /^(?:(?:https?:\/\/)?(?:www\.)?github\.com\/|git@github\.com:)(.*)$/.exec(e);
+  if (github) e = github[1].split("/").filter(Boolean).slice(0, 2).join("/");
   e = e.replace(/\/\*$/, "").replace(/\/+$/, "").replace(/\.git$/, "");
   return e;
 }
@@ -28345,7 +28353,8 @@ function matchExclusion(excluded, skill) {
   const id = skill.id.trim().toLowerCase();
   const owner = id.includes("/") ? id.split("/")[0] : void 0;
   const repository = githubRepository(skill.github);
-  const names = new Set([id, owner, repository, repository?.split("/")[0], repository?.split("/")[1]].filter((n) => Boolean(n)));
+  const name = id.includes("/") ? id.slice(id.indexOf("/") + 1) : void 0;
+  const names = new Set([id, owner, name, repository, repository?.split("/")[0], repository?.split("/")[1]].filter((n) => Boolean(n)));
   return excluded.find((entry) => {
     const e = normalizeExclusion(entry);
     return e.length > 0 && names.has(e);
@@ -28465,14 +28474,15 @@ async function ask2(elicit, message, title, choices, wordsTitle) {
   const words2 = typeof response.content?.words === "string" ? response.content.words.trim() : "";
   return { answer: choices[picked], ...words2 ? { words: words2 } : {} };
 }
-function askApproval(elicit, goal, phases) {
+function askApproval(elicit, goal, phases, excluded = []) {
+  const leftOut = excluded.length ? ` Left out, never summoned while it runs: ${excluded.join(", ")}.` : "";
   return ask2(
     elicit,
     `Start this plan?
 
 ${goal}
 
-${phases} phase${phases === 1 ? "" : "s"}. The whole plan is printed above in the conversation. Approve starts it. Change sends your words back so the plan is redrafted. Stop ends the campaign.`,
+${phases} phase${phases === 1 ? "" : "s"}.${leftOut} The whole plan is printed above in the conversation. Approve starts it. Change sends your words back so the plan is redrafted. Stop ends the campaign.`,
     "Start this plan?",
     { Approve: "approve", Change: "change", Stop: "stop" },
     "What should change? (with Change)"
@@ -31847,6 +31857,10 @@ function parsePlanInput(args) {
   const recoverLimit = bound("recoverLimit");
   const reopenLimit = bound("reopenLimit");
   const sessionRetention = bound("sessionRetention", " of hours");
+  const prose = strs(args.excluded).filter((e) => /\s/.test(e));
+  if (prose.length) {
+    problems.push(`each excluded entry is an owner/name, an owner, a skill name or a repository, with no spaces; not: ${prose.map((e) => `"${short2(e, 40)}"`).join(", ")}.`);
+  }
   if (strs(args.acceptanceCommands).length === 0) {
     problems.push("plan needs acceptanceCommands: the checks that close each unit, run as written (they are never weakened).");
   }
@@ -32113,17 +32127,19 @@ async function executeCampaignTool(context, rawArgs) {
     }
     if (op === "plan") {
       if (context.zeroCut === "all") return respond(op, state, "", {}, ZERO_CUT_REFUSAL);
-      const input = parsePlanInput(args);
-      if (!input.ok) return respond(op, state, "", {}, input.error);
+      const parsed = parsePlanInput(args);
+      if (!parsed.ok) return respond(op, state, "", {}, parsed.error);
       if (state.state === UltraStates.running) return respond(op, state, "", {}, "the campaign is running. Change it inside the plan with step amend; ask to widen with op widen.");
       return await withUltraLock(root, async () => {
         const now = await loadUltra(root);
         if (now.state.state === UltraStates.running) return respond(op, now.state, "", {}, "the campaign is running. Change it inside the plan with step amend; ask to widen with op widen.");
         if (now.state.state === UltraStates.planning && now.state.approval) {
           const kept = [.../* @__PURE__ */ new Set([...now.state.approvedAcceptance, ...now.state.plan?.acceptanceCommands ?? []])];
-          const dropped = kept.filter((c) => !input.acceptanceCommands.includes(c));
+          const dropped = kept.filter((c) => !parsed.acceptanceCommands.includes(c));
           if (dropped.length) return respond(op, now.state, "", {}, `a redraft keeps every check already approved; add back: ${dropped.map((c) => `\`${c}\``).join(", ")}.`);
         }
+        const carried = now.state.state === UltraStates.planning ? now.state.plan?.excluded ?? [] : [];
+        const input = { ...parsed, excluded: [.../* @__PURE__ */ new Set([...carried, ...parsed.excluded])] };
         const known = /* @__PURE__ */ new Map();
         for (const p of now.state.plan?.phases ?? []) {
           for (const k of p.skills) known.set(k.id, { id: k.id, name: k.id, lane: k.humanLed ? "human-led" : "model-led", about: k.why });
@@ -32154,7 +32170,7 @@ Print the plan above whole, as your own message (in the harness's plan view if i
     }
     if (op === "approve") {
       if (state.state !== UltraStates.planning || !state.plan || !state.planSha256) return respond(op, state, "", {}, "there is no plan waiting for approval. Call op plan first.");
-      const form = await askApproval(context.elicit, state.plan.goal, state.plan.phases.length);
+      const form = await askApproval(context.elicit, state.plan.goal, state.plan.phases.length, state.plan.excluded ?? []);
       if (form.answer === null) return respond(op, state, "", {}, form.why);
       const appended = await appendUltra(root, {
         type: "approve",
@@ -35987,7 +36003,8 @@ function createSkillSummonMcpServer({
               foldersAllowed: trustedBaseRequestPath !== "person-requested" ? confirmed2?.folders : card.localFolder === void 0 ? [] : [card.localFolder],
               offlineAllowed: trustedBaseRequestPath === "person-requested" || confirmed2?.offline === true,
               plannedSkills: (tx.state.plan?.phases ?? []).flatMap((p) => p.skills.map((k) => k.id)),
-              excluded: tx.state.plan?.excluded
+              excluded: tx.state.plan?.excluded,
+              exclusionsUnknown: tx.unreadable
             });
             if (decision2.allowed) return { allow: true };
             if (decision2.code === "human-led" && tx.unreadable) {
