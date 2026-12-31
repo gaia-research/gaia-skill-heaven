@@ -28,7 +28,7 @@ import type { GaiaService } from "../service.js";
 import type { SummonSession } from "../summon/session.js";
 import { ZERO_CUT_REFUSAL, type ZeroCut } from "../zero-cut.js";
 import { askApproval, askWiden, attribution, type ElicitationClient } from "./operator.js";
-import { buildPlan, parsePlanInput, planSha256, reconLines, reconnoitre, type ReconCard } from "./plan.js";
+import { buildPlan, markHumanLed, parsePlanInput, peekHumanLed, planSha256, reconLines, reconnoitre, type ReconCard } from "./plan.js";
 import { appendUltra, appendUltraUnlocked, loadUltra, withUltraLock } from "./store.js";
 
 export const CAMPAIGN_TOOL_NAME = "campaign" as const;
@@ -307,10 +307,13 @@ export async function executeCampaignTool(context: CampaignToolContext, rawArgs:
         }
         const built = buildPlan(input, results, notes, known);
         if (!built.ok) return respond(op, now.state, `Reconnaissance found:\n${reconLines(results)}`, { recon: results }, built.error);
-        const event: UltraEvent = { type: "plan", plan: built.plan, planSha256: planSha256(built.plan) };
+        // A skill's own file can say only a person may start it where the index does not (#432).
+        const toPeek = built.plan.phases.flatMap((p) => p.skills.filter((k) => !k.humanLed).map((k) => k.id));
+        const plan = toPeek.length ? markHumanLed(built.plan, await peekHumanLed(context.service, session, toPeek)) : built.plan;
+        const event: UltraEvent = { type: "plan", plan, planSha256: planSha256(plan) };
         const appended = await appendUltraUnlocked(root, event);
         if (!appended.ok) return respond(op, appended.state, "", {}, appended.error);
-        const body = `${renderUltraPlan(built.plan)}\n---\nReconnaissance found:\n${reconLines(results)}\n\nPrint the plan above whole, as your own message (in the harness's plan view if it has one), with any alternative you recommend in plain words. Then call campaign with op approve: the server asks the person in its own form.`;
+        const body = `${renderUltraPlan(plan)}\n---\nReconnaissance found:\n${reconLines(results)}\n\nPrint the plan above whole, as your own message (in the harness's plan view if it has one), with any alternative you recommend in plain words. Then call campaign with op approve: the server asks the person in its own form.`;
         return respond(op, appended.state, body, { recon: results });
       });
     }

@@ -80,7 +80,9 @@ export function evaluateUltraGate(input: {
       return {
         allowed: false,
         code: "human-led",
-        reason: `${card.skillId} is human-led, and the approved plan does not name it. Ask the person at a converge question; if they pick it, pass it with their answer (step answers[].skill), or ask to widen the plan.`,
+        reason: input.plannedSkills.includes(card.skillId)
+          ? `${card.skillId} is human-led, and the approved plan names it but did not mark it person-only, so the approval did not cover it. Ask the person at a converge question; if they pick it, pass it with their answer (step answers[].skill), or ask to widen the plan.`
+          : `${card.skillId} is human-led, and the approved plan does not name it. Ask the person at a converge question; if they pick it, pass it with their answer (step answers[].skill), or ask to widen the plan.`,
       };
     }
     if (card.payloadUninspectable !== undefined) {

@@ -28297,7 +28297,7 @@ function evaluateUltraGate(input) {
       return {
         allowed: false,
         code: "human-led",
-        reason: `${card.skillId} is human-led, and the approved plan does not name it. Ask the person at a converge question; if they pick it, pass it with their answer (step answers[].skill), or ask to widen the plan.`
+        reason: input.plannedSkills.includes(card.skillId) ? `${card.skillId} is human-led, and the approved plan names it but did not mark it person-only, so the approval did not cover it. Ask the person at a converge question; if they pick it, pass it with their answer (step answers[].skill), or ask to widen the plan.` : `${card.skillId} is human-led, and the approved plan does not name it. Ask the person at a converge question; if they pick it, pass it with their answer (step answers[].skill), or ask to widen the plan.`
       };
     }
     if (card.payloadUninspectable !== void 0) {
@@ -31754,6 +31754,42 @@ async function reconnoitre(service, session, queries) {
   }
   return { results, notes: [...notes] };
 }
+async function peekHumanLed(service, session, skillIds) {
+  const found = /* @__PURE__ */ new Set();
+  for (const id of new Set(skillIds)) {
+    try {
+      await summon(service, session, {
+        query: id,
+        surface: "any",
+        decision: "classic",
+        live: false,
+        onlySkillId: id,
+        inspectPayloadInvocation: () => true,
+        canMaterializeSkill: (candidate) => {
+          if (candidate.fromPayload !== true) return { allow: true };
+          if ((candidate.doc?.id ?? candidate.skill?.id) === id && classifyCardLane({ doc: candidate.doc ?? null, skill: candidate.skill ?? null }) === "human-led") found.add(id);
+          return { allow: false, reason: "inspection only" };
+        }
+      });
+    } catch {
+    }
+  }
+  return found;
+}
+function markHumanLed(plan, ids) {
+  const marked = /* @__PURE__ */ new Set();
+  const phases = plan.phases.map((p) => ({
+    ...p,
+    skills: p.skills.map((k) => {
+      if (k.humanLed || !ids.has(k.id)) return k;
+      marked.add(k.id);
+      return { ...k, humanLed: true };
+    })
+  }));
+  if (marked.size === 0) return plan;
+  const note = `${[...marked].join(", ")}: the skill's own SKILL.md says only a person may start it, so the plan marks it person-only. Approving the plan covers it for the situation named.`;
+  return { ...plan, phases, notes: [...plan.notes, note] };
+}
 var LISTED_PHASES = 10;
 function parsePlanInput(args) {
   const problems = [];
@@ -32084,10 +32120,12 @@ Pick each phase's skills from these with your own judgement and the person's pre
         const built = buildPlan(input, results, notes, known);
         if (!built.ok) return respond(op, now.state, `Reconnaissance found:
 ${reconLines(results)}`, { recon: results }, built.error);
-        const event = { type: "plan", plan: built.plan, planSha256: planSha256(built.plan) };
+        const toPeek = built.plan.phases.flatMap((p) => p.skills.filter((k) => !k.humanLed).map((k) => k.id));
+        const plan = toPeek.length ? markHumanLed(built.plan, await peekHumanLed(context.service, session, toPeek)) : built.plan;
+        const event = { type: "plan", plan, planSha256: planSha256(plan) };
         const appended = await appendUltraUnlocked(root, event);
         if (!appended.ok) return respond(op, appended.state, "", {}, appended.error);
-        const body = `${renderUltraPlan(built.plan)}
+        const body = `${renderUltraPlan(plan)}
 ---
 Reconnaissance found:
 ${reconLines(results)}
@@ -35904,13 +35942,23 @@ function createSkillSummonMcpServer({
           };
         } : void 0);
         const liveCampaign = liveAtStart ?? { state: initialUltraState(), unreadable: false };
+        const hellUnasked = (surface ?? "hell") === "hell";
         const runGated = async (confirmed2) => {
           const confirmedSkillId = confirmed2?.skillId ?? null;
           const tx = { gated: false, seq: 0, unrecorded: null, state: null, source: "", canonicalTree: void 0, refused: null, primaryId: void 0, digestState: liveCampaign.state, unreadable: liveCampaign.unreadable };
           const pathFor = (id) => trustedBaseRequestPath === "person-requested" || confirmedSkillId === id ? "person-requested" : "automatic";
           const check2 = (candidate, isPrimary) => {
-            if (!tx.state) return { allow: true };
             const skillId = candidate.doc?.id ?? candidate.skill?.id;
+            if (!tx.state) {
+              if (!hellUnasked || !skillId || pathFor(skillId) !== "automatic") return { allow: true };
+              const lane = classifyCardLane({ doc: candidate.doc ?? null, skill: candidate.skill ?? null });
+              if (lane !== "human-led") return { allow: true };
+              const reason = `${skillId} is human-led: its own SKILL.md says only a person may start it, so Skill Hell does not bring it in. The person can ask for it by name with /summon.`;
+              if (candidate.resident !== true && (isPrimary || tx.refused === null)) {
+                tx.refused = { skillId, reason, code: "human-led", candidateId: candidate.candidateId ?? skillId, suite: (candidate.skill?.suiteComponents?.length ?? 0) > 0, humanLed: true };
+              }
+              return { allow: false, reason, ...isPrimary && candidate.fromPayload === true ? { terminal: true } : {} };
+            }
             if (!skillId) return { allow: true };
             const card = resolveGateCard({
               skillId,
@@ -35974,12 +36022,11 @@ function createSkillSummonMcpServer({
               }
             }),
             onBeforeMaterialize: async ({ candidates, ranking }) => {
-              if (!tx.state) return { allow: true };
               tx.source = ranking.source;
               tx.canonicalTree = ranking.canonicalTree;
               const primary = candidates[0];
-              if (!primary) return { allow: true };
-              tx.primaryId = primary.doc?.id ?? primary.skill?.id;
+              tx.primaryId = primary?.doc?.id ?? primary?.skill?.id;
+              if (!tx.state || !primary) return { allow: true };
               const gate = check2(primary, true);
               if (!gate.allow || tx.unreadable) return gate;
               const deliverable = confirmedSkillId !== null ? [confirmedSkillId] : candidates.slice(0, limit ?? DEFAULT_LIMIT2).map((c) => c.doc?.id ?? c.skill?.id ?? "").filter(Boolean);
@@ -35991,7 +36038,7 @@ function createSkillSummonMcpServer({
               return gate;
             },
             canUseOfflineCopy: () => tx.state === null || trustedBaseRequestPath === "person-requested" || resolveSummonRequestPath === void 0 && effectiveElicit !== void 0,
-            inspectPayloadInvocation: (skillId) => tx.state !== null && pathFor(skillId) === "automatic",
+            inspectPayloadInvocation: (skillId) => (tx.state !== null || hellUnasked) && pathFor(skillId) === "automatic",
             canMaterializeSkill: (candidate) => check2(candidate, candidate.fromPayload === true && (candidate.doc?.id ?? candidate.skill?.id) === tx.primaryId),
             onAfterMaterialize: async (installed) => {
               if (!tx.state || tx.unreadable || installed.summoned.length === 0) return;
@@ -36035,7 +36082,7 @@ function createSkillSummonMcpServer({
         }
         const digest = liveAtStart === null && !attempt.gated ? null : attempt.unreadable ? UNREADABLE_DIGEST : ultraDigest(attempt.digestState);
         if (attempt.refused !== null && attempt.outcome.summoned.length === 0) {
-          return gateRefusalResult(attempt.refused, digest ?? ultraDigest(attempt.digestState), attempt.outcome.alternatives);
+          return gateRefusalResult(attempt.refused, digest ?? (attempt.gated ? ultraDigest(attempt.digestState) : null), attempt.outcome.alternatives);
         }
         const linkSkills = await resolveOutcomeLinks(service, attempt.outcome, describeSkill);
         const result = toolResult(attempt.outcome, linkSkills, digest);
@@ -36106,12 +36153,12 @@ function gateRefusalResult(refusal, digest, alternatives = []) {
   return {
     content: [
       { type: "text", text: refusal.reason },
-      { type: "text", text: digest },
+      ...digest === null ? [] : [{ type: "text", text: digest }],
       ...listed.length ? [{ type: "text", text: `Ranked alternatives (not delivered): ${listed.map((a) => `${a.id}${a.withheld ? ` (withheld: ${a.withheld})` : a.admitted ? "" : " (not admitted)"}`).join(", ")}` }] : []
     ],
     structuredContent: {
-      error: { name: "CampaignGateRefusal", code: refusal.code, message: refusal.reason, skillId: refusal.skillId, retryable: false },
-      digest,
+      error: { name: digest === null ? "SummonGateRefusal" : "CampaignGateRefusal", code: refusal.code, message: refusal.reason, skillId: refusal.skillId, retryable: false },
+      ...digest === null ? {} : { digest },
       alternatives: listed
     },
     isError: true

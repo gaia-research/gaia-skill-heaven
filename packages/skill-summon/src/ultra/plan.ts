@@ -100,6 +100,63 @@ export async function reconnoitre(
   return { results, notes: [...notes] };
 }
 
+/**
+ * Which of these skills carry, in their own SKILL.md, the flag that says only a person may start
+ * them (#432). The index does not always say so, and a preview reads no files, so the plan could
+ * name such a skill without marking it person-only, and the approval would not cover it.
+ *
+ * Each skill goes through the same fetch and the same payload check as a real summon, with a gate
+ * that refuses every file it is shown: nothing is installed, and nothing is recorded as delivered.
+ * A skill whose files cannot be read now is left out. The summon gate checks it again before delivery.
+ */
+export async function peekHumanLed(
+  service: GaiaService,
+  session: SummonSession,
+  skillIds: readonly string[],
+): Promise<Set<string>> {
+  const found = new Set<string>();
+  for (const id of new Set(skillIds)) {
+    try {
+      await summon(service, session, {
+        query: id,
+        surface: "any",
+        decision: "classic",
+        live: false,
+        onlySkillId: id,
+        inspectPayloadInvocation: () => true,
+        canMaterializeSkill: (candidate) => {
+          // The check before the files are fetched has nothing to read yet: let it through to the fetch.
+          if (candidate.fromPayload !== true) return { allow: true };
+          if (
+            (candidate.doc?.id ?? candidate.skill?.id) === id &&
+            classifyCardLane({ doc: candidate.doc ?? null, skill: candidate.skill ?? null }) === "human-led"
+          ) found.add(id);
+          return { allow: false, reason: "inspection only" };
+        },
+      });
+    } catch {
+      // Not readable now: the gate at summon time decides, and fails closed.
+    }
+  }
+  return found;
+}
+
+/** The plan with every skill in `ids` marked person-only, and a note saying why. */
+export function markHumanLed(plan: UltraPlan, ids: ReadonlySet<string>): UltraPlan {
+  const marked = new Set<string>();
+  const phases = plan.phases.map((p) => ({
+    ...p,
+    skills: p.skills.map((k) => {
+      if (k.humanLed || !ids.has(k.id)) return k;
+      marked.add(k.id);
+      return { ...k, humanLed: true };
+    }),
+  }));
+  if (marked.size === 0) return plan;
+  const note = `${[...marked].join(", ")}: the skill's own SKILL.md says only a person may start it, so the plan marks it person-only. Approving the plan covers it for the situation named.`;
+  return { ...plan, phases, notes: [...plan.notes, note] };
+}
+
 /** How many phase numbers one line of a plan refusal names. */
 const LISTED_PHASES = 10;
 
