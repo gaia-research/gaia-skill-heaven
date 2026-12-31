@@ -168,6 +168,15 @@ export type SummonOptions = {
   /** Inspect payload frontmatter only for an active campaign's automatic summons. */
   inspectPayloadInvocation?: ((skillId: string) => boolean) | undefined;
   /**
+   * Read the payload's frontmatter only so `canMaterializeSkill` can refuse a human-led skill (#432).
+   * Nothing else changes: a SKILL.md that cannot be read does not refuse the skill, a suite root is
+   * not checked ahead of its parts, and a local copy is not digested again. Ignored for a skill
+   * `inspectPayloadInvocation` already covers.
+   */
+  inspectPayloadLane?: ((skillId: string) => boolean) | undefined;
+  /** Leave no line in the summon log: for a check that is not a summon call (#432). */
+  noLog?: true | undefined;
+  /**
    * False when the campaign gate would refuse a saved copy and nobody can be asked about it. Then a
    * repository that is slow to answer gets the whole wait, as without a saved copy (#396).
    */
@@ -386,6 +395,7 @@ type InstallContext = {
     | ((candidate: SummonGateCandidate) => SummonGateCheckResult)
     | undefined;
   inspectPayloadInvocation?: SummonOptions["inspectPayloadInvocation"];
+  inspectPayloadLane?: SummonOptions["inspectPayloadLane"];
   /** The ranked skill being delivered now. */
   candidateId?: string;
   /** Skills whose live copy could not be fetched and whose saved copy was not used (#391). */
@@ -433,6 +443,8 @@ export async function summon(
     onBeforeMaterialize,
     canMaterializeSkill,
     inspectPayloadInvocation,
+    inspectPayloadLane,
+    noLog,
     onlySkillId,
     canUseOfflineCopy = () => true,
     onAfterMaterialize,
@@ -608,7 +620,7 @@ export async function summon(
   if (preview) {
     if (decision.noMatch) {
       const outcome = noMatchOutcome();
-      await appendSummonLog(session, outcome);
+      if (noLog !== true) await appendSummonLog(session, outcome);
       return outcome;
     }
     // Rank and disclose, no disk write. A flag rather than a second tool,
@@ -655,7 +667,7 @@ export async function summon(
       cards: [],
       totalSeconds: elapsedSeconds(runStartedAt),
     };
-    await appendSummonLog(session, outcome);
+    if (noLog !== true) await appendSummonLog(session, outcome);
     return outcome;
   }
 
@@ -726,7 +738,7 @@ export async function summon(
 
     if (decision.noMatch) {
       const outcome = noMatchOutcome();
-      await appendSummonLog(session, outcome);
+      if (noLog !== true) await appendSummonLog(session, outcome);
       return outcome;
     }
 
@@ -747,6 +759,7 @@ export async function summon(
       arborFor,
       canMaterializeSkill,
       inspectPayloadInvocation,
+      inspectPayloadLane,
       unusedSavedCopies: [],
       unusedOfflineCopies: [],
     };
@@ -803,7 +816,7 @@ export async function summon(
       cards: summoned.map((skill) => skill.card),
       totalSeconds: elapsedSeconds(runStartedAt),
     };
-    await appendSummonLog(session, outcome);
+    if (noLog !== true) await appendSummonLog(session, outcome);
     if (onAfterMaterialize) {
       await onAfterMaterialize(outcome);
     }
@@ -1169,6 +1182,15 @@ async function refuseSavedCopy(
   return refused;
 }
 
+/** The payload is read for the lane check alone, so a file that cannot be read is no refusal. */
+function onlyLane(ctx: InstallContext, skillId: string): boolean {
+  return ctx.inspectPayloadLane?.(skillId) === true && ctx.inspectPayloadInvocation?.(skillId) !== true;
+}
+
+function inspectsPayload(ctx: InstallContext, skillId: string): boolean {
+  return ctx.inspectPayloadInvocation?.(skillId) === true || ctx.inspectPayloadLane?.(skillId) === true;
+}
+
 async function checkPayloadInvocation(
   payloadPath: string,
   skill: NamedSkill,
@@ -1198,6 +1220,8 @@ async function checkPayloadInvocation(
         : "SKILL.md could not be read";
     frontmatter = {};
   }
+  // Only for the lane check: a file that cannot be read is not a refusal (the install says so itself).
+  if (uninspectable !== undefined && onlyLane(ctx, skill.id)) uninspectable = undefined;
   const outcome = checkMaterializeGate(
     { ...skill, frontmatter },
     doc,
@@ -1719,7 +1743,7 @@ async function tryInstallSingle(
   const resident = residentRecord(ctx.session, skill.id, githubUrl);
   // A saved copy in the session does not stand in for the live one: that is tried again (#391, #396).
   if (resident && !resident.savedCopy && !resident.offlineCopy && (await isResidentPayload(ctx.session, resident))) {
-    if (ctx.inspectPayloadInvocation?.(skill.id)) {
+    if (inspectsPayload(ctx, skill.id)) {
       const payloadGate = await checkPayloadInvocation(
         resident.path, skill, doc, ctx, ctx.session.root, { resident: true },
       );
@@ -1944,7 +1968,7 @@ async function tryInstallSingle(
       };
     }
 
-    if (ctx.inspectPayloadInvocation?.(skill.id)) {
+    if (inspectsPayload(ctx, skill.id)) {
       const payloadGate = await checkPayloadInvocation(sourceSkillPath, skill, doc, ctx);
       if (payloadGate) return payloadGate;
     }
@@ -2059,7 +2083,7 @@ async function runLocalRepoSkillFlow(
       ctx.session.root,
       resident.path,
     );
-    if (ctx.inspectPayloadInvocation?.(skill.id)) {
+    if (inspectsPayload(ctx, skill.id)) {
       const payloadGate = checkPayloadInvocationFromSnapshot(
         residentSnapshot,
         skill,
@@ -2134,7 +2158,7 @@ async function runLocalRepoSkillFlow(
 
   const confinedRoot = ctx.localRepoRoot ?? localSkillDir;
   const localSnapshot = await snapshotLocalSkillDirectory(confinedRoot, localSkillDir);
-  if (ctx.inspectPayloadInvocation?.(skill.id)) {
+  if (inspectsPayload(ctx, skill.id)) {
     const payloadGate = checkPayloadInvocationFromSnapshot(
       localSnapshot,
       skill,
@@ -2327,9 +2351,11 @@ function checkPayloadInvocationFromSnapshot(
   ctx: InstallContext,
   resident?: true,
 ): InstallOutcome | null {
-  const uninspectable =
+  const unread =
     snapshot.uninspectable ??
     (snapshot.skillMdText === undefined ? "SKILL.md could not be read" : undefined);
+  // Only for the lane check: a file that cannot be read is not a refusal (the install says so itself).
+  const uninspectable = onlyLane(ctx, skill.id) ? undefined : unread;
   const frontmatter =
     snapshot.skillMdText !== undefined ? readSkillFrontmatter(snapshot.skillMdText) : {};
   const outcome = checkMaterializeGate(

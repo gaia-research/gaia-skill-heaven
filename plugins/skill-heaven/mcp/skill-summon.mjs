@@ -30222,6 +30222,8 @@ async function summon(service, session, {
   onBeforeMaterialize,
   canMaterializeSkill,
   inspectPayloadInvocation,
+  inspectPayloadLane,
+  noLog,
   onlySkillId,
   canUseOfflineCopy = () => true,
   onAfterMaterialize
@@ -30333,7 +30335,7 @@ async function summon(service, session, {
   if (preview) {
     if (decision.noMatch) {
       const outcome2 = noMatchOutcome();
-      await appendSummonLog(session, outcome2);
+      if (noLog !== true) await appendSummonLog(session, outcome2);
       return outcome2;
     }
     const offered = [];
@@ -30378,7 +30380,7 @@ async function summon(service, session, {
       cards: [],
       totalSeconds: elapsedSeconds(runStartedAt)
     };
-    await appendSummonLog(session, outcome);
+    if (noLog !== true) await appendSummonLog(session, outcome);
     return outcome;
   }
   const executeMaterializePhase = async () => {
@@ -30433,7 +30435,7 @@ async function summon(service, session, {
     }
     if (decision.noMatch) {
       const outcome2 = noMatchOutcome();
-      await appendSummonLog(session, outcome2);
+      if (noLog !== true) await appendSummonLog(session, outcome2);
       return outcome2;
     }
     const candidates = decision.admitted.map((hit) => hit.doc);
@@ -30452,6 +30454,7 @@ async function summon(service, session, {
       arborFor,
       canMaterializeSkill,
       inspectPayloadInvocation,
+      inspectPayloadLane,
       unusedSavedCopies: [],
       unusedOfflineCopies: []
     };
@@ -30503,7 +30506,7 @@ async function summon(service, session, {
       cards: summoned.map((skill) => skill.card),
       totalSeconds: elapsedSeconds(runStartedAt)
     };
-    await appendSummonLog(session, outcome);
+    if (noLog !== true) await appendSummonLog(session, outcome);
     if (onAfterMaterialize) {
       await onAfterMaterialize(outcome);
     }
@@ -30712,6 +30715,12 @@ async function refuseSavedCopy(saved, skill, doc, ctx, error2, offlineCopy) {
   if (stale !== void 0 && refused?.reason?.includes(offlineCopy.at)) refused.partReason = stale;
   return refused;
 }
+function onlyLane(ctx, skillId) {
+  return ctx.inspectPayloadLane?.(skillId) === true && ctx.inspectPayloadInvocation?.(skillId) !== true;
+}
+function inspectsPayload(ctx, skillId) {
+  return ctx.inspectPayloadInvocation?.(skillId) === true || ctx.inspectPayloadLane?.(skillId) === true;
+}
 async function checkPayloadInvocation(payloadPath, skill, doc, ctx, confinedRoot = payloadPath, facts = {}) {
   const skillFile = path13.join(payloadPath, "SKILL.md");
   let frontmatter;
@@ -30731,6 +30740,7 @@ async function checkPayloadInvocation(payloadPath, skill, doc, ctx, confinedRoot
     uninspectable = error2 instanceof Error && error2.message.startsWith("SKILL.md ") ? error2.message : "SKILL.md could not be read";
     frontmatter = {};
   }
+  if (uninspectable !== void 0 && onlyLane(ctx, skill.id)) uninspectable = void 0;
   const outcome = checkMaterializeGate(
     { ...skill, frontmatter },
     doc,
@@ -31084,7 +31094,7 @@ async function tryInstallSingle(skill, ctx, mode, used) {
   const { repoUrl, branch, subpath } = link;
   const resident = residentRecord(ctx.session, skill.id, githubUrl);
   if (resident && !resident.savedCopy && !resident.offlineCopy && await isResidentPayload(ctx.session, resident)) {
-    if (ctx.inspectPayloadInvocation?.(skill.id)) {
+    if (inspectsPayload(ctx, skill.id)) {
       const payloadGate = await checkPayloadInvocation(
         resident.path,
         skill,
@@ -31301,7 +31311,7 @@ async function tryInstallSingle(skill, ctx, mode, used) {
         reason: `links.github for '${skill.id}' points at a file, not a skill directory (${sourceSkillPath}).`
       };
     }
-    if (ctx.inspectPayloadInvocation?.(skill.id)) {
+    if (inspectsPayload(ctx, skill.id)) {
       const payloadGate = await checkPayloadInvocation(sourceSkillPath, skill, doc, ctx);
       if (payloadGate) return payloadGate;
     }
@@ -31399,7 +31409,7 @@ async function runLocalRepoSkillFlow(skill, doc, localSkillDir, ctx, mode, skill
       ctx.session.root,
       resident.path
     );
-    if (ctx.inspectPayloadInvocation?.(skill.id)) {
+    if (inspectsPayload(ctx, skill.id)) {
       const payloadGate = checkPayloadInvocationFromSnapshot(
         residentSnapshot,
         skill,
@@ -31470,7 +31480,7 @@ async function runLocalRepoSkillFlow(skill, doc, localSkillDir, ctx, mode, skill
   }
   const confinedRoot = ctx.localRepoRoot ?? localSkillDir;
   const localSnapshot = await snapshotLocalSkillDirectory(confinedRoot, localSkillDir);
-  if (ctx.inspectPayloadInvocation?.(skill.id)) {
+  if (inspectsPayload(ctx, skill.id)) {
     const payloadGate = checkPayloadInvocationFromSnapshot(
       localSnapshot,
       skill,
@@ -31639,7 +31649,8 @@ async function snapshotLocalSkillDirectory(confinedRoot, skillDir) {
   }
 }
 function checkPayloadInvocationFromSnapshot(snapshot, skill, doc, ctx, resident) {
-  const uninspectable = snapshot.uninspectable ?? (snapshot.skillMdText === void 0 ? "SKILL.md could not be read" : void 0);
+  const unread = snapshot.uninspectable ?? (snapshot.skillMdText === void 0 ? "SKILL.md could not be read" : void 0);
+  const uninspectable = onlyLane(ctx, skill.id) ? void 0 : unread;
   const frontmatter = snapshot.skillMdText !== void 0 ? readSkillFrontmatter(snapshot.skillMdText) : {};
   const outcome = checkMaterializeGate(
     { ...skill, frontmatter },
@@ -31754,9 +31765,10 @@ async function reconnoitre(service, session, queries) {
   }
   return { results, notes: [...notes] };
 }
-async function peekHumanLed(service, session, skillIds) {
+var PEEK_BUDGET_MS = 2e4;
+async function peekHumanLed(service, session, skillIds, budgetMs = PEEK_BUDGET_MS) {
   const found = /* @__PURE__ */ new Set();
-  for (const id of new Set(skillIds)) {
+  const peek = async (id) => {
     try {
       await summon(service, session, {
         query: id,
@@ -31764,6 +31776,7 @@ async function peekHumanLed(service, session, skillIds) {
         decision: "classic",
         live: false,
         onlySkillId: id,
+        noLog: true,
         inspectPayloadInvocation: () => true,
         canMaterializeSkill: (candidate) => {
           if (candidate.fromPayload !== true) return { allow: true };
@@ -31773,8 +31786,17 @@ async function peekHumanLed(service, session, skillIds) {
       });
     } catch {
     }
+  };
+  let timer;
+  const expired = new Promise((done) => {
+    timer = setTimeout(done, budgetMs);
+  });
+  try {
+    await Promise.race([Promise.all([...new Set(skillIds)].map(peek)), expired]);
+  } finally {
+    clearTimeout(timer);
   }
-  return found;
+  return new Set(found);
 }
 function markHumanLed(plan, ids) {
   const marked = /* @__PURE__ */ new Set();
@@ -35957,7 +35979,7 @@ function createSkillSummonMcpServer({
               if (candidate.resident !== true && (isPrimary || tx.refused === null)) {
                 tx.refused = { skillId, reason, code: "human-led", candidateId: candidate.candidateId ?? skillId, suite: (candidate.skill?.suiteComponents?.length ?? 0) > 0, humanLed: true };
               }
-              return { allow: false, reason, ...isPrimary && candidate.fromPayload === true ? { terminal: true } : {} };
+              return { allow: false, reason };
             }
             if (!skillId) return { allow: true };
             const card = resolveGateCard({
@@ -36038,7 +36060,8 @@ function createSkillSummonMcpServer({
               return gate;
             },
             canUseOfflineCopy: () => tx.state === null || trustedBaseRequestPath === "person-requested" || resolveSummonRequestPath === void 0 && effectiveElicit !== void 0,
-            inspectPayloadInvocation: (skillId) => (tx.state !== null || hellUnasked) && pathFor(skillId) === "automatic",
+            inspectPayloadInvocation: (skillId) => tx.state !== null && pathFor(skillId) === "automatic",
+            inspectPayloadLane: (skillId) => tx.state === null && hellUnasked && pathFor(skillId) === "automatic",
             canMaterializeSkill: (candidate) => check2(candidate, candidate.fromPayload === true && (candidate.doc?.id ?? candidate.skill?.id) === tx.primaryId),
             onAfterMaterialize: async (installed) => {
               if (!tx.state || tx.unreadable || installed.summoned.length === 0) return;

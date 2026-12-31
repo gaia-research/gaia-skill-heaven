@@ -728,7 +728,7 @@ export function createSkillSummonMcpServer({
               if (candidate.resident !== true && (isPrimary || tx.refused === null)) {
                 tx.refused = { skillId, reason, code: "human-led", candidateId: candidate.candidateId ?? skillId, suite: (candidate.skill?.suiteComponents?.length ?? 0) > 0, humanLed: true };
               }
-              return { allow: false, reason, ...(isPrimary && candidate.fromPayload === true ? { terminal: true } : {}) };
+              return { allow: false, reason };
             }
             if (!skillId) return { allow: true };
             const card = resolveGateCard({
@@ -817,7 +817,8 @@ export function createSkillSummonMcpServer({
             canUseOfflineCopy: () =>
               tx.state === null || trustedBaseRequestPath === "person-requested" ||
               (resolveSummonRequestPath === undefined && effectiveElicit !== undefined),
-            inspectPayloadInvocation: (skillId) => (tx.state !== null || hellUnasked) && pathFor(skillId) === "automatic",
+            inspectPayloadInvocation: (skillId) => tx.state !== null && pathFor(skillId) === "automatic",
+            inspectPayloadLane: (skillId) => tx.state === null && hellUnasked && pathFor(skillId) === "automatic",
             canMaterializeSkill: (candidate) =>
               check(candidate, candidate.fromPayload === true && (candidate.doc?.id ?? candidate.skill?.id) === tx.primaryId),
             onAfterMaterialize: async (installed) => {

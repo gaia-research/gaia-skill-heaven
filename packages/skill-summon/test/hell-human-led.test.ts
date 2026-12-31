@@ -40,6 +40,7 @@ afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
   vi.unstubAllEnvs();
   resetCommittedIndexCache();
+  catalog = serves(false);
 });
 
 async function tempDir(): Promise<string> {
@@ -49,11 +50,13 @@ async function tempDir(): Promise<string> {
 }
 
 /** A Tree index that carries no `invocation` for the skill: the flag is only in its own file. */
-function index() {
+function index(suite = false) {
   const built = buildSkillIndex({
     projection: {
       buckets: {
-        writing: [{ id: ID, name: "release-notes", contributor: "acme", description: "Drafts release notes from merged work.", links: { github: LINK } }],
+        writing: [{ id: ID, name: "release-notes", contributor: "acme", description: "Drafts release notes from merged work.", links: { github: LINK } }].concat(
+          suite ? [{ id: "acme/launch-pack", name: "launch-pack", contributor: "acme", description: "Everything for a launch.", links: { github: `https://github.com/acme/release-notes/tree/${COMMIT}/rootdir` }, suiteComponents: [ID] } as never] : [],
+        ),
       },
     },
     source: DEFAULT_SKILL_SOURCE,
@@ -68,15 +71,17 @@ function index() {
   return built;
 }
 
-const catalog: typeof fetch = async (url) =>
-  String(url).endsWith("/skill-index.json") ? new Response(JSON.stringify(index())) : new Response("", { status: 404 });
+const serves = (suite: boolean): typeof fetch => async (url) =>
+  String(url).endsWith("/skill-index.json") ? new Response(JSON.stringify(index(suite))) : new Response("", { status: 404 });
+let catalog = serves(false);
 
-async function repository(frontmatter: string): Promise<void> {
+async function repository(frontmatter: string): Promise<string> {
   const repoPath = await tempDir();
   await writeFile(path.join(repoPath, "SKILL.md"), `---\nname: release-notes\ndescription: Drafts release notes.\n${frontmatter}---\n# Release notes\n`);
   const actual = await vi.importActual<typeof import("../src/summon/clone.js")>("../src/summon/clone.js");
   clone.resolveRemoteCommit.mockImplementation(actual.resolveRemoteCommit);
   clone.ensureCachedRepo.mockResolvedValue({ path: repoPath, cloneSeconds: 0, warm: false, commit: COMMIT });
+  return repoPath;
 }
 
 async function connect(elicit?: ElicitationClient) {
@@ -91,7 +96,7 @@ async function connect(elicit?: ElicitationClient) {
   await client.connect(clientTransport);
   cleanups.push(() => client.close(), () => server.close());
   const call = async (name: string, args: Record<string, unknown>) => (await client.callTool({ name, arguments: args })) as Result;
-  return { call, root: active.root };
+  return { call, root: active.root, skillsRoot: active.skillsRoot };
 }
 
 const summonedIds = (result: Result) => ((result.structuredContent?.summoned ?? []) as { id: string }[]).map((skill) => skill.id);
@@ -133,13 +138,23 @@ describe("Skill Hell and a skill whose own file is human-led (#432)", () => {
     }
   });
 
-  it("delivers nothing and records nothing in the session when it refuses", async () => {
+  it("changes nothing else: a suite whose own root cannot be read still delivers its parts", async () => {
+    await repository("");
+    catalog = serves(true);
+    const { call } = await connect();
+    // The root's link names a folder the repository does not have, as a stale link would.
+    const result = await call("summon", { query: "acme/launch-pack", surface: "hell" });
+    expect(summonedIds(result)).toContain(ID);
+  });
+
+  it("delivers nothing into the session when it refuses", async () => {
     await repository("disable-model-invocation: true\n");
-    const { call, root } = await connect();
+    const { call, skillsRoot } = await connect();
     await call("summon", { query: ID, surface: "hell" });
     const { readdir } = await import("node:fs/promises");
-    expect(await readdir(path.join(root, "skills")).catch(() => [])).toEqual([]);
+    expect(await readdir(skillsRoot)).toEqual([]);
   });
+
 });
 
 describe("a Skill Ultra plan marks a skill whose own file is human-led (#432)", () => {
@@ -183,11 +198,19 @@ describe("a Skill Ultra plan marks a skill whose own file is human-led (#432)", 
     expect((await loadUltra(root)).state.plan?.phases[0]?.skills).toEqual([expect.objectContaining({ id: ID, humanLed: false })]);
   });
 
-  it("plans without a mark when the files cannot be read now, and the summon gate still refuses", async () => {
-    await repository("disable-model-invocation: true\n");
+  it("plans without a mark when the files cannot be read now, and the summon gate then refuses with a true reason", async () => {
+    const repoPath = await repository("disable-model-invocation: true\n");
     const { call, root } = await connect(async () => ({ action: "accept", content: { answer: "Approve" } }));
     clone.ensureCachedRepo.mockReset().mockRejectedValue(new Error("no network"));
     expect((await call("campaign", plan([ID]))).isError).not.toBe(true);
     expect((await loadUltra(root)).state.plan?.phases[0]?.skills[0]?.humanLed).toBe(false);
+    expect((await call("campaign", { op: "approve" })).isError).not.toBe(true);
+    // The files are back: the plan named the skill but never marked it.
+    clone.ensureCachedRepo.mockResolvedValue({ path: repoPath, cloneSeconds: 0, warm: false, commit: COMMIT });
+    const refused = await call("summon", { query: ID, surface: "hell" });
+    expect(refused.isError).toBe(true);
+    const { error } = errorFields(refused);
+    expect(error).toMatchObject({ code: "human-led", skillId: ID });
+    expect((error as { message: string }).message).toContain("names it but did not mark it person-only");
   });
 });

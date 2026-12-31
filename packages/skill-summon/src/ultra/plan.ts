@@ -100,6 +100,9 @@ export async function reconnoitre(
   return { results, notes: [...notes] };
 }
 
+/** How long a plan waits for the files of the skills it names. A skill not read in time is planned unmarked. */
+const PEEK_BUDGET_MS = 20_000;
+
 /**
  * Which of these skills carry, in their own SKILL.md, the flag that says only a person may start
  * them (#432). The index does not always say so, and a preview reads no files, so the plan could
@@ -107,15 +110,16 @@ export async function reconnoitre(
  *
  * Each skill goes through the same fetch and the same payload check as a real summon, with a gate
  * that refuses every file it is shown: nothing is installed, and nothing is recorded as delivered.
- * A skill whose files cannot be read now is left out. The summon gate checks it again before delivery.
+ * A skill whose files cannot be read in time is left out. The summon gate checks it again before delivery.
  */
 export async function peekHumanLed(
   service: GaiaService,
   session: SummonSession,
   skillIds: readonly string[],
+  budgetMs = PEEK_BUDGET_MS,
 ): Promise<Set<string>> {
   const found = new Set<string>();
-  for (const id of new Set(skillIds)) {
+  const peek = async (id: string): Promise<void> => {
     try {
       await summon(service, session, {
         query: id,
@@ -123,6 +127,7 @@ export async function peekHumanLed(
         decision: "classic",
         live: false,
         onlySkillId: id,
+        noLog: true,
         inspectPayloadInvocation: () => true,
         canMaterializeSkill: (candidate) => {
           // The check before the files are fetched has nothing to read yet: let it through to the fetch.
@@ -137,8 +142,16 @@ export async function peekHumanLed(
     } catch {
       // Not readable now: the gate at summon time decides, and fails closed.
     }
+  };
+  // Together, and for a limited time: each fetch can wait on a slow host, and the plan must not.
+  let timer: NodeJS.Timeout | undefined;
+  const expired = new Promise<void>((done) => { timer = setTimeout(done, budgetMs); });
+  try {
+    await Promise.race([Promise.all([...new Set(skillIds)].map(peek)), expired]);
+  } finally {
+    clearTimeout(timer);
   }
-  return found;
+  return new Set(found);
 }
 
 /** The plan with every skill in `ids` marked person-only, and a note saying why. */
