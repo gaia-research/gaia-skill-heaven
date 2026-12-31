@@ -6,6 +6,8 @@
 //   SKILL.md could not be read, is not delivered (D-047); one from a local folder
 //   comes in when the person asks for it (#391, SPEC 3.3), and so does the saved copy
 //   of one whose repository cannot be reached (#396);
+// - on the automatic path, a skill matching what the person excluded from the
+//   plan (N14(2)) is not delivered, before any other check (#444);
 // - everything else is allowed. A model-led skill the plan does not name is an
 //   unplanned summon: allowed and recorded, never refused.
 import { isAbsolute } from "node:path";
@@ -31,13 +33,15 @@ export type SummonGateCard = Readonly<{
   offlineCopy?: OfflineCopy;
   /** Set when the skill's own SKILL.md had to be read and could not be: a short, path-free reason. */
   payloadUninspectable?: string;
+  /** The skill's `links.github`, so an exclusion naming its repository matches (#444). */
+  github?: string;
 }>;
 
 export type UltraGateDecision =
   | Readonly<{ allowed: true; planned: boolean }>
   | Readonly<{
       allowed: false;
-      code: "human-led" | "external-source" | "local-folder" | "offline-copy" | "payload-uninspectable";
+      code: "excluded" | "human-led" | "external-source" | "local-folder" | "offline-copy" | "payload-uninspectable";
       reason: string;
       /** With `local-folder` and `offline-copy`: the skill is human-led as well, so the person's question says both. */
       humanLed?: true;
@@ -52,8 +56,21 @@ export function evaluateUltraGate(input: {
   foldersAllowed?: readonly string[] | undefined;
   /** The person said yes to saved copies of repositories that cannot be reached, in this call. */
   offlineAllowed?: boolean | undefined;
+  /** What the person ruled out in the approved plan (#444). */
+  excluded?: readonly string[] | undefined;
 }): UltraGateDecision {
   const { card, requestPath } = input;
+  // First of all: no form is offered for something the person already ruled out (#444).
+  if (requestPath === "automatic") {
+    const ruledOut = matchExclusion(input.excluded ?? [], { id: card.skillId, github: card.github });
+    if (ruledOut !== undefined) {
+      return {
+        allowed: false,
+        code: "excluded",
+        reason: `${card.skillId} matches what the person excluded from this campaign ("${ruledOut}"), so it is not summoned. Do not offer it again; the person can ask for it by name, or ask to widen and choose Change to redraft the plan without the exclusion.`,
+      };
+    }
+  }
   // First, and for a skill the person said yes to as well: what the plan or the person cleared by its
   // id was the Tree's skill, and not a folder's, until the question named that folder (#391).
   if (card.localFolder !== undefined && !input.foldersAllowed?.includes(card.localFolder)) {
@@ -91,6 +108,45 @@ export function evaluateUltraGate(input: {
     }
   }
   return { allowed: true, planned: input.plannedSkills.includes(card.skillId) };
+}
+
+/** `owner/repo` from a GitHub URL (blob, tree, `.git` or bare), lowercased; undefined otherwise. */
+function githubRepository(url: string | undefined): string | undefined {
+  if (!url) return undefined;
+  try {
+    const parsed = new URL(url);
+    if (parsed.hostname.toLowerCase() !== "github.com") return undefined;
+    const [owner, repo] = parsed.pathname.split("/").filter(Boolean);
+    if (!owner || !repo) return undefined;
+    return `${owner}/${repo.replace(/\.git$/i, "")}`.toLowerCase();
+  } catch {
+    return undefined;
+  }
+}
+
+/** An exclusion entry as written: case, a GitHub prefix, `.git`, a trailing `/` or `/*` do not matter. */
+function normalizeExclusion(entry: string): string {
+  let e = entry.trim().toLowerCase();
+  e = e.replace(/^https?:\/\/(www\.)?github\.com\//, "");
+  e = e.replace(/\/\*$/, "").replace(/\/+$/, "").replace(/\.git$/, "");
+  return e;
+}
+
+/**
+ * The first exclusion entry a skill matches, as the person wrote it, or undefined (#444).
+ * An entry matches the skill's id (`owner/name`), its owner, its repository (`owner/repo`
+ * from `links.github`) or that repository's name, so "gstack" rules out every skill
+ * delivered from garrytan/gstack. Prose that names none of these matches nothing.
+ */
+export function matchExclusion(excluded: readonly string[], skill: Readonly<{ id: string; github?: string | undefined }>): string | undefined {
+  const id = skill.id.trim().toLowerCase();
+  const owner = id.includes("/") ? id.split("/")[0]! : undefined;
+  const repository = githubRepository(skill.github);
+  const names = new Set([id, owner, repository, repository?.split("/")[0], repository?.split("/")[1]].filter((n): n is string => Boolean(n)));
+  return excluded.find((entry) => {
+    const e = normalizeExclusion(entry);
+    return e.length > 0 && names.has(e);
+  });
 }
 
 type GateArborReport = Readonly<{
@@ -219,8 +275,8 @@ export function isExternalUnreviewedSource(
 
 export function resolveGateCard(params: {
   skillId: string;
-  doc?: Pick<IndexedSkill, "invocation"> | null;
-  skill?: Pick<NamedSkill, "invocation" | "frontmatter"> | null;
+  doc?: (Pick<IndexedSkill, "invocation"> & { links?: { github?: string | undefined } }) | null;
+  skill?: (Pick<NamedSkill, "invocation" | "frontmatter"> & { links?: Record<string, unknown> }) | null;
   arbor?: GateArborReport | null;
   source: string;
   canonicalTree?: boolean | undefined;
@@ -229,6 +285,7 @@ export function resolveGateCard(params: {
   savedCopy?: string | undefined;
   offlineCopy?: OfflineCopy | undefined;
 }): SummonGateCard {
+  const github = params.doc?.links?.github ?? params.skill?.links?.github;
   const externalUnreviewedSource = params.savedCopy !== undefined || isExternalUnreviewedSource(
     params.source,
     params.canonicalTree,
@@ -248,5 +305,6 @@ export function resolveGateCard(params: {
     ...(params.payloadUninspectable !== undefined
       ? { payloadUninspectable: params.payloadUninspectable }
       : {}),
+    ...(typeof github === "string" && github ? { github } : {}),
   });
 }

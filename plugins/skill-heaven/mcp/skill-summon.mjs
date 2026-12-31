@@ -13823,6 +13823,9 @@ function renderUltraPlan(plan) {
   if (nonEmpty(plan.alternatives)) lines2.push("", "## Alternatives", plan.alternatives.trim());
   lines2.push("", "## Runs on its own", bullets(plan.automatic, "the work above, within the goal"));
   lines2.push("", "## Needs you", bullets(plan.humanOnly, "nothing beyond this approval"));
+  if (plan.excluded?.length) {
+    lines2.push("", "## Left out", "You ruled these out. I do not summon them on my own; you can still ask for one by name.", bullets(plan.excluded.map((x) => `\`${x}\``), ""));
+  }
   lines2.push("", "## Checks that close work", bullets(plan.acceptanceCommands.map((c) => `\`${c}\``), "none named; each unit closes on the agent's report"));
   lines2.push(
     "",
@@ -13840,6 +13843,7 @@ function ultraPlanJson(plan) {
     phases: plan.phases.map((p) => ({ name: p.name, ...p.rung ? { rung: p.rung, direction: rungDirection(p.rung) } : {}, skills: p.skills.map((k) => ({ id: k.id, when: k.when, humanLed: k.humanLed })), units: p.units })),
     automatic: plan.automatic,
     humanOnly: plan.humanOnly,
+    excluded: plan.excluded ?? [],
     acceptanceCommands: plan.acceptanceCommands,
     recoverLimit: plan.recoverLimit,
     reopenLimit: plan.reopenLimit,
@@ -28274,6 +28278,16 @@ function renderSummonCard(skill, ranking) {
 // packages/skill-summon/src/ultra/gate.ts
 function evaluateUltraGate(input) {
   const { card, requestPath } = input;
+  if (requestPath === "automatic") {
+    const ruledOut = matchExclusion(input.excluded ?? [], { id: card.skillId, github: card.github });
+    if (ruledOut !== void 0) {
+      return {
+        allowed: false,
+        code: "excluded",
+        reason: `${card.skillId} matches what the person excluded from this campaign ("${ruledOut}"), so it is not summoned. Do not offer it again; the person can ask for it by name, or ask to widen and choose Change to redraft the plan without the exclusion.`
+      };
+    }
+  }
   if (card.localFolder !== void 0 && !input.foldersAllowed?.includes(card.localFolder)) {
     const humanLed = card.lane === "human-led";
     return {
@@ -28308,6 +28322,34 @@ function evaluateUltraGate(input) {
     }
   }
   return { allowed: true, planned: input.plannedSkills.includes(card.skillId) };
+}
+function githubRepository(url) {
+  if (!url) return void 0;
+  try {
+    const parsed = new URL(url);
+    if (parsed.hostname.toLowerCase() !== "github.com") return void 0;
+    const [owner, repo] = parsed.pathname.split("/").filter(Boolean);
+    if (!owner || !repo) return void 0;
+    return `${owner}/${repo.replace(/\.git$/i, "")}`.toLowerCase();
+  } catch {
+    return void 0;
+  }
+}
+function normalizeExclusion(entry) {
+  let e = entry.trim().toLowerCase();
+  e = e.replace(/^https?:\/\/(www\.)?github\.com\//, "");
+  e = e.replace(/\/\*$/, "").replace(/\/+$/, "").replace(/\.git$/, "");
+  return e;
+}
+function matchExclusion(excluded, skill) {
+  const id = skill.id.trim().toLowerCase();
+  const owner = id.includes("/") ? id.split("/")[0] : void 0;
+  const repository = githubRepository(skill.github);
+  const names = new Set([id, owner, repository, repository?.split("/")[0], repository?.split("/")[1]].filter((n) => Boolean(n)));
+  return excluded.find((entry) => {
+    const e = normalizeExclusion(entry);
+    return e.length > 0 && names.has(e);
+  });
 }
 function isYamlTrue(value) {
   if (value === true) return true;
@@ -28368,6 +28410,7 @@ function isExternalUnreviewedSource(source, canonicalTree) {
   return true;
 }
 function resolveGateCard(params) {
+  const github = params.doc?.links?.github ?? params.skill?.links?.github;
   const externalUnreviewedSource = params.savedCopy !== void 0 || isExternalUnreviewedSource(
     params.source,
     params.canonicalTree
@@ -28382,7 +28425,8 @@ function resolveGateCard(params) {
     ...externalUnreviewedSource ? { externalUnreviewedSource: true } : {},
     ...params.savedCopy !== void 0 ? { localFolder: params.savedCopy } : externalUnreviewedSource && isAbsolute4(params.source) ? { localFolder: params.source } : {},
     ...params.offlineCopy !== void 0 ? { offlineCopy: params.offlineCopy } : {},
-    ...params.payloadUninspectable !== void 0 ? { payloadUninspectable: params.payloadUninspectable } : {}
+    ...params.payloadUninspectable !== void 0 ? { payloadUninspectable: params.payloadUninspectable } : {},
+    ...typeof github === "string" && github ? { github } : {}
   });
 }
 
@@ -31701,6 +31745,7 @@ var short2 = (text, n = 140) => {
 async function reconnoitre(service, session, queries) {
   const notes = /* @__PURE__ */ new Set();
   const results = [];
+  const repositories = /* @__PURE__ */ new Map();
   for (const { phase, query } of queries) {
     let captured = null;
     const capturing = new Proxy(service, {
@@ -31750,9 +31795,13 @@ async function reconnoitre(service, session, queries) {
       ...a.admitted ? {} : { notAdmitted: true }
     }));
     const cards = [...admitted, ...alternatives].slice(0, RECON_CARDS);
+    for (const card of cards) {
+      const github = docs.get(card.id)?.links?.github;
+      if (typeof github === "string" && github) repositories.set(card.id, github);
+    }
     results.push({ phase, query, cards });
   }
-  return { results, notes: [...notes] };
+  return { results, notes: [...notes], repositories };
 }
 var LISTED_PHASES = 10;
 function parsePlanInput(args) {
@@ -31811,13 +31860,14 @@ ${problems.map((p) => `- ${p}`).join("\n")}` };
     phases,
     automatic: strs(args.automatic),
     humanOnly: strs(args.humanOnly),
+    excluded: [...new Set(strs(args.excluded))],
     acceptanceCommands: strs(args.acceptanceCommands),
     recoverLimit,
     reopenLimit,
     sessionRetention
   };
 }
-function buildPlan(input, recon, notes, known) {
+function buildPlan(input, recon, notes, known, repositories = /* @__PURE__ */ new Map()) {
   const seen2 = new Map(known);
   for (const r of recon) for (const c of r.cards) seen2.set(c.id, c);
   const phases = [];
@@ -31834,6 +31884,10 @@ function buildPlan(input, recon, notes, known) {
         if (!seen2.has(id)) {
           return { ok: false, error: `${id || "A skill"} in phase ${i + 1} did not come back from reconnaissance. Add a query that finds it, or pick from what came back.` };
         }
+        const ruledOut = matchExclusion(input.excluded, { id, github: repositories.get(id) });
+        if (ruledOut !== void 0) {
+          return { ok: false, error: `${id} in phase ${i + 1} is something the person ruled out ("${ruledOut}" in excluded). Pick another skill, or ask the person and take it out of excluded.` };
+        }
         add(id, typeof s === "string" ? "" : str(s.when), typeof s === "string" ? "" : str(s.why));
       }
     }
@@ -31848,6 +31902,7 @@ function buildPlan(input, recon, notes, known) {
       phases,
       automatic: input.automatic,
       humanOnly: input.humanOnly,
+      ...input.excluded.length ? { excluded: input.excluded } : {},
       acceptanceCommands: input.acceptanceCommands,
       recoverLimit: input.recoverLimit,
       reopenLimit: input.reopenLimit,
@@ -31885,6 +31940,7 @@ var rawSchema = external_exports.object({
   ).optional(),
   automatic: lines.optional(),
   humanOnly: lines.optional(),
+  excluded: lines.optional().describe("plan: what the person ruled out, as owner/name, owner or repository; never summoned unasked"),
   acceptanceCommands: lines.optional(),
   recoverLimit: external_exports.number().int().optional(),
   reopenLimit: external_exports.number().int().optional(),
@@ -32073,7 +32129,7 @@ async function executeCampaignTool(context, rawArgs) {
           for (const k of p.skills) known.set(k.id, { id: k.id, name: k.id, lane: k.humanLed ? "human-led" : "model-led", about: k.why });
         }
         const queries = input.phases.flatMap((p, i) => p.queries.map((query) => ({ phase: i + 1, query })));
-        const { results, notes } = await reconnoitre(context.service, session, queries);
+        const { results, notes, repositories } = await reconnoitre(context.service, session, queries);
         const unpicked = input.phases.map((p, i) => p.skills === null ? i + 1 : 0).filter(Boolean);
         if (unpicked.length) {
           return respond(op, now.state, `Reconnaissance found (ranked; nothing recorded yet):
@@ -32081,7 +32137,7 @@ ${reconLines(results)}
 
 Pick each phase's skills from these with your own judgement and the person's preferences, then call plan again with skills for every phase ([] picks none). Recommend one pick and name the close alternatives in plain words.`, { recon: results, unpicked });
         }
-        const built = buildPlan(input, results, notes, known);
+        const built = buildPlan(input, results, notes, known, repositories);
         if (!built.ok) return respond(op, now.state, `Reconnaissance found:
 ${reconLines(results)}`, { recon: results }, built.error);
         const event = { type: "plan", plan: built.plan, planSha256: planSha256(built.plan) };
@@ -35930,7 +35986,8 @@ function createSkillSummonMcpServer({
               // A host that vouches that the person asked is not asked again; its note names the folder.
               foldersAllowed: trustedBaseRequestPath !== "person-requested" ? confirmed2?.folders : card.localFolder === void 0 ? [] : [card.localFolder],
               offlineAllowed: trustedBaseRequestPath === "person-requested" || confirmed2?.offline === true,
-              plannedSkills: (tx.state.plan?.phases ?? []).flatMap((p) => p.skills.map((k) => k.id))
+              plannedSkills: (tx.state.plan?.phases ?? []).flatMap((p) => p.skills.map((k) => k.id)),
+              excluded: tx.state.plan?.excluded
             });
             if (decision2.allowed) return { allow: true };
             if (decision2.code === "human-led" && tx.unreadable) {

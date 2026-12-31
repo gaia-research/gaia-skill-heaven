@@ -57,6 +57,7 @@ const rawSchema = z
       .optional(),
     automatic: lines.optional(),
     humanOnly: lines.optional(),
+    excluded: lines.optional().describe("plan: what the person ruled out, as owner/name, owner or repository; never summoned unasked"),
     acceptanceCommands: lines.optional(),
     recoverLimit: z.number().int().optional(),
     reopenLimit: z.number().int().optional(),
@@ -298,14 +299,14 @@ export async function executeCampaignTool(context: CampaignToolContext, rawArgs:
           for (const k of p.skills) known.set(k.id, { id: k.id, name: k.id, lane: k.humanLed ? "human-led" : "model-led", about: k.why });
         }
         const queries = input.phases.flatMap((p, i) => p.queries.map((query) => ({ phase: i + 1, query })));
-        const { results, notes } = await reconnoitre(context.service, session, queries);
+        const { results, notes, repositories } = await reconnoitre(context.service, session, queries);
         // The agent picks, not the ranking (INV-U3, D-088): until every phase names its skills
         // ([] for none), nothing is recorded and the agent gets the ranked cards to choose from.
         const unpicked = input.phases.map((p, i) => (p.skills === null ? i + 1 : 0)).filter(Boolean);
         if (unpicked.length) {
           return respond(op, now.state, `Reconnaissance found (ranked; nothing recorded yet):\n${reconLines(results)}\n\nPick each phase's skills from these with your own judgement and the person's preferences, then call plan again with skills for every phase ([] picks none). Recommend one pick and name the close alternatives in plain words.`, { recon: results, unpicked });
         }
-        const built = buildPlan(input, results, notes, known);
+        const built = buildPlan(input, results, notes, known, repositories);
         if (!built.ok) return respond(op, now.state, `Reconnaissance found:\n${reconLines(results)}`, { recon: results }, built.error);
         const event: UltraEvent = { type: "plan", plan: built.plan, planSha256: planSha256(built.plan) };
         const appended = await appendUltraUnlocked(root, event);
