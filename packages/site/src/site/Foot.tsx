@@ -57,6 +57,7 @@ export function Foot({ world = 'heaven' }: { world?: SurfaceId }) {
           <ul>
             <li><Link to={PAGES.gaia.to}>{PAGES.gaia.label}</Link></li>
             {[...HOUSES].filter((h) => h.href).reverse().map((h) => <li key={h.id}><Out className="" href={h.href!}>{h.name}</Out></li>)}
+            <li><a href="./guides/">Developer guides</a></li>
             <li><Out className="" href={SITE.repoUrl}>GitHub</Out></li>
             <li><Out className="" href={SITE.issuesUrl}>Report a problem</Out></li>
           </ul>
