@@ -53,6 +53,12 @@ export type UltraPlan = Readonly<{
   phases: readonly UltraPhase[];
   automatic: readonly string[];
   humanOnly: readonly string[];
+  /**
+   * What the person ruled out (N14(2)), each as `owner/name`, an owner or a repository.
+   * Never summoned on the agent's own initiative while the campaign runs (#444).
+   * Absent in logs recorded before #444.
+   */
+  excluded?: readonly string[];
   acceptanceCommands: readonly string[];
   recoverLimit: number;
   reopenLimit: number;
@@ -575,6 +581,9 @@ export function renderUltraPlan(plan: UltraPlan): string {
   if (nonEmpty(plan.alternatives)) lines.push("", "## Alternatives", plan.alternatives.trim());
   lines.push("", "## Runs on its own", bullets(plan.automatic, "the work above, within the goal"));
   lines.push("", "## Needs you", bullets(plan.humanOnly, "nothing beyond this approval"));
+  if (plan.excluded?.length) {
+    lines.push("", "## Left out", "You ruled these out. None of them is summoned while this campaign runs.", bullets(plan.excluded.map((x) => `\`${x}\``), ""));
+  }
   lines.push("", "## Checks that close work", bullets(plan.acceptanceCommands.map((c) => `\`${c}\``), "none named; each unit closes on the agent's report"));
   lines.push(
     "",
@@ -593,6 +602,7 @@ export function ultraPlanJson(plan: UltraPlan) {
     phases: plan.phases.map((p) => ({ name: p.name, ...(p.rung ? { rung: p.rung, direction: rungDirection(p.rung) } : {}), skills: p.skills.map((k) => ({ id: k.id, when: k.when, humanLed: k.humanLed })), units: p.units })),
     automatic: plan.automatic,
     humanOnly: plan.humanOnly,
+    excluded: plan.excluded ?? [],
     acceptanceCommands: plan.acceptanceCommands,
     recoverLimit: plan.recoverLimit,
     reopenLimit: plan.reopenLimit,

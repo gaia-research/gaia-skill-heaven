@@ -94,6 +94,7 @@ export {
 export {
   classifyCardLane,
   evaluateUltraGate,
+  matchExclusion,
   isExternalUnreviewedSource,
   resolveGateCard,
   type GateCardLane,

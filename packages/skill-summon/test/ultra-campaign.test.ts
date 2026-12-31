@@ -134,7 +134,7 @@ describe("Skill Ultra campaign tool", () => {
     expect(live.description).toBe(CAMPAIGN_TOOL_DESCRIPTION);
     expect(JSON.stringify(live.inputSchema)).toBe(JSON.stringify(getCampaignToolInputJsonSchema()));
     expect(dose.standingTokens).toBe(tokenize(liveJson, "chars4"));
-    expect(dose.standingTokens).toBe(1023);
+    expect(dose.standingTokens).toBe(1067);
     expect(dose.standingTokens).toBeLessThanOrEqual(1526);
   });
 
@@ -155,7 +155,7 @@ describe("Skill Ultra campaign tool", () => {
     expect((await readdir(dir)).sort()).toEqual(["plan.json", "plan.md", "status.json", "trace.jsonl"]);
     expect(await readFile(path.join(dir, "plan.md"), "utf8")).toContain("# Skill Ultra plan");
     const planJson = JSON.parse(await readFile(path.join(dir, "plan.json"), "utf8"));
-    expect(Object.keys(planJson).sort()).toEqual(["acceptanceCommands", "automatic", "goal", "humanOnly", "phases", "recoverLimit", "reopenLimit", "sessionRetention"]);
+    expect(Object.keys(planJson).sort()).toEqual(["acceptanceCommands", "automatic", "excluded", "goal", "humanOnly", "phases", "recoverLimit", "reopenLimit", "sessionRetention"]);
     expect(planJson.phases[0]).toMatchObject({ rung: "high", direction: "explore" });
     expect(body).toContain("Rung: high · explore.");
     await expect(access(path.join(session.root, "skills", "example"))).rejects.toThrow();
@@ -405,6 +405,90 @@ describe("Skill Ultra campaign tool", () => {
     expect((await loadUltra(session.root)).state.summoned).toEqual([]);
   });
 
+  it("what the person excluded is shown in the plan and never summoned unasked (#444)", async () => {
+    const { call } = await connect({ elicit: approveWith("Approve") });
+    const plan = await call({ ...PLAN_ARGS, excluded: ["example/human-tester"], phases: [{ ...PLAN_ARGS.phases[0], queries: ["example/model-tester"], skills: ["example/model-tester"] }] });
+    expect(text(plan)).toContain("## Left out");
+    expect(text(plan)).toContain("- `example/human-tester`");
+    const planJson = JSON.parse(await readFile(path.join(session.root, "campaign", "plan.json"), "utf8"));
+    expect(planJson.excluded).toEqual(["example/human-tester"]);
+    await call({ op: "approve" });
+    // Refused as excluded before the human-led check, so the person is not asked to pick it.
+    const r = await call({ query: "example/human-tester", surface: "any" }, "summon");
+    expect(r.isError).toBe(true);
+    const sc = errorFields(r);
+    expect(sc.error).toMatchObject({ code: "excluded", skillId: "example/human-tester" });
+    expect(String((sc.error as Record<string, unknown>).message)).toMatch(/excluded from this campaign \("example\/human-tester"\)/);
+    expect((await loadUltra(session.root)).state.summoned).toEqual([]);
+    // A skill the person did not rule out meets the other checks only (this test source is not the canonical Tree).
+    const other = await call({ query: "example/model-tester", surface: "hell" }, "summon");
+    expect(errorFields(other).error).toMatchObject({ code: "external-source", skillId: "example/model-tester" });
+  });
+
+  it("an exclusion naming a repository refuses a model-led skill from it, and no form is offered for it (#444)", async () => {
+    const forms: string[] = [];
+    const { call } = await connect({
+      elicit: async (request) => {
+        forms.push(request.message);
+        return { action: "accept", content: { answer: request.message.startsWith("Start this plan") ? "Approve" : "Yes" } };
+      },
+    });
+    await call({ ...PLAN_ARGS, excluded: ["https://github.com/example/model-tester.git"], phases: [{ ...PLAN_ARGS.phases[0], queries: ["example/human-tester"], skills: ["example/human-tester"] }] });
+    await call({ op: "approve" });
+    for (const surface of ["hell", "any"]) {
+      const r = await call({ query: "example/model-tester", surface }, "summon");
+      expect(r.isError).toBe(true);
+      expect(errorFields(r).error).toMatchObject({ code: "excluded", skillId: "example/model-tester" });
+    }
+    expect(forms.filter((m) => !m.startsWith("Start this plan"))).toEqual([]);
+    expect((await loadUltra(session.root)).state.summoned).toEqual([]);
+  });
+
+  it("a redraft keeps what the person excluded, and the approval form names it (#444)", async () => {
+    const forms: string[] = [];
+    let answer = "Change";
+    const { call } = await connect({ elicit: async (request) => (forms.push(request.message), { action: "accept", content: { answer, words: "add a review phase" } }) });
+    const phase = { ...PLAN_ARGS.phases[0], queries: ["example/human-tester"], skills: ["example/human-tester"] };
+    await call({ ...PLAN_ARGS, excluded: ["example/model-tester"], phases: [phase] });
+    await call({ op: "approve" });
+    expect((await loadUltra(session.root)).state.changeRequest).toBe("add a review phase");
+    // The redraft leaves excluded out; the exclusion is kept anyway.
+    const redraft = await call({ ...PLAN_ARGS, phases: [phase, { ...phase, name: "Review" }] });
+    expect(text(redraft)).toContain("## Left out\nYou ruled these out. None of them is summoned while this campaign runs.\n- `example/model-tester`");
+    expect((await loadUltra(session.root)).state.plan?.excluded).toEqual(["example/model-tester"]);
+    answer = "Approve";
+    await call({ op: "approve" });
+    expect(forms.at(-1)).toContain("Left out, never summoned while it runs: example/model-tester.");
+    const r = await call({ query: "example/model-tester", surface: "hell" }, "summon");
+    expect(errorFields(r).error).toMatchObject({ code: "excluded", skillId: "example/model-tester" });
+  });
+
+  it("an excluded entry written as prose is refused at intake, naming it (#444)", async () => {
+    const { call } = await connect();
+    const r = await call({ ...PLAN_ARGS, excluded: ["gstack", "anything from gstack"] });
+    expect(text(r)).toMatch(/each excluded entry is an owner\/name, an owner, a skill name or a repository, with no spaces; not: "anything from gstack"/);
+    expect((await loadUltra(session.root)).state.state).toBe(UltraStates.none);
+  });
+
+  it("with an unreadable campaign record, a model-led skill is not summoned automatically either (#444)", async () => {
+    const { call } = await connect({ elicit: approveWith("Approve") });
+    await call({ ...PLAN_ARGS, excluded: ["example/model-tester"], phases: [{ ...PLAN_ARGS.phases[0], queries: ["example/human-tester"], skills: ["example/human-tester"] }] });
+    await call({ op: "approve" });
+    await writeFile(path.join(session.root, "campaign", "trace.jsonl"), "{broken\n");
+    const r = await call({ query: "example/model-tester", surface: "hell" }, "summon");
+    expect(r.isError).toBe(true);
+    expect(errorFields(r).error).toMatchObject({ code: "excluded", skillId: "example/model-tester" });
+    expect(String((errorFields(r).error as Record<string, unknown>).message)).toMatch(/cannot be read/);
+  });
+
+  it("a plan that picks a skill the person excluded is refused and records nothing (#444)", async () => {
+    const { call } = await connect();
+    const r = await call({ ...PLAN_ARGS, excluded: ["example"], phases: [{ ...PLAN_ARGS.phases[0], queries: ["example/model-tester"], skills: ["example/model-tester"] }] });
+    expect(text(r)).toMatch(/example\/model-tester in phase 1 is something the person ruled out \("example" in excluded\)/);
+    expect(text(r)).toContain("stop this campaign and plan a new one without it");
+    expect((await loadUltra(session.root)).state.state).toBe(UltraStates.none);
+  });
+
   it("a trace that cannot be read fails closed: human-led summons are refused, not let through", async () => {
     const { call } = await connect({ elicit: approveWith("Approve") });
     await call({ ...PLAN_ARGS, phases: [{ ...PLAN_ARGS.phases[0], queries: ["example/model-tester"], skills: ["example/model-tester"] }] });
@@ -487,7 +571,7 @@ describe("Skill Ultra resume", () => {
       const server = createSkillSummonMcpServer({ service: service(), elicit: async () => ({ action: "accept", content: { answer: "Approve" } }) });
       const { executeCampaignTool } = await import("../src/ultra/tool.js");
       const ctx = { service: service(), getSession: async () => first.session, elicit: async () => ({ action: "accept" as const, content: { answer: "Approve" } }) };
-      await executeCampaignTool(ctx, PLAN_ARGS);
+      await executeCampaignTool(ctx, { ...PLAN_ARGS, excluded: ["example/model-tester"] });
       await executeCampaignTool(ctx, { op: "approve" });
       await server.close();
       // The harness exits: the server's pid is dead, and resume finds the same root by harness session id.
@@ -499,6 +583,8 @@ describe("Skill Ultra resume", () => {
       expect(resumed.session.root).toBe(first.session.root);
       const r = await executeCampaignTool({ ...ctx, getSession: async () => resumed.session }, { op: "step" });
       expect((r.content[0] as { text: string }).text.split("\n")[0]).toMatch(/^Ultra · exploring · phase 1\/1 at high · unit 1\/2/);
+      // What the person excluded is part of the recorded plan, so it holds after the resume (#444).
+      expect((await loadUltra(resumed.session.root)).state.plan?.excluded).toEqual(["example/model-tester"]);
       await resumed.session.close();
     } finally {
       await rm(first.session.root, { recursive: true, force: true });

@@ -12,7 +12,7 @@ import type { ResolvedIndex } from "../data/skill-index-source.js";
 import type { GaiaService } from "../service.js";
 import type { SummonSession } from "../summon/session.js";
 import { summon, type SummonOutcome } from "../summon/summon.js";
-import { classifyCardLane } from "./gate.js";
+import { classifyCardLane, matchExclusion } from "./gate.js";
 
 /** `notAdmitted` marks a ranked alternative summon would not deliver unasked; the agent may still pick it. */
 export type ReconCard = Readonly<{ id: string; name: string; lane: "human-led" | "model-led" | "unclassified"; about: string; notAdmitted?: boolean }>;
@@ -39,9 +39,11 @@ export async function reconnoitre(
   service: GaiaService,
   session: SummonSession,
   queries: readonly { phase: number; query: string }[],
-): Promise<{ results: ReconResult[]; notes: string[] }> {
+): Promise<{ results: ReconResult[]; notes: string[]; repositories: Map<string, string> }> {
   const notes = new Set<string>();
   const results: ReconResult[] = [];
+  /** Each card's `links.github`, so a pick can be checked against the person's exclusions (#444). */
+  const repositories = new Map<string, string>();
   for (const { phase, query } of queries) {
     let captured: ResolvedIndex | null = null;
     const capturing = new Proxy(service, {
@@ -95,9 +97,13 @@ export async function reconnoitre(
         ...(a.admitted ? {} : { notAdmitted: true }),
       }));
     const cards = [...admitted, ...alternatives].slice(0, RECON_CARDS);
+    for (const card of cards) {
+      const github = docs.get(card.id)?.links?.github;
+      if (typeof github === "string" && github) repositories.set(card.id, github);
+    }
     results.push({ phase, query, cards });
   }
-  return { results, notes: [...notes] };
+  return { results, notes: [...notes], repositories };
 }
 
 /** How many phase numbers one line of a plan refusal names. */
@@ -114,6 +120,7 @@ export function parsePlanInput(args: Raw):
       phases: { name: string; why: string; rung: UltraRung; queries: string[]; skills: (string | Raw)[] | null; units: string[] }[];
       automatic: string[];
       humanOnly: string[];
+      excluded: string[];
       acceptanceCommands: string[];
       recoverLimit: number;
       reopenLimit: number;
@@ -163,13 +170,18 @@ export function parsePlanInput(args: Raw):
   const recoverLimit = bound("recoverLimit");
   const reopenLimit = bound("reopenLimit");
   const sessionRetention = bound("sessionRetention", " of hours");
+  const prose = strs(args.excluded).filter((e) => /\s/.test(e));
+  if (prose.length) {
+    problems.push(`each excluded entry is an owner/name, an owner, a skill name or a repository, with no spaces; not: ${prose.map((e) => `"${short(e, 40)}"`).join(", ")}.`);
+  }
   if (strs(args.acceptanceCommands).length === 0) {
     problems.push("plan needs acceptanceCommands: the checks that close each unit, run as written (they are never weakened).");
   }
   if (problems.length) return { ok: false, error: problems.length === 1 ? problems[0]! : `fix all of these, then call plan again:\n${problems.map((p) => `- ${p}`).join("\n")}` };
   return {
     ok: true, goal, strategy, alternatives: str(args.alternatives), phases,
-    automatic: strs(args.automatic), humanOnly: strs(args.humanOnly), acceptanceCommands: strs(args.acceptanceCommands),
+    automatic: strs(args.automatic), humanOnly: strs(args.humanOnly), excluded: [...new Set(strs(args.excluded))],
+    acceptanceCommands: strs(args.acceptanceCommands),
     recoverLimit, reopenLimit, sessionRetention,
   };
 }
@@ -184,6 +196,7 @@ export function buildPlan(
   recon: readonly ReconResult[],
   notes: readonly string[],
   known: ReadonlyMap<string, ReconCard>,
+  repositories: ReadonlyMap<string, string> = new Map(),
 ): { ok: true; plan: UltraPlan } | { ok: false; error: string } {
   const seen = new Map(known);
   for (const r of recon) for (const c of r.cards) seen.set(c.id, c);
@@ -201,6 +214,10 @@ export function buildPlan(
         if (!seen.has(id)) {
           return { ok: false, error: `${id || "A skill"} in phase ${i + 1} did not come back from reconnaissance. Add a query that finds it, or pick from what came back.` };
         }
+        const ruledOut = matchExclusion(input.excluded, { id, github: repositories.get(id) });
+        if (ruledOut !== undefined) {
+          return { ok: false, error: `${id} in phase ${i + 1} is something the person ruled out ("${ruledOut}" in excluded). Pick another skill. An exclusion holds for the whole campaign, through every redraft: if the person now wants it, stop this campaign and plan a new one without it.` };
+        }
         add(id, typeof s === "string" ? "" : str(s.when), typeof s === "string" ? "" : str(s.why));
       }
     }
@@ -211,7 +228,9 @@ export function buildPlan(
     ok: true,
     plan: {
       goal: input.goal, strategy: input.strategy, alternatives: input.alternatives, phases,
-      automatic: input.automatic, humanOnly: input.humanOnly, acceptanceCommands: input.acceptanceCommands,
+      automatic: input.automatic, humanOnly: input.humanOnly,
+      ...(input.excluded.length ? { excluded: input.excluded } : {}),
+      acceptanceCommands: input.acceptanceCommands,
       recoverLimit: input.recoverLimit, reopenLimit: input.reopenLimit, sessionRetention: input.sessionRetention,
       notes: [...notes],
     },

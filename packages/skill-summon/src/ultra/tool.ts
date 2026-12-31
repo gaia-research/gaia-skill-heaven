@@ -57,6 +57,7 @@ const rawSchema = z
       .optional(),
     automatic: lines.optional(),
     humanOnly: lines.optional(),
+    excluded: lines.optional().describe("plan: what the person ruled out, as owner/name, owner or repository; never summoned unasked"),
     acceptanceCommands: lines.optional(),
     recoverLimit: z.number().int().optional(),
     reopenLimit: z.number().int().optional(),
@@ -279,8 +280,8 @@ export async function executeCampaignTool(context: CampaignToolContext, rawArgs:
 
     if (op === "plan") {
       if (context.zeroCut === "all") return respond(op, state, "", {}, ZERO_CUT_REFUSAL);
-      const input = parsePlanInput(args);
-      if (!input.ok) return respond(op, state, "", {}, input.error);
+      const parsed = parsePlanInput(args);
+      if (!parsed.ok) return respond(op, state, "", {}, parsed.error);
       if (state.state === UltraStates.running) return respond(op, state, "", {}, "the campaign is running. Change it inside the plan with step amend; ask to widen with op widen.");
 
       return await withUltraLock(root, async () => {
@@ -290,22 +291,26 @@ export async function executeCampaignTool(context: CampaignToolContext, rawArgs:
         // Approved checks are never dropped by a redraft (INV-U15). Refused at intake, so recorded logs still replay.
         if (now.state.state === UltraStates.planning && now.state.approval) {
           const kept = [...new Set([...now.state.approvedAcceptance, ...(now.state.plan?.acceptanceCommands ?? [])])];
-          const dropped = kept.filter((c) => !input.acceptanceCommands.includes(c));
+          const dropped = kept.filter((c) => !parsed.acceptanceCommands.includes(c));
           if (dropped.length) return respond(op, now.state, "", {}, `a redraft keeps every check already approved; add back: ${dropped.map((c) => `\`${c}\``).join(", ")}.`);
         }
+        // What the person excluded is kept through every redraft of this campaign (#444): only
+        // stopping it, or finishing it, and planning a new one drops an exclusion.
+        const carried = now.state.state === UltraStates.planning ? (now.state.plan?.excluded ?? []) : [];
+        const input = { ...parsed, excluded: [...new Set([...carried, ...parsed.excluded])] };
         const known = new Map<string, ReconCard>();
         for (const p of now.state.plan?.phases ?? []) {
           for (const k of p.skills) known.set(k.id, { id: k.id, name: k.id, lane: k.humanLed ? "human-led" : "model-led", about: k.why });
         }
         const queries = input.phases.flatMap((p, i) => p.queries.map((query) => ({ phase: i + 1, query })));
-        const { results, notes } = await reconnoitre(context.service, session, queries);
+        const { results, notes, repositories } = await reconnoitre(context.service, session, queries);
         // The agent picks, not the ranking (INV-U3, D-088): until every phase names its skills
         // ([] for none), nothing is recorded and the agent gets the ranked cards to choose from.
         const unpicked = input.phases.map((p, i) => (p.skills === null ? i + 1 : 0)).filter(Boolean);
         if (unpicked.length) {
           return respond(op, now.state, `Reconnaissance found (ranked; nothing recorded yet):\n${reconLines(results)}\n\nPick each phase's skills from these with your own judgement and the person's preferences, then call plan again with skills for every phase ([] picks none). Recommend one pick and name the close alternatives in plain words.`, { recon: results, unpicked });
         }
-        const built = buildPlan(input, results, notes, known);
+        const built = buildPlan(input, results, notes, known, repositories);
         if (!built.ok) return respond(op, now.state, `Reconnaissance found:\n${reconLines(results)}`, { recon: results }, built.error);
         const event: UltraEvent = { type: "plan", plan: built.plan, planSha256: planSha256(built.plan) };
         const appended = await appendUltraUnlocked(root, event);
@@ -317,7 +322,7 @@ export async function executeCampaignTool(context: CampaignToolContext, rawArgs:
 
     if (op === "approve") {
       if (state.state !== UltraStates.planning || !state.plan || !state.planSha256) return respond(op, state, "", {}, "there is no plan waiting for approval. Call op plan first.");
-      const form = await askApproval(context.elicit, state.plan.goal, state.plan.phases.length);
+      const form = await askApproval(context.elicit, state.plan.goal, state.plan.phases.length, state.plan.excluded ?? []);
       if (form.answer === null) return respond(op, state, "", {}, form.why);
       const appended = await appendUltra(root, {
         type: "approve",

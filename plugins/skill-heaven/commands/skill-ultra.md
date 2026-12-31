@@ -37,7 +37,9 @@ and the permissions already held, run it with the `campaign` tool:
    and reconnaissance `queries` (any form:
    short and fuzzy, or a full request; try both if one finds nothing), the
    checks that close work (`acceptanceCommands`, required), what runs on its own, what
-   needs the person, and the bounds (`recoverLimit`, `reopenLimit`,
+   needs the person, what the person ruled out (`excluded`: each as `owner/name`,
+   an owner or a repository, such as `gstack`; the server then refuses those
+   skills on your own initiative), and the bounds (`recoverLimit`, `reopenLimit`,
    `sessionRetention`). Pick skills from what reconnaissance returns, and call
    plan again with your picks per phase (`skills`, `[]` for none). The cards
    come ranked; ones marked not admitted are still yours to pick
