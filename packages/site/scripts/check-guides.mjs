@@ -37,7 +37,8 @@ for (const path of paths) {
 }
 const modes = await readFile(join(dist, 'guides/skill-entropy-modes/index.html'), 'utf8')
 for (const requirement of [
-  'Human-led manual summon',
+  'Applies the zero cut.',
+  'invoke <code>/summon</code> manually',
   'separate optional Skill Zero launcher starts a new session',
   'operator approval is required before work begins',
   'Work outside the approved plan needs additional operator approval',
