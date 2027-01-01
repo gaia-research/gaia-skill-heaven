@@ -28,6 +28,10 @@ describe("Skill Ultra: plan, approval and run with the campaign tool", () => {
     ["approve", /`campaign` with `op: "approve"`/],
     ["the agent cannot approve", /you cannot approve/],
     ["run unit by unit", /`campaign` with `op: "step"`/],
+    ["acceptance receipts are for the last unit", /receipt for every acceptance command on the last unit/],
+    ["not-admitted cards stay pickable", /not admitted are still yours to pick/],
+    ["explore phases may summon unplanned", /unplanned summons are (fine and )?recorded/],
+    ["amendments serve the goal", /added units must serve the stated goal/],
     ["amend inside the envelope", /`step` `amend`/],
     ["widen asks the person", /`op: "widen"`/],
     ["status", /`op: "status"`/],
@@ -70,6 +74,11 @@ describe("/summon: one more try in another form after noMatch, as the summon too
     const text = flat(rel);
     expect(text).toMatch(/`noMatch`, try once more in another form/);
     expect(text).toMatch(/If that also finds nothing, say so plainly and stop/);
+  });
+  it("commands/summon.md (Claude Code) allows the same one more try", () => {
+    const text = flat("commands/summon.md");
+    expect(text).toMatch(/`noMatch`, try once more in another form/);
+    expect(text).toMatch(/If that also finds nothing, report what the tool reported and stop/);
   });
   it("the bundled summon tool still asks for another form on noMatch", () => {
     expect(readFileSync(join(PLUGIN, "mcp", "skill-summon.mjs"), "utf-8")).toContain("on noMatch, try another form");

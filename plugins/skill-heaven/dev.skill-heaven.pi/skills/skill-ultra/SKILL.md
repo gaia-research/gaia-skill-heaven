@@ -56,18 +56,21 @@ the same steps as in Claude Code:
    work (`acceptanceCommands`, required), what runs on its own, what needs the
    person, and the bounds (`recoverLimit`, `reopenLimit`, `sessionRetention`).
    Pick skills from what reconnaissance returns and call plan again with your
-   picks per phase (`skills`, `[]` for none). Recommend one pick and name the
-   close alternatives in plain words. Show the returned plan whole.
+   picks per phase (`skills`, `[]` for none). The cards come ranked; ones marked
+   not admitted are still yours to pick if they fit. Recommend one pick and name
+   the close alternatives in plain words. Show the returned plan whole.
 2. **Approve.** Call `campaign` with `op: "approve"`. The server asks the person
    in its own form; you cannot approve. On Change, redraft from their words. If
    this harness cannot show that form, or has no `campaign` tool, say so and
    stop: a campaign does not run without the person's approval.
 3. **Run.** Call `campaign` with `op: "step"` to report the last unit (pass with a
-   receipt for every acceptance command, fail with a one-line reason and
+   receipt for every acceptance command on the last unit, fail with a one-line reason and
    `then: "recover"` or `"reopen"`, or needs-person with the question) and get the
-   next one. When a phase starts, summon the skills it names. In a converge
-   phase, ask the person and pass their answers back in `step` `answers`. Change
-   the plan inside its envelope with `step` `amend`; anything beyond the goal, a
+   next one. When a phase starts, summon the skills it names. In an explore
+   phase, summon on your own where the work needs it; unplanned summons are
+   recorded. In a converge phase, ask the person and pass their answers back in
+   `step` `answers`. Change the plan inside its envelope with `step` `amend`
+   (added units must serve the stated goal); anything beyond the goal, a
    new human-only action or a new human-led skill needs `op: "widen"`, which
    asks the person.
 4. **Finish.** When the campaign is done or stopped, give the person the summary
