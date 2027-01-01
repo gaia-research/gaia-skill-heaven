@@ -32,12 +32,14 @@ Otherwise:
    survives your own evaluation, subject to the user's request and existing
    permissions. Resolve sibling `references/`, `reference/`, `scripts/`, assets,
    and fixtures from that same materialized directory.
-4. If the tool returns `noMatch`, say so plainly and stop. Report the reason, the
-   top candidates with their scores and the floor they missed, and anything in
-   `filtered` — a skill withheld because it publishes no installable `SKILL.md` is
-   a curation gap the user can act on, not a failure to hide. Do not invent a
-   skill, and do not retry with a reworded query hoping to slip past the floor.
-   **"I don't know" is a correct answer.**
+4. If the tool returns `noMatch`, try once more in another form, such as a short
+   name for the capability or an exact `owner/name`. If that also finds nothing,
+   say so plainly and stop. Report the reason, the top candidates with their
+   scores and the floor they missed, and anything in `filtered` — a skill
+   withheld because it publishes no installable `SKILL.md` is a curation gap the
+   user can act on, not a failure to hide. Do not invent a skill, and beyond that
+   one other form, do not retry with a reworded query hoping to slip past the
+   floor. **"I don't know" is a correct answer.**
 5. If a card carries a **name mismatch** line, lead with it. The summoned skill is
    not the one the query named; the user decides whether it is still what they
    wanted.
